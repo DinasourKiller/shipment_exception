@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
+import api from '../services/api';
 import {
   Flame,
   Users,

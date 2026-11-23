@@ -21,6 +21,53 @@ import DiagnosticsView from './pages/DiagnosticsView';
 import WarehouseView from './pages/WarehouseView';
 import CustomerPortalView from './pages/CustomerPortalView';
 
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error('ErrorBoundary caught rendering error:', error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ padding: '32px', display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+          <div style={{ maxWidth: '480px', width: '100%', background: '#FFFFFF', padding: '28px', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.08)', textAlign: 'center' }}>
+            <h3 style={{ color: '#0F172A', margin: '0 0 8px', fontSize: '18px', fontWeight: 700 }}>
+              Module Interface Notice
+            </h3>
+            <p style={{ color: '#64748B', fontSize: '13px', lineHeight: 1.5, margin: '0 0 18px' }}>
+              {this.state.error?.message || 'An unexpected rendering disruption occurred in this workspace view.'}
+            </p>
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+              <button
+                onClick={() => this.setState({ hasError: false, error: null })}
+                style={{ padding: '8px 16px', background: '#0D5CE5', color: '#FFF', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Reload Module
+              </button>
+              <button
+                onClick={() => {
+                  this.setState({ hasError: false, error: null });
+                  if (this.props.onReset) this.props.onReset();
+                }}
+                style={{ padding: '8px 16px', background: '#F1F5F9', color: '#334155', border: '1px solid #CBD5E1', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Return to Overview
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function AppContent() {
   const { isAuthenticated, user } = useAuth();
   const [currentView, setCurrentView] = useState('dashboard');
@@ -92,7 +139,9 @@ function AppContent() {
       <div className="app-main-wrapper" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
         <Header currentView={currentView} onNavigate={setCurrentView} />
         <main className="page-content" style={{ flex: 1, overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)' }}>
-          {renderActiveView()}
+          <ErrorBoundary key={currentView} onReset={() => setCurrentView('dashboard')}>
+            {renderActiveView()}
+          </ErrorBoundary>
         </main>
       </div>
     </div>
