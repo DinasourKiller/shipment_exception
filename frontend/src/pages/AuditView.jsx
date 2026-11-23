@@ -34,48 +34,7 @@ export default function AuditView() {
       if (res.ok && res.data?.data) {
         setLogs(res.data.data.items || res.data.data);
       } else {
-        setLogs([
-          {
-            id: 1042,
-            action: 'SLA_CLAIM_SETTLED',
-            actor_email: 'admin@controltower.corp',
-            resource: 'Claim CLM-2026-004',
-            timestamp: '2026-11-20 15:10:44 UTC',
-            prev_hash: '9a84b2c1e7f0...38a1',
-            hash: '4f2e91da8b30...11bc',
-            status: 'valid',
-          },
-          {
-            id: 1041,
-            action: 'RECOVERY_TENDER_ACCEPTED',
-            actor_email: 'carrier@controltower.corp',
-            resource: 'Tender REC-2005 (BRG-2843)',
-            timestamp: '2026-11-20 14:48:12 UTC',
-            prev_hash: '7c12d4a908be...55aa',
-            hash: '9a84b2c1e7f0...38a1',
-            status: 'valid',
-          },
-          {
-            id: 1040,
-            action: 'EXCEPTION_ESCALATED',
-            actor_email: 'analyst@controltower.corp',
-            resource: 'Exception EXC-101 (Thermal)',
-            timestamp: '2026-11-20 14:32:01 UTC',
-            prev_hash: '3d88e011ac44...90fe',
-            hash: '7c12d4a908be...55aa',
-            status: 'valid',
-          },
-          {
-            id: 1039,
-            action: 'USER_LOGIN_AUTHENTICATED',
-            actor_email: 'admin@controltower.corp',
-            resource: 'Session USR-101 (JWT RS256)',
-            timestamp: '2026-11-20 14:00:22 UTC',
-            prev_hash: '1b44c889de32...029a',
-            hash: '3d88e011ac44...90fe',
-            status: 'valid',
-          },
-        ]);
+        setLogs([]);
       }
     } catch (e) {
       console.warn('Audit logs load error:', e);
@@ -175,8 +134,15 @@ export default function AuditView() {
               </tr>
             </thead>
             <tbody>
-              {logs.map((log) => (
-                <tr key={log.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+              {logs.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ padding: '32px 14px', textAlign: 'center', color: '#64748B' }}>
+                    Zero cryptographic audit records found in database.
+                  </td>
+                </tr>
+              ) : (
+                logs.map((log) => (
+                  <tr key={log.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                   <td style={{ padding: '10px 14px', fontWeight: 700, color: '#18217E' }}>#{log.id}</td>
                   <td style={{ padding: '10px 14px', fontWeight: 600, color: '#0F172A' }}>{log.action}</td>
                   <td style={{ padding: '10px 14px', color: '#475569' }}>{log.actor_email}</td>
@@ -189,7 +155,7 @@ export default function AuditView() {
                     </span>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>

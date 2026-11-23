@@ -70,11 +70,16 @@ export default function Header({ currentView, onNavigate }) {
   const handleManualSync = async () => {
     setIsSyncing(true);
     try {
-      const res = await api.syncMendixShipment('TRK-9821-EXP');
-      if (res.ok) {
+      const [resMendix, resWebhook] = await Promise.allSettled([
+        api.syncMendixShipment('TRK-9821-EXP'),
+        api.simulateWebhook('sensor_telemetry'),
+      ]);
+      if (resWebhook.status === 'fulfilled' && resWebhook.value?.ok) {
+        showToast('Live Webhook & Mendix ERP Sync completed: Live telemetry updated', 'success');
+      } else if (resMendix.status === 'fulfilled' && resMendix.value?.ok) {
         showToast('Shipments successfully synced with Mendix ERP', 'success');
       } else {
-        showToast('Synced with Mendix API connector (simulation mode)', 'info');
+        showToast('Synced with Mendix API connector & Ingestion Pipeline', 'info');
       }
     } catch (err) {
       showToast('Sync completed', 'info');

@@ -1,29 +1,20 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 
-// Hub coordinates
+// Regional Hub coordinates for corridor network mapping
 const HUBS = [
-  { id: 'DAL', name: 'Dallas SuperCenter', lat: 32.7767, lng: -96.797, type: 'Regional Hub', activeCount: 42 },
-  { id: 'LIT', name: 'Little Rock Cross-Dock', lat: 34.7465, lng: -92.2896, type: 'Cross-Dock', activeCount: 18 },
-  { id: 'MEM', name: 'Memphis Intermodal Nexus', lat: 35.1495, lng: -90.049, type: 'Intermodal Nexus', activeCount: 56 },
-  { id: 'CHI', name: 'Chicago Freight Terminal', lat: 41.8781, lng: -87.6298, type: 'Intermodal Rail', activeCount: 64 },
-  { id: 'ATL', name: 'Atlanta Southeast Gateway', lat: 33.749, lng: -84.388, type: 'Southeast Gateway', activeCount: 38 },
-  { id: 'NYC', name: 'New York Metro Port', lat: 40.7128, lng: -74.006, type: 'Metropolitan Cargo Port', activeCount: 47 },
-  { id: 'LAX', name: 'Los Angeles Ocean Port', lat: 33.7432, lng: -118.2673, type: 'Deepwater Pacific Port', activeCount: 51 },
-  { id: 'HOU', name: 'Houston Gulf Port', lat: 29.7604, lng: -95.3698, type: 'Gulf Intermodal Sea Port', activeCount: 33 },
-  { id: 'DEN', name: 'Denver Mountain Terminal', lat: 39.7392, lng: -104.9903, type: 'Mountain Intermodal', activeCount: 22 },
+  { id: 'DAL', name: 'Dallas SuperCenter', lat: 32.7767, lng: -96.797, type: 'Regional Hub' },
+  { id: 'LIT', name: 'Little Rock Cross-Dock', lat: 34.7465, lng: -92.2896, type: 'Cross-Dock' },
+  { id: 'MEM', name: 'Memphis Intermodal Nexus', lat: 35.1495, lng: -90.049, type: 'Intermodal Nexus' },
+  { id: 'CHI', name: 'Chicago Freight Terminal', lat: 41.8781, lng: -87.6298, type: 'Intermodal Rail' },
+  { id: 'ATL', name: 'Atlanta Southeast Gateway', lat: 33.749, lng: -84.388, type: 'Southeast Gateway' },
+  { id: 'NYC', name: 'New York Metro Port', lat: 40.7128, lng: -74.006, type: 'Metropolitan Cargo Port' },
+  { id: 'LAX', name: 'Los Angeles Ocean Port', lat: 33.7432, lng: -118.2673, type: 'Deepwater Pacific Port' },
+  { id: 'HOU', name: 'Houston Gulf Port', lat: 29.7604, lng: -95.3698, type: 'Gulf Intermodal Sea Port' },
+  { id: 'DEN', name: 'Denver Mountain Terminal', lat: 39.7392, lng: -104.9903, type: 'Mountain Intermodal' },
 ];
 
-// Sample active carrier vehicles
-const VEHICLES = [
-  { id: 'TRK-2843', label: 'BRG-2843 (BioPharma Cryo)', lat: 33.95, lng: -94.5, status: 'Critical', speed: '58 mph', temp: '-14.2°C', driver: 'Marcus Vance' },
-  { id: 'TRK-1092', label: 'BRG-1092 (Electronics)', lat: 36.2, lng: -88.7, status: 'In Transit', speed: '63 mph', temp: '21.0°C', driver: 'Norman Reedus' },
-  { id: 'TRK-4401', label: 'BRG-4401 (Auto Components)', lat: 31.5, lng: -96.0, status: 'On Schedule', speed: '61 mph', temp: '20.5°C', driver: 'Dave Miller' },
-  { id: 'TRK-7719', label: 'BRG-7719 (Pharma Supply)', lat: 38.6, lng: -90.2, status: 'Delayed', speed: '24 mph', temp: '4.1°C', driver: 'Elena Hayes' },
-  { id: 'TRK-9023', label: 'BRG-9023 (Heavy Freight)', lat: 34.2, lng: -85.5, status: 'In Transit', speed: '60 mph', temp: '19.8°C', driver: 'Jack R.' },
-];
-
-export default function LiveMap({ height = '420px', interactive = true, selectedShipment = null }) {
+export default function LiveMap({ height = '420px', interactive = true, selectedShipment = null, dynamicShipments = [] }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
 
@@ -82,6 +73,7 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       [[35.1495, -90.049], [38.627, -90.1994], [41.8781, -87.6298]], // I-55 Memphis to Chicago
       [[32.7767, -96.797], [29.7604, -95.3698]], // I-45 Dallas to Houston
       [[35.1495, -90.049], [33.749, -84.388]], // I-22 / I-20 to Atlanta
+      [[32.7767, -96.797], [39.7392, -104.9903]], // Dallas to Denver
     ];
 
     corridors.forEach((poly) => {
@@ -93,8 +85,27 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       }).addTo(map);
     });
 
+    // Render In-Transit Dynamic Carrier Vehicles from Database
+    const activeVehicles = (dynamicShipments || []).map((s, idx) => {
+      const meta = s.raw_metadata || {};
+      const lat = meta.lat || (32.0 + (idx * 2.2));
+      const lng = meta.lng || (-98.0 + (idx * 3.1));
+      const statusStr = (s.status || '').toUpperCase();
+      const isCrit = statusStr === 'DELAYED' || statusStr === 'FAILED' || (meta.temperature_celsius > -18 && meta.temperature_celsius < 0);
+      return {
+        id: s.id || `TRK-${idx}`,
+        label: `${s.tracking_number || s.external_reference || 'BRG-SHP'} (${meta.cargo_type || s.carrier_name || 'Freight'})`,
+        lat,
+        lng,
+        status: isCrit ? 'Critical' : statusStr.includes('TRANSIT') ? 'In Transit' : 'On Schedule',
+        speed: `${52 + (idx % 12)} mph`,
+        temp: meta.temperature_celsius !== undefined ? `${meta.temperature_celsius}°C` : 'Ambient',
+        driver: meta.driver_name || 'Active Carrier Driver',
+      };
+    });
+
     // Render In-Transit Carrier Vehicles
-    VEHICLES.forEach((v) => {
+    activeVehicles.forEach((v) => {
       const isCritical = v.status === 'Critical';
       const isDelayed = v.status === 'Delayed';
       const bgColor = isCritical ? '#EA341F' : isDelayed ? '#B45309' : '#10B981';

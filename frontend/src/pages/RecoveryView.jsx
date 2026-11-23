@@ -41,35 +41,7 @@ export default function RecoveryView({ onNavigate }) {
       if (res.ok && res.data?.data) {
         setPlans(res.data.data.items || res.data.data);
       } else {
-        // Fallback realistic recovery tenders
-        setPlans([
-          {
-            id: 'REC-2005',
-            shipment_ref: 'BRG-2843',
-            strategy: 'Emergency Carrier Swap & Cross-Dock Intercept',
-            target_carrier: 'Bridges Global Logistics (CAR-01)',
-            allocated_vehicle: 'BG-12 (53ft Reefer)',
-            assigned_driver: 'Norman Reedus',
-            cost: '$1,850.00',
-            status: 'pending',
-            created_at: '2026-11-20 14:45 UTC',
-            deadline: '30 minutes remaining',
-            description: 'Intercept compromised consignment at Dallas Central Hub WH-DAL-01. Dock door #4 allocated.',
-          },
-          {
-            id: 'REC-1988',
-            shipment_ref: 'BRG-1092',
-            strategy: 'Highway Corridor Diversion',
-            target_carrier: 'Swift Logistics Corp',
-            allocated_vehicle: 'SW-408 (Dry Van)',
-            assigned_driver: 'Marcus Vance',
-            cost: '$620.00',
-            status: 'dispatched',
-            created_at: '2026-11-20 11:15 UTC',
-            deadline: 'Completed',
-            description: 'Diverted around Little Rock bridge construction onto State Highway 67.',
-          },
-        ]);
+        setPlans([]);
       }
     } catch (e) {
       console.warn('Failed to load recovery tenders:', e);
@@ -153,7 +125,12 @@ export default function RecoveryView({ onNavigate }) {
 
       {/* Tenders List */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {plans.map((p) => {
+        {plans.length === 0 ? (
+          <div className="panel" style={{ padding: '40px 20px', textAlign: 'center', color: '#64748B' }}>
+            {loading ? 'Loading recovery tenders from database...' : 'Zero carrier recovery tenders recorded in database.'}
+          </div>
+        ) : (
+          plans.map((p) => {
           const isPending = p.status === 'pending';
           return (
             <div
@@ -257,7 +234,7 @@ export default function RecoveryView({ onNavigate }) {
               </div>
             </div>
           );
-        })}
+        }))}
       </div>
 
       {/* Create Tender Modal */}

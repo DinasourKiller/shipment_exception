@@ -37,51 +37,7 @@ export default function ExceptionsView({ onNavigate }) {
       if (res.ok && res.data?.data) {
         setExceptions(res.data.data.items || res.data.data);
       } else {
-        // Fallback realistic exceptions
-        setExceptions([
-          {
-            id: 'EXC-101',
-            shipment_id: 'SHP-9821',
-            shipment_ref: 'BRG-2843',
-            carrier_name: 'Bridges Global Logistics',
-            exception_type: 'Temperature Breach',
-            severity: 'critical',
-            status: 'investigating',
-            sla_deadline: '2026-11-20 18:30 UTC',
-            sla_remaining: '18 minutes',
-            description: 'IoT sensor reading -14.2°C, exceeding mandatory SLA ceiling of -20.0°C.',
-            financial_risk: '$85,000.00',
-            estimated_delay: '4h 30m',
-          },
-          {
-            id: 'EXC-102',
-            shipment_id: 'SHP-8812',
-            shipment_ref: 'BRG-1092',
-            carrier_name: 'Swift Logistics Corp',
-            exception_type: 'Corridor Dynamic Departure',
-            severity: 'high',
-            status: 'action_required',
-            sla_deadline: '2026-11-20 19:45 UTC',
-            sla_remaining: '1h 14m',
-            description: 'GPS telemetry ping outside designated I-55 freight corridor polygon by 18.4 miles.',
-            financial_risk: '$12,400.00',
-            estimated_delay: '2h 15m',
-          },
-          {
-            id: 'EXC-103',
-            shipment_id: 'SHP-7741',
-            shipment_ref: 'BRG-4401',
-            carrier_name: 'Apex Freightways',
-            exception_type: 'Stationary Dwell Anomaly',
-            severity: 'medium',
-            status: 'open',
-            sla_deadline: '2026-11-20 22:00 UTC',
-            sla_remaining: '3h 20m',
-            description: 'Zero velocity dwell detected at highway rest stop for 6h 15m (threshold 4h).',
-            financial_risk: '$4,800.00',
-            estimated_delay: '1h 45m',
-          },
-        ]);
+        setExceptions([]);
       }
     } catch (e) {
       console.warn('Failed to load exceptions:', e);
@@ -215,7 +171,12 @@ export default function ExceptionsView({ onNavigate }) {
 
       {/* Exception Queue Cards */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {exceptions.map((exc) => {
+        {exceptions.length === 0 ? (
+          <div className="panel" style={{ padding: '40px 20px', textAlign: 'center', color: '#64748B' }}>
+            {loading ? 'Querying active exceptions from database...' : 'Zero operational disruptions detected in database. All freight within SLA specifications.'}
+          </div>
+        ) : (
+          exceptions.map((exc) => {
           const isCritical = exc.severity === 'critical';
           return (
             <div
@@ -368,7 +329,7 @@ export default function ExceptionsView({ onNavigate }) {
               </div>
             </div>
           );
-        })}
+        }))}
       </div>
 
       {/* Financial & Customer Impact Assessment Modal */}

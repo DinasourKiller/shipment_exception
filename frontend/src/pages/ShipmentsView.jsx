@@ -37,94 +37,7 @@ export default function ShipmentsView({ onNavigate }) {
       if (res.ok && res.data?.data) {
         setShipments(res.data.data.items || res.data.data);
       } else {
-        // Fallback realistic shipment entries
-        setShipments([
-          {
-            id: 'SHP-9821',
-            tracking_number: 'BRG-2843',
-            customer: 'BioPharma Health Alliance',
-            origin: 'Dallas Central Hub (WH-DAL-01)',
-            destination: 'Denver Mountain Terminal (DEN)',
-            carrier: 'Bridges Global Logistics',
-            vehicle_id: 'BG-12 (Reefer 53ft)',
-            driver: 'Marcus Vance',
-            mode: 'Refrigerated Highway',
-            cargo: 'Cryo-Vaccines (-20.0°C mandatory)',
-            status: 'delayed',
-            priority: 'critical',
-            temperature: '-14.2°C (BREACH)',
-            eta: '2026-11-21 14:30 UTC',
-            dwell_time: '2h 15m',
-          },
-          {
-            id: 'SHP-8812',
-            tracking_number: 'BRG-1092',
-            customer: 'OmniTech Components',
-            origin: 'Memphis Intermodal Nexus (MEM)',
-            destination: 'Chicago Freight Terminal (CHI)',
-            carrier: 'Swift Logistics Corp',
-            vehicle_id: 'SW-408 (Dry Van)',
-            driver: 'Norman Reedus',
-            mode: 'Interstate Highway I-55',
-            cargo: 'Automotive Sensor Modules',
-            status: 'in transit',
-            priority: 'high',
-            temperature: '21.0°C',
-            eta: '2026-11-21 09:15 UTC',
-            dwell_time: '35m',
-          },
-          {
-            id: 'SHP-7741',
-            tracking_number: 'BRG-4401',
-            customer: 'Valero Energy Solutions',
-            origin: 'Houston Gulf Port (HOU)',
-            destination: 'Atlanta Southeast Gateway (ATL)',
-            carrier: 'Apex Freightways',
-            vehicle_id: 'APX-99 (Heavy Haul)',
-            driver: 'Dave Miller',
-            mode: 'Interstate Highway I-10',
-            cargo: 'Industrial Turbine Parts',
-            status: 'in transit',
-            priority: 'medium',
-            temperature: '20.5°C',
-            eta: '2026-11-21 18:45 UTC',
-            dwell_time: '1h 10m',
-          },
-          {
-            id: 'SHP-6629',
-            tracking_number: 'BRG-7719',
-            customer: 'MedHealth Distribution',
-            origin: 'Little Rock Cross-Dock (LIT)',
-            destination: 'New York Metro Port (NYC)',
-            carrier: 'Continental Express',
-            vehicle_id: 'CE-551 (Insulated Van)',
-            driver: 'Elena Hayes',
-            mode: 'Multimodal Road & Rail',
-            cargo: 'Surgical Equipment',
-            status: 'delivered',
-            priority: 'low',
-            temperature: '4.1°C',
-            eta: 'Delivered (On Time)',
-            dwell_time: '0m',
-          },
-          {
-            id: 'SHP-5510',
-            tracking_number: 'BRG-9023',
-            customer: 'Global Logistics Nexus',
-            origin: 'Dallas Central Hub (WH-DAL-01)',
-            destination: 'Los Angeles Ocean Port (LAX)',
-            carrier: 'Bridges Global Logistics',
-            vehicle_id: 'BG-88 (Dry Van)',
-            driver: 'Jack Reynolds',
-            mode: 'Interstate Highway I-20 / I-10',
-            cargo: 'Retail Consumer Electronics',
-            status: 'in transit',
-            priority: 'medium',
-            temperature: '19.8°C',
-            eta: '2026-11-22 04:00 UTC',
-            dwell_time: '45m',
-          },
-        ]);
+        setShipments([]);
       }
     } catch (e) {
       console.warn('Failed to load shipments:', e);
@@ -276,78 +189,96 @@ export default function ShipmentsView({ onNavigate }) {
               </tr>
             </thead>
             <tbody>
-              {filteredShipments.map((s) => (
-                <tr
-                  key={s.id || s.tracking_number}
-                  style={{ borderBottom: '1px solid #F1F5F9', transition: 'background 0.15s ease' }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = '#F8FAFC')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                >
-                  <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Package size={14} color="#18217E" />
-                      <span>{s.tracking_number || s.id}</span>
-                    </div>
-                  </td>
-                  <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>
-                    {s.customer || 'Enterprise Shipper'}
-                  </td>
-                  <td style={{ padding: '12px 16px', color: '#334155' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <MapPin size={12} color="#64748B" />
-                      <span>{s.origin}</span>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748B', marginLeft: 16 }}>
-                      → {s.destination}
-                    </div>
-                  </td>
-                  <td style={{ padding: '12px 16px', color: '#475569' }}>
-                    <div style={{ fontWeight: 600, color: '#0F172A' }}>{s.carrier}</div>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>{s.vehicle_id || 'Class 8 Reefer'}</div>
-                  </td>
-                  <td style={{ padding: '12px 16px' }}>
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        fontSize: 11,
-                        fontWeight: 700,
-                        color: s.temperature?.includes('BREACH') ? '#EA341F' : '#0F172A',
-                      }}
-                    >
-                      <Thermometer size={13} color={s.temperature?.includes('BREACH') ? '#EA341F' : '#3B82F6'} />
-                      {s.temperature || 'Ambient 21°C'}
-                    </span>
-                  </td>
-                  <td style={{ padding: '12px 16px' }}>
-                    <StatusBadge status={s.status} />
-                  </td>
-                  <td style={{ padding: '12px 16px', color: '#475569', fontSize: 11.5 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <Clock size={12} color="#94A3B8" />
-                      <span>{s.eta}</span>
-                    </div>
-                  </td>
-                  <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                    <button
-                      onClick={() => setSelectedShipment(s)}
-                      style={{
-                        padding: '5px 12px',
-                        borderRadius: 6,
-                        border: '1px solid #CBD5E1',
-                        background: '#FFFFFF',
-                        color: '#18217E',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Milestones
-                    </button>
+              {filteredShipments.length === 0 ? (
+                <tr>
+                  <td colSpan={8} style={{ padding: '36px 16px', textAlign: 'center', color: '#64748B' }}>
+                    {loading ? 'Loading live shipments from database...' : 'No shipments found in database matching your filter.'}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredShipments.map((s) => {
+                  const originStr = s.origin_city ? `${s.origin_city}, ${s.origin_country || 'US'}` : (s.origin || 'Origin');
+                  const destStr = s.destination_city ? `${s.destination_city}, ${s.destination_country || 'US'}` : (s.destination || 'Destination');
+                  const carrierStr = s.carrier_name || s.carrier || 'Bridges Logistics';
+                  const vehicleStr = s.raw_metadata?.vehicle_plate || s.vehicle_id || s.carrier_code || 'Transit Fleet';
+                  const tempVal = s.raw_metadata?.temperature_celsius !== undefined ? `${s.raw_metadata.temperature_celsius}°C` : (s.temperature || 'Ambient');
+                  const isBreach = tempVal.includes('BREACH') || (s.raw_metadata?.temperature_celsius > -18 && s.raw_metadata?.temperature_celsius < 0);
+                  const etaStr = s.estimated_delivery ? new Date(s.estimated_delivery).toLocaleDateString() : (s.eta || 'Scheduled');
+
+                  return (
+                    <tr
+                      key={s.id || s.tracking_number}
+                      style={{ borderBottom: '1px solid #F1F5F9', transition: 'background 0.15s ease' }}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = '#F8FAFC')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                    >
+                      <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <Package size={14} color="#18217E" />
+                          <span>{s.tracking_number || s.external_reference || s.id}</span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>
+                        {s.raw_metadata?.cargo_type || s.order_number || s.customer || 'Enterprise Shipper'}
+                      </td>
+                      <td style={{ padding: '12px 16px', color: '#334155' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <MapPin size={12} color="#64748B" />
+                          <span>{originStr}</span>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#64748B', marginLeft: 16 }}>
+                          → {destStr}
+                        </div>
+                      </td>
+                      <td style={{ padding: '12px 16px', color: '#475569' }}>
+                        <div style={{ fontWeight: 600, color: '#0F172A' }}>{carrierStr}</div>
+                        <div style={{ fontSize: 11, color: '#64748B' }}>{vehicleStr}</div>
+                      </td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: isBreach ? '#EA341F' : '#0F172A',
+                          }}
+                        >
+                          <Thermometer size={13} color={isBreach ? '#EA341F' : '#3B82F6'} />
+                          {tempVal}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <StatusBadge status={s.status} />
+                      </td>
+                      <td style={{ padding: '12px 16px', color: '#475569', fontSize: 11.5 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <Clock size={12} color="#94A3B8" />
+                          <span>{etaStr}</span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                        <button
+                          onClick={() => setSelectedShipment(s)}
+                          style={{
+                            padding: '5px 12px',
+                            borderRadius: 6,
+                            border: '1px solid #CBD5E1',
+                            background: '#FFFFFF',
+                            color: '#18217E',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Milestones
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

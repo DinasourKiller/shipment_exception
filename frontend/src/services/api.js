@@ -149,7 +149,12 @@ class ApiService {
   // 3. SHIPMENTS & MENDIX INGESTION
   // ==========================================================================
   async getShipments(params = {}) {
-    const q = new URLSearchParams(params).toString();
+    const query = { ...params };
+    if (query.limit && !query.page_size) {
+      query.page_size = query.limit;
+      delete query.limit;
+    }
+    const q = new URLSearchParams(query).toString();
     return this.request(`/shipments${q ? '?' + q : ''}`);
   }
 
@@ -190,7 +195,12 @@ class ApiService {
   // 5. EXCEPTION MANAGEMENT & SLA
   // ==========================================================================
   async getExceptions(params = {}) {
-    const q = new URLSearchParams(params).toString();
+    const query = { ...params };
+    if (query.limit && !query.page_size) {
+      query.page_size = query.limit;
+      delete query.limit;
+    }
+    const q = new URLSearchParams(query).toString();
     return this.request(`/exceptions${q ? '?' + q : ''}`);
   }
 
@@ -429,7 +439,12 @@ class ApiService {
   // 15. ENTERPRISE USERS & RBAC GOVERNANCE
   // ==========================================================================
   async getUsers(params = {}) {
-    const q = new URLSearchParams(params).toString();
+    const query = { ...params };
+    if (query.limit && !query.page_size) {
+      query.page_size = query.limit;
+      delete query.limit;
+    }
+    const q = new URLSearchParams(query).toString();
     return this.request(`/users${q ? '?' + q : ''}`);
   }
 
@@ -463,7 +478,29 @@ class ApiService {
   }
 
   // ==========================================================================
-  // 16. BIDIRECTIONAL WEBSOCKET PUB/SUB STREAMING
+  // 16. WEBHOOKS & UNIVERSAL CONVERSION PIPELINE
+  // ==========================================================================
+  async ingestWebhook(payload, source = null, eventType = null) {
+    return this.request('/webhooks/ingest', {
+      method: 'POST',
+      body: JSON.stringify({ payload, source, event_type: eventType }),
+    });
+  }
+
+  async simulateWebhook(simulationType = 'sensor_telemetry', trackingNumber = null) {
+    const q = new URLSearchParams({
+      simulation_type: simulationType,
+      ...(trackingNumber ? { tracking_number: trackingNumber } : {}),
+    }).toString();
+    return this.request(`/webhooks/simulate?${q}`, { method: 'POST' });
+  }
+
+  async getWebhookHistory(limit = 20) {
+    return this.request(`/webhooks/history?limit=${limit}`);
+  }
+
+  // ==========================================================================
+  // 17. BIDIRECTIONAL WEBSOCKET PUB/SUB STREAMING
   // ==========================================================================
   async connectWebSocket(onMessage, onStatusChange) {
     if (onMessage) this.wsListeners.add(onMessage);

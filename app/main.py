@@ -51,6 +51,7 @@ from app.modules.roles.router import router as roles_router
 from app.modules.shipments.router import router as shipments_router
 from app.modules.tracking.router import router as tracking_router
 from app.modules.users.router import router as users_router
+from app.modules.webhooks.router import router as webhooks_router
 
 settings = get_settings()
 logger = get_logger("control_tower.main")
@@ -176,6 +177,10 @@ OPENAPI_TAGS = [
     {
         "name": "Geofences & Dwell Monitoring",
         "description": "Geospatial boundary polygons, circular radial perimeters, dynamic route corridor departure detection, and stationary dwell tracking.",
+    },
+    {
+        "name": "Webhooks & Ingestion",
+        "description": "Universal webhook ingestion, automated payload conversion, real-time database upsert, and live event broadcasting.",
     },
 ]
 
@@ -401,6 +406,11 @@ def create_application() -> FastAPI:
     app.include_router(
         sandbox_router,
         prefix=settings.API_V1_PREFIX,
+    )
+    app.include_router(
+        webhooks_router,
+        prefix=f"{settings.API_V1_PREFIX}/webhooks",
+        tags=["Webhooks & Ingestion"],
     )
 
     # Mount React Production Build if present

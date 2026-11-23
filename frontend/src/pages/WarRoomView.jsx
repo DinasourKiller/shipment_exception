@@ -16,39 +16,61 @@ import { useToast } from '../context/ToastContext';
 export default function WarRoomView({ onNavigate }) {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      sender: 'Sarah Lin (Control Tower Analyst)',
-      time: '14:32 UTC',
-      text: 'Incident declared for BRG-2843. Core temperature breached -20.0°C. Secondary compressor stalled. Initiating emergency divert protocol.',
-      role: 'analyst',
-    },
-    {
-      id: 2,
-      sender: 'Elena Rostova (Dispatcher)',
-      time: '14:35 UTC',
-      text: 'Route evaluated. Diverting truck to Dallas Central Hub (WH-DAL-01) adds only 45 minutes transit delay vs total loss in Denver.',
-      role: 'dispatcher',
-    },
-    {
-      id: 3,
-      sender: 'Carlos Mendoza (Warehouse Supervisor)',
-      time: '14:38 UTC',
-      text: 'Dock Door #4 pre-allocated at Dallas Hub. Relief trailer BG-12 is pre-cooled to -25.0°C and standing by.',
-      role: 'warehouse',
-    },
-    {
-      id: 4,
-      sender: 'Marcus Vance (Carrier Operations)',
-      time: '14:41 UTC',
-      text: 'Carrier team is alerted. Standing by in tender queue to accept REC-2005 immediately upon issuance.',
-      role: 'carrier',
-    },
-  ]);
-
+  const [activeException, setActiveException] = useState(null);
+  const [messages, setMessages] = useState([]);
   const [inputMsg, setInputMsg] = useState('');
-  const [votes, setVotes] = useState({ yes: 4, total: 5, userVoted: false });
+  const [votes, setVotes] = useState({ yes: 1, total: 3, userVoted: false });
+
+  useEffect(() => {
+    async function loadIncident() {
+      try {
+        const res = await api.getExceptions({ page_size: 10 });
+        if (res.ok && res.data?.data) {
+          const items = res.data.data.items || res.data.data || [];
+          const crit = items.find((e) => (e.severity || '').toUpperCase() === 'CRITICAL') || items[0];
+          if (crit) {
+            setActiveException(crit);
+            setMessages([
+              {
+                id: 1,
+                sender: 'Control Tower Automated Detection Engine',
+                time: new Date(crit.created_at || Date.now()).toLocaleTimeString(),
+                text: `Critical disruption registered: ${crit.title || crit.exception_type}. ${crit.description}`,
+                role: 'analyst',
+              },
+              {
+                id: 2,
+                sender: 'AI Diagnostics & Recovery Recommender',
+                time: 'Recent',
+                text: `Root Cause analysis initiated for ${crit.shipment_ref || crit.shipment_id || 'Corridor'}. Recommended resolution protocol: Immediate triage and recovery dispatch.`,
+                role: 'dispatcher',
+              },
+            ]);
+          }
+        }
+      } catch (e) {
+        console.warn('War room context load error:', e);
+      }
+    }
+    loadIncident();
+
+    // Listen to live WebSocket alerts and war room broadcast
+    api.connectWebSocket((wsEvent) => {
+      if (wsEvent?.type === 'ALERT' || wsEvent?.type === 'WAR_ROOM_MESSAGE') {
+        const payload = wsEvent.payload || {};
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: Date.now(),
+            sender: payload.sender || wsEvent.sender || 'Live Event Stream',
+            time: new Date().toLocaleTimeString(),
+            text: payload.message || payload.title || wsEvent.message || 'Operational disruption update logged.',
+            role: 'carrier',
+          },
+        ]);
+      }
+    });
+  }, []);
 
   const handleSendMessage = (e) => {
     e.preventDefault();
@@ -91,11 +113,11 @@ export default function WarRoomView({ onNavigate }) {
               LIVE WAR ROOM
             </span>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
-              Incident #WR-2026-081: Cryo-Vaccine Thermal Rescue
+              {activeException ? `Incident #${(activeException.id || '').substring(0, 8)}: ${activeException.title || activeException.exception_type}` : 'Incident Command Center: Multi-Stakeholder War Room'}
             </h2>
           </div>
           <p style={{ margin: '4px 0 0', fontSize: 12, opacity: 0.85 }}>
-            Consignment BRG-2843 • BioPharma Health Alliance • Stakeholders: Analyst, Dispatcher, Carrier, Warehouse
+            {activeException ? `Consignment: ${activeException.shipment_ref || 'Active'} • Type: ${activeException.exception_type} • Status: ${activeException.status}` : 'No critical incidents currently in active triage. Monitoring all continental corridors.'}
           </p>
         </div>
 

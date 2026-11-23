@@ -32,42 +32,7 @@ export default function ClaimsView() {
       if (res.ok && res.data?.data) {
         setClaims(res.data.data.items || res.data.data);
       } else {
-        // Fallback realistic claims ledger
-        setClaims([
-          {
-            id: 'CLM-2026-004',
-            shipment_ref: 'BRG-2843',
-            carrier_name: 'Bridges Global Logistics',
-            claim_type: 'Temperature SLA Breach',
-            penalty_amount: '$12,500.00',
-            settled_amount: '$12,500.00',
-            status: 'settled',
-            clause: 'Master Carrier Agreement Clause 14.2 (Thermal excursions > 2h)',
-            created_at: '2026-11-20',
-          },
-          {
-            id: 'CLM-2026-003',
-            shipment_ref: 'BRG-1092',
-            carrier_name: 'Swift Logistics Corp',
-            claim_type: 'Corridor Departure Violation',
-            penalty_amount: '$3,200.00',
-            settled_amount: '$0.00',
-            status: 'pending',
-            clause: 'SLA Schedule B: Unapproved Route Deviation > 15 mi',
-            created_at: '2026-11-19',
-          },
-          {
-            id: 'CLM-2026-002',
-            shipment_ref: 'BRG-4401',
-            carrier_name: 'Apex Freightways',
-            claim_type: 'Excessive Rest Dwell Delay',
-            penalty_amount: '$1,800.00',
-            settled_amount: '$1,200.00',
-            status: 'disputed',
-            clause: 'SLA Schedule C: Dwell Time in Transit > 4h',
-            created_at: '2026-11-18',
-          },
-        ]);
+        setClaims([]);
       }
     } catch (e) {
       console.warn('Failed to load claims:', e);
@@ -125,6 +90,20 @@ export default function ClaimsView() {
     showToast('Exported SLA Claims Settlement Ledger (CSV)', 'success');
   };
 
+  // Dynamically compute totals from live claims
+  const totalValue = claims.reduce((acc, c) => {
+    const val = typeof c.penalty_amount === 'number' ? c.penalty_amount : parseFloat((c.penalty_amount || '0').replace(/[^0-9.-]+/g, '')) || 0;
+    return acc + val;
+  }, 0);
+  const settledValue = claims.filter((c) => (c.status || '').toLowerCase() === 'settled').reduce((acc, c) => {
+    const val = typeof c.settled_amount === 'number' ? c.settled_amount : parseFloat((c.settled_amount || c.penalty_amount || '0').replace(/[^0-9.-]+/g, '')) || 0;
+    return acc + val;
+  }, 0);
+  const disputeValue = claims.filter((c) => (c.status || '').toLowerCase() === 'disputed' || (c.status || '').toLowerCase() === 'pending').reduce((acc, c) => {
+    const val = typeof c.penalty_amount === 'number' ? c.penalty_amount : parseFloat((c.penalty_amount || '0').replace(/[^0-9.-]+/g, '')) || 0;
+    return acc + val;
+  }, 0);
+
   return (
     <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Top Banner */}
@@ -158,21 +137,27 @@ export default function ClaimsView() {
         </button>
       </div>
 
-      {/* Claims KPI Stats */}
+      {/* Dynamic Claims KPI Stats */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
         <div className="panel" style={{ padding: '14px 18px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Total Claims Value</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>$17,500.00</div>
-          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Contractual penalty balance</div>
+          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            ${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>{claims.length} recorded claims in DB</div>
         </div>
         <div className="panel" style={{ padding: '14px 18px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Settled &amp; Recouped</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#166534', marginTop: 4 }}>$12,500.00</div>
+          <div style={{ fontSize: 22, fontWeight: 800, color: '#166534', marginTop: 4 }}>
+            ${settledValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
           <div style={{ fontSize: 11, color: '#166534', marginTop: 2 }}>Successfully authorized</div>
         </div>
         <div className="panel" style={{ padding: '14px 18px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Under Dispute / Arbitration</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#B45309', marginTop: 4 }}>$5,000.00</div>
+          <div style={{ fontSize: 22, fontWeight: 800, color: '#B45309', marginTop: 4 }}>
+            ${disputeValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
           <div style={{ fontSize: 11, color: '#B45309', marginTop: 2 }}>Carrier counter-offers active</div>
         </div>
       </div>
@@ -193,7 +178,14 @@ export default function ClaimsView() {
               </tr>
             </thead>
             <tbody>
-              {claims.map((c) => (
+              {claims.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ padding: '36px 16px', textAlign: 'center', color: '#64748B' }}>
+                    {loading ? 'Loading claims from database...' : 'Zero claims or contractual penalties logged in database.'}
+                  </td>
+                </tr>
+              ) : (
+                claims.map((c) => (
                 <tr key={c.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                   <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E' }}>{c.id}</td>
                   <td style={{ padding: '12px 16px', fontWeight: 600 }}>{c.shipment_ref}</td>
@@ -245,7 +237,7 @@ export default function ClaimsView() {
                     )}
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>

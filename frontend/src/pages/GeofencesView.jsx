@@ -28,12 +28,7 @@ export default function GeofencesView() {
         if (res.ok && res.data?.data) {
           setGeofences(res.data.data.items || res.data.data);
         } else {
-          setGeofences([
-            { id: 'GEO-01', name: 'Interstate 30 Corridor (Dallas to Little Rock)', type: 'polygon', buffer_km: 15, max_dwell_hours: 4, status: 'active', breaches_today: 1 },
-            { id: 'GEO-02', name: 'Interstate 55 Corridor (Memphis to Chicago)', type: 'polygon', buffer_km: 20, max_dwell_hours: 6, status: 'active', breaches_today: 0 },
-            { id: 'GEO-03', name: 'Dallas Central SuperHub Perimeter (WH-DAL-01)', type: 'circle', radius_km: 5, max_dwell_hours: 12, status: 'active', breaches_today: 0 },
-            { id: 'GEO-04', name: 'Interstate 10 Gulf Coast Transit Corridor', type: 'polygon', buffer_km: 18, max_dwell_hours: 4, status: 'active', breaches_today: 2 },
-          ]);
+          setGeofences([]);
         }
       } catch (e) {
         console.warn('Geofences load error:', e);
@@ -207,24 +202,32 @@ export default function GeofencesView() {
                 </tr>
               </thead>
               <tbody>
-                {geofences.map((g) => (
-                  <tr key={g.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0F172A' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <Navigation size={13} color="#18217E" />
-                        <span>{g.name}</span>
-                      </div>
-                    </td>
-                    <td style={{ padding: '10px 14px', textTransform: 'capitalize', color: '#64748B' }}>{g.type}</td>
-                    <td style={{ padding: '10px 14px', color: '#334155' }}>
-                      {g.buffer_km ? `±${g.buffer_km} km` : `${g.radius_km} km radius`}
-                    </td>
-                    <td style={{ padding: '10px 14px', color: '#64748B' }}>{g.max_dwell_hours} hours</td>
-                    <td style={{ padding: '10px 14px' }}>
-                      <StatusBadge status={g.status} />
+                {geofences.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ padding: '32px 14px', textAlign: 'center', color: '#64748B' }}>
+                      Zero freight corridor geofences configured in database.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  geofences.map((g) => (
+                    <tr key={g.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0F172A' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <Navigation size={13} color="#18217E" />
+                          <span>{g.name}</span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 14px', textTransform: 'capitalize', color: '#64748B' }}>{g.type}</td>
+                      <td style={{ padding: '10px 14px', color: '#334155' }}>
+                        {g.buffer_km ? `±${g.buffer_km} km` : `${g.radius_km} km radius`}
+                      </td>
+                      <td style={{ padding: '10px 14px', color: '#64748B' }}>{g.max_dwell_hours} hours</td>
+                      <td style={{ padding: '10px 14px' }}>
+                        <StatusBadge status={g.status} />
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

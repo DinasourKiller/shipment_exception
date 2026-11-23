@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import {
   Home,
@@ -9,21 +9,56 @@ import {
   ArrowRight,
   ShieldCheck,
   Package,
+  RefreshCw,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import api from '../services/api';
+
+const INITIAL_BAYS = [
+  { id: 1, type: 'Refrigerated Cold Bay', truck: 'Empty', temp: 'N/A', status: 'Available' },
+  { id: 2, type: 'Refrigerated Bay', truck: 'Empty', temp: 'N/A', status: 'Available' },
+  { id: 3, type: 'Standard Dry Bay', truck: 'Empty', temp: 'N/A', status: 'Available' },
+  { id: 4, type: 'Heavy Cargo Bay', truck: 'Empty', temp: 'N/A', status: 'Available' },
+  { id: 5, type: 'Cross-Dock Express', truck: 'Empty', temp: 'N/A', status: 'Available' },
+  { id: 6, type: 'Standard Dry Bay', truck: 'Empty', temp: 'N/A', status: 'Available' },
+  { id: 7, type: 'Standard Dry Bay', truck: 'Empty', temp: 'N/A', status: 'Available' },
+  { id: 8, type: 'Inspection & Quarantine', truck: 'Empty', temp: 'N/A', status: 'Available' },
+];
 
 export default function WarehouseView({ onNavigate }) {
   const { showToast } = useToast();
-  const [docks, setDocks] = useState([
-    { id: 1, type: 'Refrigerated Cold Bay', truck: 'TRK-2843 (Inbound Diverted)', temp: '-20.5°C Verified', status: 'Reserved for Emergency Intercept' },
-    { id: 2, type: 'Refrigerated Bay', truck: 'TRK-8812', temp: '-18.0°C', status: 'Loading Pallets' },
-    { id: 3, type: 'Standard Dry Bay', truck: 'TRK-1092', temp: 'Ambient', status: 'Staged' },
-    { id: 4, type: 'Standard Dry Bay', truck: 'Empty', temp: 'N/A', status: 'Available' },
-    { id: 5, type: 'Cross-Dock Express', truck: 'Empty', temp: 'N/A', status: 'Available' },
-    { id: 6, type: 'Heavy Cargo Bay', truck: 'TRK-4401', temp: 'Ambient', status: 'Unloading' },
-    { id: 7, type: 'Standard Dry Bay', truck: 'Empty', temp: 'N/A', status: 'Available' },
-    { id: 8, type: 'Inspection & Quarantine', truck: 'Empty', temp: 'N/A', status: 'Available' },
-  ]);
+  const [docks, setDocks] = useState(INITIAL_BAYS);
+
+  useEffect(() => {
+    async function loadWarehouseData() {
+      try {
+        const res = await api.getShipments({ page_size: 10 });
+        if (res.ok && res.data?.data) {
+          const items = res.data.data.items || res.data.data || [];
+          if (items.length > 0) {
+            setDocks((prev) =>
+              prev.map((d, idx) => {
+                const s = items[idx];
+                if (!s) return { ...d, truck: 'Empty', status: 'Available', temp: 'N/A' };
+                const meta = s.raw_metadata || {};
+                const tempStr = meta.temperature_celsius !== undefined ? `${meta.temperature_celsius}°C` : 'Ambient';
+                const isCrit = (s.status || '').toUpperCase() === 'DELAYED' || (meta.temperature_celsius !== undefined && meta.temperature_celsius > -18 && meta.temperature_celsius < 0);
+                return {
+                  ...d,
+                  truck: `${s.tracking_number || s.external_reference} (${s.origin_city || 'Inbound'})`,
+                  temp: tempStr,
+                  status: isCrit ? 'Emergency Triage Intercept' : (s.status || 'Active Bay Transfer'),
+                };
+              })
+            );
+          }
+        }
+      } catch (e) {
+        console.warn('Error loading dynamic warehouse data:', e);
+      }
+    }
+    loadWarehouseData();
+  }, []);
 
   const handleAllocate = (dockId) => {
     showToast(`Dock #${dockId} allocated to emergency relief unit`, 'success');
@@ -39,7 +74,7 @@ export default function WarehouseView({ onNavigate }) {
               Dallas Central Logistics Hub (WH-DAL-01)
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748B' }}>
-              Real-time dock bay management, cold-chain pre-checks, cross-dock diversion intake, and driver gate passes.
+              Real-time dock bay management, cold-chain pre-checks, live inbound shipments from database, and driver gate passes.
             </p>
           </div>
           <button
@@ -67,11 +102,11 @@ export default function WarehouseView({ onNavigate }) {
       {/* Dock Doors Grid (1-8) */}
       <div>
         <h3 style={{ margin: '0 0 12px 0', fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
-          Dock Bay Allocation &amp; Turn-Around Status (Doors 1–8)
+          Live Dock Bay Allocation &amp; Turn-Around Status (Doors 1–8)
         </h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
           {docks.map((d) => {
-            const isEmergency = d.id === 1;
+            const isEmergency = d.id === 1 || d.status.includes('Emergency') || d.temp.includes('Alert');
             const isOccupied = d.truck !== 'Empty';
             return (
               <div
@@ -84,13 +119,13 @@ export default function WarehouseView({ onNavigate }) {
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                   <span style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>Door #{d.id}</span>
-                  <span style={{ fontSize: 10, fontWeight: 700, color: isOccupied ? '#18217E' : '#166534', background: isOccupied ? '#EEF2FF' : '#EAF7EE', padding: '1px 6px', borderRadius: 4 }}>
-                    {isOccupied ? 'Occupied' : 'Ready'}
+                  <span style={{ fontSize: 10, fontWeight: 700, color: isEmergency ? '#EA341F' : isOccupied ? '#18217E' : '#166534', background: isEmergency ? '#FEF2F2' : isOccupied ? '#EEF2FF' : '#EAF7EE', padding: '1px 6px', borderRadius: 4 }}>
+                    {isEmergency ? 'Critical' : isOccupied ? 'Occupied' : 'Ready'}
                   </span>
                 </div>
 
                 <div style={{ fontSize: 11, color: '#64748B', marginBottom: 4 }}>{d.type}</div>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: isEmergency ? '#EA341F' : '#0F172A', marginBottom: 8 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: isEmergency ? '#EA341F' : '#0F172A', marginBottom: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {d.truck}
                 </div>
 
@@ -99,14 +134,23 @@ export default function WarehouseView({ onNavigate }) {
                   <span>{d.temp}</span>
                 </div>
 
-                <div style={{ paddingTop: 8, borderTop: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 10.5, color: '#64748B' }}>{d.status}</span>
-                  {!isOccupied && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTop: '1px solid #F1F5F9' }}>
+                  <span style={{ fontSize: 10.5, color: '#64748B', fontWeight: 600 }}>{d.status}</span>
+                  {isOccupied && (
                     <button
                       onClick={() => handleAllocate(d.id)}
-                      style={{ padding: '3px 8px', borderRadius: 4, border: '1px solid #CBD5E1', background: '#FFF', fontSize: 10.5, fontWeight: 600, cursor: 'pointer' }}
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: 4,
+                        border: '1px solid #CBD5E1',
+                        background: '#FFF',
+                        fontSize: 10.5,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        color: '#18217E',
+                      }}
                     >
-                      Assign
+                      Action
                     </button>
                   )}
                 </div>
