@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 
 export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggleCollapse }) {
-  const { user, role, switchRole, logout } = useAuth();
+  const { user, role, logout } = useAuth();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
 
   // Define role-specific navigation menus
@@ -102,14 +102,6 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
 
   const navItems = getNavItems();
 
-  const handleRoleSelect = (roleKey) => {
-    const updated = switchRole(roleKey);
-    setProfileDropdownOpen(false);
-    if (updated?.defaultRoute) {
-      onNavigate(updated.defaultRoute);
-    }
-  };
-
   return (
     <aside className="app-sidebar" style={{ width: isCollapsed ? 68 : 236, minWidth: isCollapsed ? 68 : 236 }}>
       {/* Brand Top Header */}
@@ -166,67 +158,66 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         </ul>
       </nav>
 
-      {/* Role Switcher Popover */}
+      {/* User Profile Popover */}
       {profileDropdownOpen && !isCollapsed && (
         <div
           style={{
             position: 'absolute',
             bottom: 70,
             left: 12,
-            width: 212,
+            width: 224,
             background: '#FFFFFF',
-            borderRadius: 10,
-            boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
+            borderRadius: 12,
+            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.15)',
             border: '1px solid #E2E8F0',
-            padding: '8px 0',
+            padding: '12px',
             zIndex: 100,
           }}
         >
-          <div style={{ padding: '4px 12px 8px', borderBottom: '1px solid #F1F5F9', fontSize: 10, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
-            Switch Role Workspace
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <img
+              src={user?.avatar}
+              alt={user?.name}
+              style={{ width: '32px', height: '32px', borderRadius: '50%' }}
+            />
+            <div style={{ overflow: 'hidden' }}>
+              <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                {user?.name || 'Operator'}
+              </div>
+              <div style={{ fontSize: '11px', color: '#64748B', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                {user?.email}
+              </div>
+            </div>
           </div>
-          <div
-            style={{ padding: '6px 12px', fontSize: 12, cursor: 'pointer', background: role === 'Administrator' ? '#EEF2FF' : 'transparent', color: role === 'Administrator' ? '#18217E' : '#334155', fontWeight: 600 }}
-            onClick={() => handleRoleSelect('admin')}
+          <div style={{ padding: '6px 8px', background: '#F8FAFC', borderRadius: '6px', fontSize: '11px', color: '#334155', marginBottom: '10px' }}>
+            <div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 600, textTransform: 'uppercase' }}>Assigned RBAC Role</div>
+            <div style={{ fontWeight: 700, color: '#0D5CE5', marginTop: '2px' }}>{user?.role || role}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setProfileDropdownOpen(false);
+              logout();
+            }}
+            style={{
+              width: '100%',
+              padding: '7px 0',
+              border: '1px solid #FCA5A5',
+              backgroundColor: '#FEF2F2',
+              color: '#B91C1C',
+              borderRadius: '6px',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+            }}
           >
-            🛡️ Administrator
-          </div>
-          <div
-            style={{ padding: '6px 12px', fontSize: 12, cursor: 'pointer', background: role === 'Control Tower Analyst' ? '#EEF2FF' : 'transparent', color: role === 'Control Tower Analyst' ? '#18217E' : '#334155', fontWeight: 600 }}
-            onClick={() => handleRoleSelect('analyst')}
-          >
-            🔬 Control Tower Analyst
-          </div>
-          <div
-            style={{ padding: '6px 12px', fontSize: 12, cursor: 'pointer', background: role === 'Dispatcher / Transport Planner' ? '#EEF2FF' : 'transparent', color: role === 'Dispatcher / Transport Planner' ? '#18217E' : '#334155', fontWeight: 600 }}
-            onClick={() => handleRoleSelect('dispatcher')}
-          >
-            🚚 Dispatcher / Planner
-          </div>
-          <div
-            style={{ padding: '6px 12px', fontSize: 12, cursor: 'pointer', background: role === 'Carrier Operations User' ? '#EEF2FF' : 'transparent', color: role === 'Carrier Operations User' ? '#18217E' : '#334155', fontWeight: 600 }}
-            onClick={() => handleRoleSelect('carrier')}
-          >
-            🚛 Carrier Operations (CAR-01)
-          </div>
-          <div
-            style={{ padding: '6px 12px', fontSize: 12, cursor: 'pointer', background: role === 'Warehouse Supervisor' ? '#EEF2FF' : 'transparent', color: role === 'Warehouse Supervisor' ? '#18217E' : '#334155', fontWeight: 600 }}
-            onClick={() => handleRoleSelect('warehouse')}
-          >
-            🏭 Warehouse (Dallas Hub)
-          </div>
-          <div
-            style={{ padding: '6px 12px', fontSize: 12, cursor: 'pointer', background: role === 'Customer Service' ? '#EEF2FF' : 'transparent', color: role === 'Customer Service' ? '#18217E' : '#334155', fontWeight: 600 }}
-            onClick={() => handleRoleSelect('cs')}
-          >
-            🎧 Customer Service
-          </div>
-          <div
-            style={{ padding: '6px 12px', fontSize: 12, cursor: 'pointer', background: role === 'Customer' ? '#EEF2FF' : 'transparent', color: role === 'Customer' ? '#18217E' : '#334155', fontWeight: 600 }}
-            onClick={() => handleRoleSelect('customer')}
-          >
-            🏢 Shipper / Customer
-          </div>
+            <LogOut size={13} />
+            <span>Sign Out Workstation</span>
+          </button>
         </div>
       )}
 

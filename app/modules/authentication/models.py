@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+import app.modules.roles.models  # noqa: F401 Ensure user_roles association table is registered
 
 if TYPE_CHECKING:
     from app.modules.roles.models import Role

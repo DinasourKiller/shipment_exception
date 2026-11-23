@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -10,7 +10,16 @@ class LoginRequest(BaseModel):
     """Credentials required to authenticate."""
 
     email: EmailStr = Field(..., description="User email address")
-    password: str = Field(..., min_length=8, description="User plaintext password")
+    password: str = Field(..., min_length=1, description="User plaintext password")
+
+
+class RegisterRequest(BaseModel):
+    """Credentials and profile required to register an account."""
+
+    email: EmailStr = Field(..., description="Corporate email address")
+    password: str = Field(..., min_length=6, description="User plaintext password (minimum 6 characters)")
+    full_name: str = Field(..., min_length=2, description="Full name of user")
+    role_name: Optional[str] = Field(default="Control Tower Analyst", description="Assigned role name")
 
 
 class TokenResponse(BaseModel):
@@ -32,6 +41,7 @@ class UserResponse(BaseModel):
     is_active: bool = Field(..., description="Account active status")
     is_verified: bool = Field(..., description="Email verification status")
     created_at: datetime = Field(..., description="Account creation timestamp")
+    roles: List[str] = Field(default_factory=list, description="Assigned role names")
 
 
 class ChangePasswordRequest(BaseModel):

@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+import app.modules.authentication.models  # noqa: F401 Ensure User mapper is registered
 
 if TYPE_CHECKING:
     from app.modules.authentication.models import User

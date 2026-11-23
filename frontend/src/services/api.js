@@ -79,47 +79,34 @@ class ApiService {
   // 1. AUTHENTICATION & ACCESS CONTROL
   // ==========================================================================
   async login(email, password) {
-    let backendEmail = email;
-    let backendPass = password;
-
-    const emailLower = (email || '').toLowerCase().trim();
-    if (emailLower === 'admin@gmail.com') {
-      backendEmail = 'admin@controltower.corp';
-      backendPass = 'Password123!';
-    } else if (emailLower === 'cta@gmail.com' || emailLower === 'analyst@gmail.com') {
-      backendEmail = 'analyst@controltower.corp';
-      backendPass = 'Password123!';
-    } else if (emailLower === 'dispatcher@gmail.com') {
-      backendEmail = 'dispatcher@controltower.corp';
-      backendPass = 'Password123!';
-    } else if (emailLower === 'carrier@gmail.com') {
-      backendEmail = 'carrier@controltower.corp';
-      backendPass = 'Password123!';
-    } else if (emailLower === 'warehouse@gmail.com') {
-      backendEmail = 'warehouse@controltower.corp';
-      backendPass = 'Password123!';
-    } else if (emailLower === 'cs@gmail.com') {
-      backendEmail = 'support@controltower.corp';
-      backendPass = 'Password123!';
-    } else if (emailLower === 'customer@gmail.com') {
-      backendEmail = 'customer@controltower.corp';
-      backendPass = 'Password123!';
-    }
-
-    // Auto-map password '1' to Password123! for test convenience on backend seeded accounts
-    if (backendPass === '1' && backendEmail.endsWith('@controltower.corp')) {
-      backendPass = 'Password123!';
-    }
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanPass = (password || '').trim();
 
     const res = await this.request('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email: backendEmail, password: backendPass }),
+      body: JSON.stringify({ email: cleanEmail, password: cleanPass }),
     });
 
     if (res.ok && res.data && res.data.success && res.data.data?.access_token) {
       this.setToken(res.data.data.access_token);
     }
     return res;
+  }
+
+  async registerUser({ email, password, full_name, role_name }) {
+    return this.request('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: (email || '').trim().toLowerCase(),
+        password: (password || '').trim(),
+        full_name: (full_name || '').trim(),
+        role_name: (role_name || '').trim(),
+      }),
+    });
+  }
+
+  async getAuthRoles() {
+    return this.request('/auth/roles');
   }
 
   async logout() {

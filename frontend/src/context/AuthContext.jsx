@@ -1,98 +1,25 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
 
-const AUTH_STORAGE_KEY = 'BRIDGES_AUTH_USER_v1';
-
-export const DEMO_USERS = {
-  admin: {
-    id: 'USR-101',
-    name: 'Sarah Connor',
-    email: 'admin@controltower.corp',
-    role: 'Administrator',
-    title: 'Chief Platform Administrator',
-    phone: '+1 (555) 019-2834',
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop&q=80',
-    defaultRoute: 'dashboard',
-  },
-  analyst: {
-    id: 'USR-102',
-    name: 'Alex Mercer',
-    email: 'analyst@controltower.corp',
-    role: 'Control Tower Analyst',
-    title: 'Lead Operations Analyst',
-    phone: '+1 (555) 019-7462',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
-    defaultRoute: 'analyst_dashboard',
-  },
-  dispatcher: {
-    id: 'USR-104',
-    name: 'Marcus Vance',
-    email: 'dispatcher@controltower.corp',
-    role: 'Dispatcher / Transport Planner',
-    title: 'Highway Corridor Dispatcher',
-    phone: '+1 (555) 019-9381',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
-    defaultRoute: 'dispatcher_dashboard',
-  },
-  manager: {
-    id: 'USR-107',
-    name: 'Elena Rostova',
-    email: 'manager@controltower.corp',
-    role: 'Operations Manager',
-    title: 'Regional Operations Manager',
-    phone: '+1 (555) 019-4412',
-    avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=100&auto=format&fit=crop&q=80',
-    defaultRoute: 'dashboard',
-  },
-  carrier: {
-    id: 'USR-103',
-    name: 'Dave Batista',
-    email: 'carrier@controltower.corp',
-    role: 'Carrier Operations User',
-    title: 'Carrier Fleet Dispatcher',
-    carrierId: 'CAR-01',
-    carrierName: 'Bridges Global Logistics',
-    phone: '+1 (555) 019-5519',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80',
-    defaultRoute: 'carrier_dashboard',
-  },
-  warehouse: {
-    id: 'USR-105',
-    name: 'John Miller',
-    email: 'warehouse@controltower.corp',
-    role: 'Warehouse Supervisor',
-    title: 'Dallas Hub Supervisor',
-    warehouseId: 'WH-DAL-01',
-    warehouseName: 'Dallas Central Logistics Hub',
-    phone: '+1 (555) 019-4820',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&auto=format&fit=crop&q=80',
-    defaultRoute: 'warehouse_dashboard',
-  },
-  cs: {
-    id: 'USR-106',
-    name: 'Emily Clark',
-    email: 'support@controltower.corp',
-    role: 'Customer Service',
-    title: 'Senior Consignment Specialist',
-    phone: '+1 (555) 019-3392',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=80',
-    defaultRoute: 'cs_dashboard',
-  },
-  customer: {
-    id: 'USR-109',
-    name: 'Sarah Jenkins',
-    email: 'customer@controltower.corp',
-    role: 'Customer',
-    title: 'Supply Chain Director',
-    customerId: 'CUST-BIO-01',
-    customerName: 'BioPharma Health Alliance',
-    phone: '+1 (555) 019-8814',
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
-    defaultRoute: 'customer_home',
-  },
-};
+const AUTH_STORAGE_KEY = 'BRIDGES_AUTH_USER_v2';
 
 const AuthContext = createContext(null);
+
+function resolveDefaultRoute(roleName) {
+  const r = (roleName || '').toLowerCase();
+  if (r.includes('analyst')) return 'analyst_dashboard';
+  if (r.includes('dispatcher') || r.includes('planner')) return 'dispatcher_dashboard';
+  if (r.includes('carrier')) return 'carrier_dashboard';
+  if (r.includes('warehouse')) return 'warehouse_dashboard';
+  if (r.includes('customer service') || r.includes('support') || r.includes('cs')) return 'cs_dashboard';
+  if (r.includes('customer') || r.includes('shipper')) return 'customer_home';
+  return 'dashboard';
+}
+
+function generateAvatarUrl(name, email) {
+  const label = name || email || 'User';
+  return `https://ui-avatars.com/api/?name=${encodeURIComponent(label)}&background=0D5CE5&color=fff&bold=true&size=128`;
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -102,7 +29,6 @@ export function AuthProvider({ children }) {
     } catch (e) {
       console.warn('Failed to parse auth from localStorage:', e);
     }
-    // Default to null so user can see and use the Login page when not authenticated
     return null;
   });
 
@@ -118,159 +44,127 @@ export function AuthProvider({ children }) {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanPass = (password || '').trim();
 
-    // Authenticate with FastAPI backend
     try {
       const res = await api.login(cleanEmail, cleanPass);
-      if (!res.ok && res.status === 401) {
-        return { success: false, error: 'Invalid email or password.' };
+      if (!res.ok) {
+        const errorMsg =
+          res.data?.error?.message ||
+          res.data?.detail ||
+          (res.status === 401
+            ? 'Invalid email or password.'
+            : res.status === 403
+            ? 'Access forbidden or account suspended.'
+            : 'Authentication failed. Please verify credentials.');
+        return { success: false, error: errorMsg };
       }
-    } catch (e) {
-      console.warn('Backend login attempt had issue:', e);
-    }
 
-    let matched = null;
-
-    // Check custom registered users first
-    try {
-      const customUsers = JSON.parse(localStorage.getItem('BRIDGES_CUSTOM_USERS') || '[]');
-      const foundCustom = customUsers.find(
-        (u) => u.email.toLowerCase() === cleanEmail
-      );
-      if (foundCustom) {
-        matched = foundCustom;
-      }
-    } catch (e) {}
-
-    // Match to demo user profile
-    if (!matched) {
-      if (cleanEmail === 'admin@gmail.com' || cleanEmail === 'admin@controltower.corp') {
-        matched = DEMO_USERS.admin;
-      } else if (cleanEmail === 'cta@gmail.com' || cleanEmail === 'analyst@gmail.com' || cleanEmail === 'analyst@controltower.corp') {
-        matched = DEMO_USERS.analyst;
-      } else if (cleanEmail === 'dispatcher@gmail.com' || cleanEmail === 'dispatcher@controltower.corp') {
-        matched = DEMO_USERS.dispatcher;
-      } else if (cleanEmail === 'manager@controltower.corp') {
-        matched = {
-          ...DEMO_USERS.admin,
-          name: 'Elena Rostova',
-          role: 'Operations Manager',
-          title: 'Regional Operations Manager',
-          defaultRoute: 'dashboard',
-        };
-      } else if (cleanEmail === 'carrier@gmail.com' || cleanEmail === 'carrier@controltower.corp') {
-        matched = DEMO_USERS.carrier;
-      } else if (cleanEmail === 'warehouse@gmail.com' || cleanEmail === 'warehouse@controltower.corp') {
-        matched = DEMO_USERS.warehouse;
-      } else if (cleanEmail === 'cs@gmail.com' || cleanEmail === 'support@controltower.corp') {
-        matched = DEMO_USERS.cs;
-      } else if (cleanEmail === 'customer@gmail.com' || cleanEmail === 'customer@controltower.corp') {
-        matched = DEMO_USERS.customer;
-      } else {
-        matched = {
-          id: 'USR-' + Math.floor(Math.random() * 900 + 100),
-          name: cleanEmail.split('@')[0],
-          email: cleanEmail,
-          role: 'Administrator',
-          title: 'Platform Operator',
-          phone: '+1 (555) 019-0000',
-          avatar: DEMO_USERS.admin.avatar,
-          defaultRoute: 'dashboard',
-        };
-      }
-    }
-
-    // Fetch verified profile from backend if access token is active
-    try {
+      // Fetch authentic user profile from PostgreSQL via /api/v1/auth/me
       const meRes = await api.getMe();
+      let userData = null;
+
       if (meRes.ok && meRes.data?.data) {
         const me = meRes.data.data;
         const rawName = me.full_name || '';
-        const cleanName = rawName.replace(/\s*\(.*?\)/, '').trim() || rawName;
-        matched = {
-          ...(matched || {}),
+        const cleanName = rawName.replace(/\s*\(.*?\)/, '').trim() || rawName || cleanEmail.split('@')[0];
+        const primaryRole = (me.roles && me.roles.length > 0) ? me.roles[0] : 'Operations Specialist';
+
+        userData = {
           id: me.id,
-          name: cleanName || (matched && matched.name) || cleanEmail.split('@')[0],
-          email: me.email || cleanEmail,
+          name: cleanName,
+          fullName: rawName || cleanName,
+          email: me.email,
+          roles: me.roles || [primaryRole],
+          role: primaryRole,
+          title: primaryRole,
+          isActive: me.is_active,
+          avatar: generateAvatarUrl(cleanName, me.email),
+          defaultRoute: resolveDefaultRoute(primaryRole),
+        };
+      } else {
+        // Fallback profile if /me response structure differs
+        userData = {
+          id: 'USR-' + Math.floor(Math.random() * 9000 + 1000),
+          name: cleanEmail.split('@')[0],
+          fullName: cleanEmail.split('@')[0],
+          email: cleanEmail,
+          roles: ['Operations Specialist'],
+          role: 'Operations Specialist',
+          title: 'Operations Specialist',
+          isActive: true,
+          avatar: generateAvatarUrl(cleanEmail.split('@')[0], cleanEmail),
+          defaultRoute: 'dashboard',
         };
       }
-    } catch (e) {
-      console.warn('Could not query /auth/me profile:', e);
-    }
 
-    setUser(matched);
-    return { success: true, user: matched };
+      setUser(userData);
+      return { success: true, user: userData };
+    } catch (err) {
+      console.error('Login exception:', err);
+      return { success: false, error: err.message || 'Network connection error.' };
+    }
   };
 
-  const register = async ({ name, email, password, role, title, organization }) => {
+  const register = async ({ name, email, password, role }) => {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanName = (name || '').trim();
-    const cleanRole = role || 'Dispatcher / Transport Planner';
+    const cleanPass = (password || '').trim();
+    const targetRole = role || 'Control Tower Analyst';
 
-    // Route mapping based on chosen role
-    let defaultRoute = 'dashboard';
-    if (cleanRole.includes('Analyst')) defaultRoute = 'analyst_dashboard';
-    else if (cleanRole.includes('Dispatcher') || cleanRole.includes('Planner')) defaultRoute = 'dispatcher_dashboard';
-    else if (cleanRole.includes('Carrier')) defaultRoute = 'carrier_dashboard';
-    else if (cleanRole.includes('Warehouse')) defaultRoute = 'warehouse_dashboard';
-    else if (cleanRole.includes('Customer Service') || cleanRole.includes('CS')) defaultRoute = 'cs_dashboard';
-    else if (cleanRole.includes('Customer') || cleanRole.includes('Shipper')) defaultRoute = 'customer_home';
-
-    const newUser = {
-      id: 'USR-' + Math.floor(Math.random() * 9000 + 1000),
-      name: cleanName || cleanEmail.split('@')[0],
-      email: cleanEmail,
-      role: cleanRole,
-      title: title || `${cleanRole} Specialist`,
-      organization: organization || 'Global Logistics Network',
-      phone: '+1 (555) 019-' + Math.floor(Math.random() * 9000 + 1000),
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
-      defaultRoute,
-    };
-
-    // Save in custom registered users registry
     try {
-      const existing = JSON.parse(localStorage.getItem('BRIDGES_CUSTOM_USERS') || '[]');
-      const filtered = existing.filter((u) => u.email.toLowerCase() !== cleanEmail);
-      filtered.push(newUser);
-      localStorage.setItem('BRIDGES_CUSTOM_USERS', JSON.stringify(filtered));
-    } catch (e) {}
-
-    // Attempt backend registration / user creation if API is connected
-    try {
-      await api.post('/api/v1/auth/register', {
+      const regRes = await api.registerUser({
         email: cleanEmail,
-        password,
-        name: cleanName,
-        role: cleanRole,
-      }).catch(() => {});
-    } catch (e) {}
+        password: cleanPass,
+        full_name: cleanName,
+        role_name: targetRole,
+      });
 
-    setUser(newUser);
-    return { success: true, user: newUser };
+      if (!regRes.ok) {
+        let errorMsg = 'Failed to create user account. Please check inputs.';
+        if (regRes.status === 0 || !regRes.status) {
+          errorMsg = 'Cannot connect to Control Tower API server (127.0.0.1:8000). Please verify network connection.';
+        } else if (regRes.status === 409) {
+          errorMsg = `An account with email '${cleanEmail}' already exists in the database. Please switch to Sign In.`;
+        } else if (regRes.data?.error?.details?.errors && Array.isArray(regRes.data.error.details.errors)) {
+          errorMsg = regRes.data.error.details.errors.map((e) => e.msg || e.message).join('; ');
+        } else if (regRes.data?.error?.message) {
+          errorMsg = regRes.data.error.message;
+        } else if (regRes.data?.detail) {
+          errorMsg = typeof regRes.data.detail === 'string' ? regRes.data.detail : JSON.stringify(regRes.data.detail);
+        } else if (regRes.error) {
+          errorMsg = regRes.error;
+        }
+        return { success: false, error: errorMsg, status: regRes.status };
+      }
+
+      // Automatically sign in with newly created PostgreSQL account
+      const loginResult = await login(cleanEmail, cleanPass);
+      if (loginResult.success) {
+        return { success: true, user: loginResult.user };
+      }
+
+      return {
+        success: true,
+        user: {
+          name: cleanName,
+          email: cleanEmail,
+          role: targetRole,
+          defaultRoute: resolveDefaultRoute(targetRole),
+        },
+      };
+    } catch (err) {
+      console.error('Registration exception:', err);
+      return { success: false, error: err.message || 'Error occurred while creating account.' };
+    }
   };
 
   const logout = async () => {
-    await api.logout();
+    try {
+      await api.logout();
+    } catch (e) {
+      console.warn('Logout error:', e);
+    }
     setUser(null);
-  };
-
-  const switchRole = (roleKeyOrName) => {
-    let target = null;
-    if (DEMO_USERS[roleKeyOrName]) {
-      target = DEMO_USERS[roleKeyOrName];
-    } else {
-      target = Object.values(DEMO_USERS).find(
-        (u) => u.role.toLowerCase() === roleKeyOrName.toLowerCase()
-      );
-    }
-
-    if (target) {
-      setUser(target);
-      // Auto authenticate to backend for that role
-      api.login(target.email, '1').catch(() => {});
-      return target;
-    }
-    return user;
+    localStorage.removeItem(AUTH_STORAGE_KEY);
   };
 
   return (
@@ -282,7 +176,6 @@ export function AuthProvider({ children }) {
         login,
         register,
         logout,
-        switchRole,
       }}
     >
       {children}
