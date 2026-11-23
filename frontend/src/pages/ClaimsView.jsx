@@ -10,19 +10,29 @@ import {
   AlertOctagon,
   Scale,
   ShieldCheck,
+  Clock,
+  Sliders,
+  CheckSquare,
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 
-export default function ClaimsView() {
+export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' }) {
   const { showToast } = useToast();
   const [claims, setClaims] = useState([]);
+  const [viewMode, setViewMode] = useState(initialMode || 'claims'); // 'claims' | 'sla_rules'
   const [loading, setLoading] = useState(true);
   const [disputeModalClaim, setDisputeModalClaim] = useState(null);
   const [disputeReason, setDisputeReason] = useState('');
   const [counterOffer, setCounterOffer] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    if (initialMode) {
+      setViewMode(initialMode);
+    }
+  }, [initialMode]);
 
   useEffect(() => {
     loadClaims();
@@ -140,6 +150,102 @@ export default function ClaimsView() {
         </button>
       </div>
 
+      {/* Sub-Tabs: Claims vs SLA & Rules */}
+      <div style={{ display: 'flex', gap: 8, background: '#FFFFFF', padding: '6px 10px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+        <button
+          onClick={() => setViewMode('claims')}
+          style={{
+            padding: '6px 16px',
+            borderRadius: 6,
+            border: 'none',
+            fontSize: 12,
+            fontWeight: 700,
+            cursor: 'pointer',
+            background: viewMode === 'claims' ? '#18217E' : 'transparent',
+            color: viewMode === 'claims' ? '#FFFFFF' : '#64748B',
+          }}
+        >
+          Claims &amp; Settlement Ledger
+        </button>
+        <button
+          onClick={() => setViewMode('sla_rules')}
+          style={{
+            padding: '6px 16px',
+            borderRadius: 6,
+            border: 'none',
+            fontSize: 12,
+            fontWeight: 700,
+            cursor: 'pointer',
+            background: viewMode === 'sla_rules' ? '#18217E' : 'transparent',
+            color: viewMode === 'sla_rules' ? '#FFFFFF' : '#64748B',
+          }}
+        >
+          SLA Deadlines &amp; Automated Rules Matrix
+        </button>
+      </div>
+
+      {viewMode === 'sla_rules' ? (
+        <div style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+            Contractual SLA Thresholds, Breach Countdowns &amp; Penalty Matrix
+          </h3>
+          <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
+            Configure operational breach countdown ceilings, grace periods, penalty schedules, and automated resolution rules.
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+            <div style={{ background: '#FEF2F2', padding: 16, borderRadius: 8, border: '1px solid #FECACA' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#DC2626', textTransform: 'uppercase' }}>Critical Severity Ceiling</span>
+              <div style={{ fontSize: 20, fontWeight: 800, color: '#991B1B', marginTop: 4 }}>45 Minutes</div>
+              <span style={{ fontSize: 11.5, color: '#7F1D1D' }}>Mandatory recovery dispatch or War Room quorum</span>
+            </div>
+
+            <div style={{ background: '#FEF3C7', padding: 16, borderRadius: 8, border: '1px solid #FDE68A' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#D97706', textTransform: 'uppercase' }}>High Severity Ceiling</span>
+              <div style={{ fontSize: 20, fontWeight: 800, color: '#92400E', marginTop: 4 }}>120 Minutes</div>
+              <span style={{ fontSize: 11.5, color: '#78350F' }}>Corridor detour or carrier spot tender dispatch</span>
+            </div>
+
+            <div style={{ background: '#EEF2FF', padding: 16, borderRadius: 8, border: '1px solid #C7D2FE' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#18217E', textTransform: 'uppercase' }}>Standard Contract Penalty</span>
+              <div style={{ fontSize: 20, fontWeight: 800, color: '#18217E', marginTop: 4 }}>$12,500.00 / Breach</div>
+              <span style={{ fontSize: 11.5, color: '#3730A3' }}>Auto-billed to carrier on unmitigated excursion</span>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 8 }}>
+            <h4 style={{ margin: '0 0 10px 0', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+              Automated Mitigation Rules &amp; Triggers
+            </h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                <div>
+                  <strong style={{ fontSize: 12.5, color: '#0F172A' }}>Thermal Excursion Autotriage</strong>
+                  <div style={{ fontSize: 11.5, color: '#64748B' }}>Trigger CRITICAL exception if reefer temperature exceeds -20.0°C for &gt;15 minutes</div>
+                </div>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#166534', background: '#DCFCE7', padding: '3px 8px', borderRadius: 4 }}>Active Rule</span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                <div>
+                  <strong style={{ fontSize: 12.5, color: '#0F172A' }}>Geofence Dwell Delay Warning</strong>
+                  <div style={{ fontSize: 11.5, color: '#64748B' }}>Flag HIGH exception when highway dwell time exceeds 60 minutes outside certified rest stops</div>
+                </div>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#166534', background: '#DCFCE7', padding: '3px 8px', borderRadius: 4 }}>Active Rule</span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                <div>
+                  <strong style={{ fontSize: 12.5, color: '#0F172A' }}>Emergency Air Charter Pre-Authorization</strong>
+                  <div style={{ fontSize: 11.5, color: '#64748B' }}>Require 2-analyst quorum authorization for expedites exceeding $5,000 spot cost</div>
+                </div>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#166534', background: '#DCFCE7', padding: '3px 8px', borderRadius: 4 }}>Active Rule</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
       {/* Dynamic Claims KPI Stats */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
         <div className="panel" style={{ padding: '14px 18px' }}>
@@ -257,6 +363,8 @@ export default function ClaimsView() {
           />
         )}
       </div>
+      </>
+      )}
 
       {/* Dispute Modal */}
       {disputeModalClaim && (

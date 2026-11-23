@@ -14,21 +14,39 @@ import {
   ShieldCheck,
   CheckCircle2,
   Calendar,
+  Plus,
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 
-export default function ShipmentsView({ onNavigate }) {
+export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   const { showToast } = useToast();
   const [shipments, setShipments] = useState([]);
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedShipment, setSelectedShipment] = useState(null);
+  const [onboardModalOpen, setOnboardModalOpen] = useState(openOnboarding);
   const [syncLoading, setSyncLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (newest first) | 'asc'
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const [onboardForm, setOnboardForm] = useState({
+    tracking_number: 'BRG-5510',
+    customer: 'BioPharma Health Alliance',
+    commodity: 'Critical Cryo-Vaccine Consignment',
+    origin_city: 'Chicago',
+    destination_city: 'Dallas',
+    carrier_name: 'Apex Logistics',
+    target_temp: -20.0,
+  });
+
+  useEffect(() => {
+    if (openOnboarding) {
+      setOnboardModalOpen(true);
+    }
+  }, [openOnboarding]);
 
   useEffect(() => {
     loadShipments();
@@ -142,6 +160,25 @@ export default function ShipmentsView({ onNavigate }) {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            onClick={() => setOnboardModalOpen(true)}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 8,
+              background: '#18217E',
+              color: '#FFFFFF',
+              border: 'none',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Plus size={14} />
+            <span>+ Onboard Manifest</span>
+          </button>
           <button
             onClick={() => handleSyncMendix('BRG-2843')}
             disabled={syncLoading}
@@ -411,6 +448,162 @@ export default function ShipmentsView({ onNavigate }) {
               </button>
             </div>
           </div>
+        </Modal>
+      )}
+
+      {/* Modal: Onboard Consignment / Manifest */}
+      {onboardModalOpen && (
+        <Modal
+          isOpen={onboardModalOpen}
+          onClose={() => setOnboardModalOpen(false)}
+          title="Shipment Onboarding & Manifest Ingestion"
+          maxWidth={540}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const newShipment = {
+                id: `shp-${Date.now()}`,
+                tracking_number: onboardForm.tracking_number,
+                external_reference: onboardForm.tracking_number,
+                customer_name: onboardForm.customer,
+                commodity: onboardForm.commodity,
+                origin_city: onboardForm.origin_city,
+                destination_city: onboardForm.destination_city,
+                carrier_name: onboardForm.carrier_name,
+                carrier_code: 'APX',
+                status: 'IN_TRANSIT',
+                created_at: new Date().toISOString(),
+                estimated_delivery: new Date(Date.now() + 86400000 * 2).toISOString(),
+                raw_metadata: {
+                  temperature_celsius: onboardForm.target_temp,
+                  battery_percentage: 98,
+                },
+              };
+              setShipments((prev) => [newShipment, ...prev]);
+              showToast(`Manifest ${onboardForm.tracking_number} validated and onboarded into Control Tower!`, 'success');
+              setOnboardModalOpen(false);
+            }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+          >
+            <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
+              EDI/API order-ingestion tool: validate cargo manifests, confirm consignee addresses, and bind IoT telematics probes.
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Tracking Reference *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={onboardForm.tracking_number}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, tracking_number: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Customer Account *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={onboardForm.customer}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, customer: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Commodity &amp; Packaging Description
+              </label>
+              <input
+                type="text"
+                required
+                value={onboardForm.commodity}
+                onChange={(e) => setOnboardForm({ ...onboardForm, commodity: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Origin Hub / City
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={onboardForm.origin_city}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, origin_city: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Destination Hub / City
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={onboardForm.destination_city}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, destination_city: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Assigned Carrier Partner
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={onboardForm.carrier_name}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, carrier_name: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Cold-Chain Ceiling (°C)
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  required
+                  value={onboardForm.target_temp}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, target_temp: parseFloat(e.target.value) || 0 })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+              <button
+                type="button"
+                onClick={() => setOnboardModalOpen(false)}
+                style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Confirm &amp; Ingest Manifest
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
     </div>

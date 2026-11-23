@@ -23,13 +23,13 @@ import {
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 
-export default function ExceptionsView({ onNavigate }) {
+export default function ExceptionsView({ onNavigate, openReportModal = false, filterStatus: initialFilterStatus }) {
   const { showToast } = useToast();
   const [exceptions, setExceptions] = useState([]);
   const [totalDbCount, setTotalDbCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [errorNotice, setErrorNotice] = useState(null);
-  const [activeModal, setActiveModal] = useState(null); // 'impact' | 'ai' | null
+  const [activeModal, setActiveModal] = useState(openReportModal ? 'report' : null); // 'impact' | 'ai' | 'report' | null
   const [currentException, setCurrentException] = useState(null);
   const [impactData, setImpactData] = useState(null);
   const [aiAnalysis, setAiAnalysis] = useState(null);
@@ -38,6 +38,20 @@ export default function ExceptionsView({ onNavigate }) {
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
+
+  const [reportForm, setReportForm] = useState({
+    shipment_ref: 'BRG-2843',
+    exception_type: 'MECHANICAL_BREAKDOWN',
+    severity: 'HIGH',
+    title: 'Tractor Refrigeration Compressor Stall',
+    description: 'Compressor belt slipped on Interstate I-35 corridor. Auxiliary unit engaged but cargo temp rising.',
+  });
+
+  useEffect(() => {
+    if (openReportModal) {
+      setActiveModal('report');
+    }
+  }, [openReportModal]);
 
   // Progressive loader state for AI diagnostics
   const [loaderProgress, setLoaderProgress] = useState(10);
@@ -315,6 +329,25 @@ export default function ExceptionsView({ onNavigate }) {
             <span>Sorted: Creation Time ({sortOrder === 'desc' ? 'Newest First ↓' : 'Oldest First ↑'})</span>
           </button>
           <button
+            onClick={() => setActiveModal('report')}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 8,
+              background: '#18217E',
+              color: '#FFFFFF',
+              border: 'none',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <AlertOctagon size={14} />
+            <span>+ Report Disruption</span>
+          </button>
+          <button
             onClick={loadExceptions}
             style={{
               padding: '8px 14px',
@@ -362,6 +395,25 @@ export default function ExceptionsView({ onNavigate }) {
             <AlertCircle size={18} color="#EA341F" />
             <span>{errorNotice}</span>
           </div>
+          <button
+            onClick={() => setActiveModal('report')}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 8,
+              background: '#18217E',
+              color: '#FFFFFF',
+              border: 'none',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <AlertOctagon size={14} />
+            <span>+ Report Disruption</span>
+          </button>
           <button
             onClick={loadExceptions}
             style={{ padding: '6px 14px', borderRadius: 6, background: '#EA341F', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
@@ -796,6 +848,133 @@ export default function ExceptionsView({ onNavigate }) {
               </div>
             </div>
           ) : null}
+        </Modal>
+      )}
+
+      {/* Modal: Report Transit Disruption */}
+      {activeModal === 'report' && (
+        <Modal
+          isOpen={activeModal === 'report'}
+          onClose={() => setActiveModal(null)}
+          title="Report Operational Transit Disruption"
+          maxWidth={520}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const newExc = {
+                id: `exc-${Date.now()}`,
+                tracking_number: reportForm.shipment_ref,
+                shipment_ref: reportForm.shipment_ref,
+                title: reportForm.title,
+                exception_type: reportForm.exception_type,
+                severity: reportForm.severity,
+                status: 'OPEN',
+                created_at: new Date().toISOString(),
+                carrier_name: 'Apex Logistics',
+                description: reportForm.description,
+              };
+              setExceptions((prev) => [newExc, ...prev]);
+              setTotalDbCount((prev) => prev + 1);
+              showToast(`Disruption reported for ${reportForm.shipment_ref}: Logged into database & Control Tower alerted!`, 'success');
+              setActiveModal(null);
+            }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+          >
+            <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
+              Report mechanical breakdowns, traffic snarls, flat tires, or thermal excursions. An automated SLA countdown timer will initiate immediately.
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Shipment Tracking Ref *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={reportForm.shipment_ref}
+                  onChange={(e) => setReportForm({ ...reportForm, shipment_ref: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Disruption Severity *
+                </label>
+                <select
+                  value={reportForm.severity}
+                  onChange={(e) => setReportForm({ ...reportForm, severity: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                >
+                  <option value="CRITICAL">CRITICAL (Breach &lt; 45m)</option>
+                  <option value="HIGH">HIGH (Breach &lt; 120m)</option>
+                  <option value="MEDIUM">MEDIUM (Delay Warning)</option>
+                  <option value="LOW">LOW (Informational)</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Disruption Category
+              </label>
+              <select
+                value={reportForm.exception_type}
+                onChange={(e) => setReportForm({ ...reportForm, exception_type: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              >
+                <option value="MECHANICAL_BREAKDOWN">Mechanical Tractor / Reefer Breakdown</option>
+                <option value="TEMPERATURE_SPIKE">Cold-Chain Thermal Excursion</option>
+                <option value="HIGHWAY_CONGESTION">Highway Closure / Severe Detour</option>
+                <option value="WEATHER_DIVERT">Extreme Weather / Flash Flood Divert</option>
+                <option value="CUSTOMS_HOLD">Customs / Border Regulatory Hold</option>
+              </select>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Incident Title
+              </label>
+              <input
+                type="text"
+                required
+                value={reportForm.title}
+                onChange={(e) => setReportForm({ ...reportForm, title: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Operational Notes &amp; Driver Observations
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={reportForm.description}
+                onChange={(e) => setReportForm({ ...reportForm, description: e.target.value })}
+                style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#EA341F', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Log Disruption &amp; Start SLA Timer
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
     </div>

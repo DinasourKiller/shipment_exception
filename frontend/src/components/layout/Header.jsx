@@ -90,24 +90,131 @@ export default function Header({ currentView, onNavigate }) {
 
   const getPageTitle = () => {
     switch (currentView) {
+      // 3.1 Administrator
       case 'dashboard':
         return 'Control Tower Overview';
+      case 'users':
+        return 'User & Access (RBAC Directory)';
+      case 'carriers':
+        return 'Carrier Management & Network Directory';
+      case 'resources':
+        return 'Resource Overview & Fleet Equipment Register';
+      case 'analytics':
+        return 'Analytics & Operational Intelligence Reports';
+      case 'exceptions':
+        return 'Exception History & Root-Cause Audit';
+      case 'sla_rules':
+        return 'SLA Deadlines & Automated Rules';
+      case 'notifications_config':
+        return 'Notification Templates & Alert Configuration';
+      case 'ai_config':
+        return 'Predictive AI Architecture & Human Review Gates';
+      case 'audit':
+        return 'Cryptographic Hash-Chained Audit Log';
+
+      // 3.2 Control Tower Analyst
       case 'analyst_dashboard':
-        return 'Analyst Mission Control';
+        return 'Control Tower Dashboard';
+      case 'analyst_shipments':
+        return 'In-Flight Freight & Telemetry Shipments';
+      case 'analyst_queue':
+        return 'Exception Queue & SLA Breach Triage';
+      case 'analyst_investigation':
+        return 'Forensic Investigation Workspace';
+      case 'analyst_war_room':
+        return 'War Room Crisis Response';
+      case 'analyst_recoveries':
+        return 'Recovery Requests & Expedited Tenders';
+      case 'analyst_onboarding':
+        return 'Shipment Onboarding & Manifest Ingestion';
+      case 'analyst_events':
+        return 'Telemetry & Raw Events Log';
+      case 'analyst_history':
+        return 'Historical Exception Resolution Archive';
+
+      // 3.3 Dispatcher / Transport Planner
       case 'dispatcher_dashboard':
-        return 'Corridor Dispatch Operations';
+        return 'Dispatcher Dashboard';
+      case 'dispatcher_queue':
+        return 'Triage Queue & Route Deviations';
+      case 'dispatcher_planning':
+        return 'Corridor Planning & Highway Routing';
+      case 'dispatcher_recoveries':
+        return 'Carrier Recovery Operations & Spot Bidding';
+      case 'dispatcher_tracking':
+        return 'Live Fleet Tracking & Traffic Corridors';
+      case 'dispatcher_carriers':
+        return 'Regional Carrier Capacity Directory';
+      case 'dispatcher_approvals':
+        return 'Diversion Approvals & Charter Authorizations';
+      case 'dispatcher_escalations':
+        return 'Emergency Escalations & War Room';
+
+      // 3.4 Carrier Operations User
       case 'carrier_dashboard':
-        return 'Carrier Workspace (CAR-01)';
+        return 'Carrier Dashboard (CAR-01 Tenant)';
+      case 'carrier_requests':
+        return 'Inbound Recovery Tenders & Quotes';
+      case 'carrier_shipments':
+        return 'Assigned Freight & Bill-of-Lading';
+      case 'carrier_vehicles':
+        return 'Vehicles, Trailers & Driver Roster';
+      case 'carrier_execution':
+        return 'Dispatch Execution & Pre-Trip Checklist';
+      case 'carrier_disruptions':
+        return 'Report Transit Disruption';
+      case 'carrier_delivery':
+        return 'Delivery Confirmation & Digital ePOD';
+
+      // 3.5 Warehouse Supervisor
       case 'warehouse_dashboard':
-        return 'Dallas Central Logistics Hub';
+        return 'Dallas Central Logistics Hub (WH-DAL-01)';
+      case 'warehouse_shipments':
+        return 'Inbound & Outbound Dock Visits';
+      case 'warehouse_readiness':
+        return 'Shipment Readiness & Cold-Chain Pre-Checks';
+      case 'warehouse_docks':
+        return 'Dock Scheduling & Bay Allocation (Doors 1–8)';
+      case 'warehouse_picking':
+        return 'Picking, Staging & Pallet Queues';
+      case 'warehouse_loading':
+        return 'Trailer Loading & Security Gate Handover';
+      case 'warehouse_diverted':
+        return 'Diverted Freight Intake & Cross-Dock';
+
+      // 3.6 Customer Service
       case 'cs_dashboard':
-        return 'Customer Care Operations';
+        return 'Customer Service Account Risk Dashboard';
+      case 'cs_shipments':
+        return 'Monitored Client Accounts';
+      case 'cs_shipment_detail':
+        return 'Customer-Facing Sanitized Consignment Detail';
+      case 'cs_queue':
+        return 'Customer Service Triage Queue';
+      case 'cs_compose':
+        return 'Compose Proactive Customer Advisory';
+      case 'cs_ai_assistant':
+        return 'CS AI Copilot (Customer-Safe Intelligence)';
+      case 'cs_escalations':
+        return 'Escalate VIP Demands to Operations';
+
+      // 3.7 Customer / Enterprise Shipper
       case 'customer_home':
-        return 'Enterprise Shipper Portal';
+        return 'Enterprise Shipper Executive Portal';
+      case 'customer_track':
+        return 'Track Shipment & Verified Milestones';
+      case 'customer_shipment_detail':
+        return 'Consignment Manifest & Thermal Compliance';
+      case 'customer_notifications':
+        return 'Notifications & Milestone Alerts';
+      case 'cust_queries':
+        return 'Support Queries & Ticket Status';
+      case 'cust_ai_assistant':
+        return '24/7 Logistics Assistant Copilot';
+
+      // Fallback
       case 'shipments':
         return 'Multi-Modal Shipments Ledger';
-      case 'exceptions':
-        return 'Active Exception Triage Queue';
       case 'investigation':
         return 'Forensic Investigation Workspace';
       case 'war_room':
@@ -120,18 +227,10 @@ export default function Header({ currentView, onNavigate }) {
         return 'Corridor Geofences & Dwell Monitoring';
       case 'delivery':
         return 'Electronic Proof of Delivery (e-POD)';
-      case 'carriers':
-        return 'Carrier Network Governance';
-      case 'users':
-        return 'Users & Access Control (RBAC)';
-      case 'analytics':
-        return 'Operational Intelligence & Analytics';
-      case 'audit':
-        return 'Cryptographic Hash-Chained Audit Trail';
       case 'diagnostics':
         return 'System Health & Subsystem Diagnostics';
       default:
-        return 'Enterprise Control Tower';
+        return 'BRIDGES Exception Control Tower';
     }
   };
 

@@ -26,6 +26,10 @@ import {
   LogOut,
   ChevronUp,
   Layers,
+  Plus,
+  Mail,
+  Bell,
+  Settings,
 } from 'lucide-react';
 
 export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggleCollapse }) {
@@ -69,71 +73,103 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
 
   const exceptionsBadge = openExceptionsCount !== null && openExceptionsCount > 0 ? String(openExceptionsCount) : null;
 
-  // Define role-specific navigation menus
+  // Define role-specific navigation menus strictly conforming to Document 2.4.0 Section 3
   const getNavItems = () => {
-    switch (role) {
-      case 'Control Tower Analyst':
-        return [
-          { id: 'analyst_dashboard', label: 'Analyst Overview', icon: LayoutDashboard },
-          { id: 'shipments', label: 'Active Shipments', icon: Package },
-          { id: 'exceptions', label: 'Exception Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-          { id: 'investigation', label: 'Investigation Workspace', icon: Search },
-          { id: 'war_room', label: 'War Room Command', icon: Flame, badge: 'LIVE', badgeColor: '#EA341F' },
-          { id: 'recovery', label: 'Recovery Requests', icon: RefreshCw },
-          { id: 'geofences', label: 'Geofence Corridors', icon: MapPin },
-          { id: 'claims', label: 'Claims Ledger', icon: FileText },
-        ];
-      case 'Dispatcher / Transport Planner':
-        return [
-          { id: 'dispatcher_dashboard', label: 'Dispatcher Hub', icon: LayoutDashboard },
-          { id: 'shipments', label: 'Corridor Shipments', icon: Package },
-          { id: 'exceptions', label: 'Triage Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#B45309' },
-          { id: 'recovery', label: 'Carrier Recovery Tenders', icon: RefreshCw },
-          { id: 'geofences', label: 'Corridor & Geofences', icon: MapPin },
-          { id: 'tracking', label: 'Live Highway Map', icon: Navigation },
-        ];
-      case 'Carrier Operations User':
-        return [
-          { id: 'carrier_dashboard', label: 'Carrier Hub (CAR-01)', icon: LayoutDashboard },
-          { id: 'recovery', label: 'Recovery Tenders', icon: RefreshCw, badge: '1 Action', badgeColor: '#10B981' },
-          { id: 'shipments', label: 'Assigned Shipments', icon: Package },
-          { id: 'delivery', label: 'Delivery & ePOD', icon: CheckCircle },
-          { id: 'exceptions', label: 'Report Disruption', icon: AlertOctagon },
-        ];
-      case 'Warehouse Supervisor':
-        return [
-          { id: 'warehouse_dashboard', label: 'Warehouse Hub', icon: LayoutDashboard },
-          { id: 'warehouse', label: 'Dock Bays & Staging', icon: Home },
-          { id: 'shipments', label: 'Inbound / Outbound', icon: Package },
-          { id: 'delivery', label: 'Security Gate Handover', icon: CheckCircle },
-          { id: 'exceptions', label: 'Dock Exceptions', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-        ];
-      case 'Customer Service':
-        return [
-          { id: 'cs_dashboard', label: 'CS Overview', icon: LayoutDashboard },
-          { id: 'shipments', label: 'Monitored Accounts', icon: Package },
-          { id: 'exceptions', label: 'Customer Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-          { id: 'ai_copilot', label: 'CS AI Copilot', icon: Bot },
-        ];
-      case 'Customer':
-        return [
-          { id: 'customer_home', label: 'Shipper Home', icon: LayoutDashboard },
-          { id: 'shipments', label: 'Track My Orders', icon: Search },
-          { id: 'ai_copilot', label: '24/7 AI Assistant', icon: Bot },
-        ];
-      case 'System Administrator':
-      case 'Administrator':
-      default:
-        return [
-          { id: 'dashboard', label: 'Dashboard', icon: Home },
-          { id: 'users', label: 'User & Access', icon: Users },
-          { id: 'carriers', label: 'Carrier Management', icon: Truck },
-          { id: 'analytics', label: 'Analytics & Reports', icon: TrendingUp },
-          { id: 'exceptions', label: 'Exception History', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-          { id: 'claims', label: 'SLA & Rules', icon: Clock },
-          { id: 'audit', label: 'Audit Log', icon: FileText },
-        ];
+    const r = (role || '').toLowerCase();
+
+    // 3.2 Control Tower Analyst
+    if (r.includes('analyst') || r.includes('control tower')) {
+      return [
+        { id: 'analyst_dashboard', label: 'Control Tower Dashboard', icon: LayoutDashboard },
+        { id: 'analyst_shipments', label: 'Shipments', icon: Package },
+        { id: 'analyst_queue', label: 'Exception Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
+        { id: 'analyst_investigation', label: 'Investigation Workspace', icon: Search },
+        { id: 'analyst_war_room', label: 'War Room', icon: Flame, badge: 'LIVE', badgeColor: '#EA341F' },
+        { id: 'analyst_recoveries', label: 'Recovery Requests', icon: RefreshCw },
+        { id: 'analyst_onboarding', label: 'Shipment Onboarding', icon: Plus },
+        { id: 'analyst_events', label: 'Telemetry & Events Log', icon: Activity },
+        { id: 'analyst_history', label: 'Exception History', icon: Clock },
+      ];
     }
+
+    // 3.3 Dispatcher / Transport Planner
+    if (r.includes('dispatcher') || r.includes('planner')) {
+      return [
+        { id: 'dispatcher_dashboard', label: 'Dispatcher Dashboard', icon: LayoutDashboard },
+        { id: 'dispatcher_queue', label: 'Triage Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#B45309' },
+        { id: 'dispatcher_planning', label: 'Planning & Routing', icon: Navigation },
+        { id: 'dispatcher_recoveries', label: 'Carrier Recovery Ops', icon: RefreshCw },
+        { id: 'dispatcher_tracking', label: 'Live Fleet Tracking', icon: MapPin },
+        { id: 'dispatcher_carriers', label: 'Carrier Capacity', icon: Truck },
+        { id: 'dispatcher_approvals', label: 'Approvals & Escalations', icon: CheckCircle },
+        { id: 'dispatcher_escalations', label: 'Emergency Escalations', icon: Flame },
+      ];
+    }
+
+    // 3.4 Carrier Operations User
+    if (r.includes('carrier')) {
+      return [
+        { id: 'carrier_dashboard', label: 'Carrier Dashboard', icon: LayoutDashboard },
+        { id: 'carrier_requests', label: 'Recovery Requests', icon: RefreshCw, badge: '1 Action', badgeColor: '#10B981' },
+        { id: 'carrier_shipments', label: 'Active Shipments', icon: Package },
+        { id: 'carrier_vehicles', label: 'Vehicles & Drivers', icon: Truck },
+        { id: 'carrier_execution', label: 'Dispatch Execution', icon: Navigation },
+        { id: 'carrier_disruptions', label: 'Report Disruption', icon: AlertOctagon },
+        { id: 'carrier_delivery', label: 'Delivery Confirmation', icon: CheckCircle },
+      ];
+    }
+
+    // 3.5 Warehouse Supervisor
+    if (r.includes('warehouse')) {
+      return [
+        { id: 'warehouse_dashboard', label: 'Warehouse Dashboard', icon: Home },
+        { id: 'warehouse_shipments', label: 'Inbound & Outbound', icon: Package },
+        { id: 'warehouse_readiness', label: 'Shipment Readiness', icon: Thermometer },
+        { id: 'warehouse_docks', label: 'Dock Scheduling & Bays', icon: Truck },
+        { id: 'warehouse_picking', label: 'Picking & Staging', icon: Layers },
+        { id: 'warehouse_loading', label: 'Loading & Handover', icon: CheckCircle },
+        { id: 'warehouse_diverted', label: 'Diverted Freight', icon: AlertTriangle },
+      ];
+    }
+
+    // 3.6 Customer Service
+    if (r.includes('customer service') || r.includes('cs') || r.includes('support')) {
+      return [
+        { id: 'cs_dashboard', label: 'CS Dashboard', icon: LayoutDashboard },
+        { id: 'cs_shipments', label: 'Monitored Shipments', icon: Package },
+        { id: 'cs_shipment_detail', label: 'Customer-Facing Detail', icon: FileText },
+        { id: 'cs_queue', label: 'Customer Service Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
+        { id: 'cs_compose', label: 'Compose Communication', icon: Mail },
+        { id: 'cs_ai_assistant', label: 'CS AI Copilot', icon: Bot },
+        { id: 'cs_escalations', label: 'Escalate to Operations', icon: Flame },
+      ];
+    }
+
+    // 3.7 Customer / Enterprise Shipper
+    if (r.includes('customer') || r.includes('shipper')) {
+      return [
+        { id: 'customer_home', label: 'Customer Home', icon: Home },
+        { id: 'customer_track', label: 'Track Shipment', icon: Search },
+        { id: 'customer_shipment_detail', label: 'Shipment Detail', icon: Package },
+        { id: 'customer_notifications', label: 'Notifications', icon: Bell },
+        { id: 'cust_queries', label: 'Support Queries', icon: FileText },
+        { id: 'cust_ai_assistant', label: 'Customer AI Assistant', icon: Bot },
+      ];
+    }
+
+    // 3.1 Administrator (Default Governance Scope)
+    return [
+      { id: 'dashboard', label: 'Dashboard', icon: Home },
+      { id: 'users', label: 'User & Access', icon: Users },
+      { id: 'carriers', label: 'Carrier Management', icon: Truck },
+      { id: 'resources', label: 'Resource Overview', icon: Layers },
+      { id: 'analytics', label: 'Analytics & Reports', icon: TrendingUp },
+      { id: 'exceptions', label: 'Exception History', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
+      { id: 'sla_rules', label: 'SLA & Rules', icon: Clock },
+      { id: 'notifications_config', label: 'Notification Templates', icon: Mail },
+      { id: 'ai_config', label: 'AI & Approvals', icon: Bot },
+      { id: 'audit', label: 'Audit Log', icon: FileText },
+    ];
   };
 
   const navItems = getNavItems();

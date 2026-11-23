@@ -85,46 +85,123 @@ function AppContent() {
 
   const renderActiveView = () => {
     switch (currentView) {
+      // 1. Dashboards
       case 'dashboard':
       case 'analyst_dashboard':
       case 'dispatcher_dashboard':
-        return <DashboardView onNavigate={setCurrentView} />;
+        return <DashboardView onNavigate={setCurrentView} currentView={currentView} />;
+
+      // 2. Shipments & Onboarding
       case 'shipments':
-        return <ShipmentsView onNavigate={setCurrentView} />;
+      case 'analyst_shipments':
+      case 'carrier_shipments':
+      case 'warehouse_shipments':
+      case 'cs_shipments':
+        return <ShipmentsView onNavigate={setCurrentView} currentView={currentView} />;
+      case 'analyst_onboarding':
+        return <ShipmentsView onNavigate={setCurrentView} currentView={currentView} openOnboarding={true} />;
+
+      // 3. Exceptions, Triage & Disruption Queues
       case 'exceptions':
-        return <ExceptionsView onNavigate={setCurrentView} />;
+      case 'analyst_queue':
+      case 'dispatcher_queue':
+      case 'cs_queue':
+      case 'warehouse_diverted':
+        return <ExceptionsView onNavigate={setCurrentView} currentView={currentView} />;
+      case 'analyst_history':
+        return <ExceptionsView onNavigate={setCurrentView} currentView={currentView} filterStatus="CLOSED" />;
+      case 'carrier_disruptions':
+        return <ExceptionsView onNavigate={setCurrentView} currentView={currentView} openReportModal={true} />;
+
+      // 4. Investigation Forensic Workspace
       case 'investigation':
-        return <InvestigationView onNavigate={setCurrentView} />;
+      case 'analyst_investigation':
+        return <InvestigationView onNavigate={setCurrentView} currentView={currentView} />;
+
+      // 5. War Room & Escalations
       case 'war_room':
-        return <WarRoomView onNavigate={setCurrentView} />;
+      case 'analyst_war_room':
+      case 'dispatcher_escalations':
+      case 'cs_escalations':
+        return <WarRoomView onNavigate={setCurrentView} currentView={currentView} />;
+
+      // 6. Recovery Tenders & Dispatch
       case 'recovery':
+      case 'analyst_recoveries':
+      case 'dispatcher_recoveries':
+      case 'carrier_requests':
       case 'carrier_dashboard':
-        return <RecoveryView onNavigate={setCurrentView} />;
+      case 'dispatcher_approvals':
+      case 'carrier_execution':
+        return <RecoveryView onNavigate={setCurrentView} currentView={currentView} />;
+
+      // 7. Claims, SLA & Rules
       case 'claims':
-        return <ClaimsView onNavigate={setCurrentView} />;
+      case 'sla_rules':
+        return <ClaimsView onNavigate={setCurrentView} currentView={currentView} mode={currentView === 'sla_rules' ? 'sla_rules' : 'claims'} />;
+
+      // 8. Corridors, Routing & Highway Tracking
       case 'geofences':
-        return <GeofencesView onNavigate={setCurrentView} />;
+      case 'dispatcher_planning':
+      case 'dispatcher_tracking':
+        return <GeofencesView onNavigate={setCurrentView} currentView={currentView} />;
+
+      // 9. Delivery Confirmation, Handover & Resources
       case 'delivery':
-        return <DeliveryView onNavigate={setCurrentView} />;
+      case 'carrier_delivery':
+      case 'warehouse_loading':
+      case 'resources':
+        return <DeliveryView onNavigate={setCurrentView} currentView={currentView} mode={currentView === 'resources' ? 'resources' : 'delivery'} />;
+
+      // 10. Carriers & Fleet Capacity
       case 'carriers':
-        return <CarriersView onNavigate={setCurrentView} />;
+      case 'dispatcher_carriers':
+      case 'carrier_vehicles':
+        return <CarriersView onNavigate={setCurrentView} currentView={currentView} />;
+
+      // 11. User Directory & RBAC Governance
       case 'users':
-        return <UsersView onNavigate={setCurrentView} />;
+        return <UsersView onNavigate={setCurrentView} currentView={currentView} />;
+
+      // 12. Operational Intelligence & Analytics
       case 'analytics':
-        return <AnalyticsView onNavigate={setCurrentView} />;
+        return <AnalyticsView onNavigate={setCurrentView} currentView={currentView} />;
+
+      // 13. Audit Trail & IoT Telemetry Events
       case 'audit':
-        return <AuditView onNavigate={setCurrentView} />;
+      case 'analyst_events':
+        return <AuditView onNavigate={setCurrentView} currentView={currentView} mode={currentView === 'analyst_events' ? 'telemetry' : 'audit'} />;
+
+      // 14. System Diagnostics & AI Architecture
       case 'diagnostics':
-        return <DiagnosticsView onNavigate={setCurrentView} />;
+      case 'ai_config':
+        return <DiagnosticsView onNavigate={setCurrentView} currentView={currentView} mode={currentView === 'ai_config' ? 'ai_config' : 'diagnostics'} />;
+
+      // 15. Warehouse Hub, Readiness, Docks & Staging
       case 'warehouse':
       case 'warehouse_dashboard':
-        return <WarehouseView onNavigate={setCurrentView} />;
+      case 'warehouse_readiness':
+      case 'warehouse_docks':
+      case 'warehouse_picking':
+        return <WarehouseView onNavigate={setCurrentView} currentView={currentView} activeTab={currentView.replace('warehouse_', '')} />;
+
+      // 16. Customer Portal, Communications & Copilots
       case 'customer_home':
+      case 'customer_track':
+      case 'customer_shipment_detail':
+      case 'customer_notifications':
+      case 'cust_queries':
+      case 'cust_ai_assistant':
       case 'cs_dashboard':
+      case 'cs_shipment_detail':
+      case 'cs_compose':
+      case 'cs_ai_assistant':
+      case 'notifications_config':
       case 'ai_copilot':
-        return <CustomerPortalView onNavigate={setCurrentView} />;
+        return <CustomerPortalView onNavigate={setCurrentView} currentView={currentView} activeTab={currentView} />;
+
       default:
-        return <DashboardView onNavigate={setCurrentView} />;
+        return <DashboardView onNavigate={setCurrentView} currentView={currentView} />;
     }
   };
 
