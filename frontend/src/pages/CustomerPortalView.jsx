@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
+import Pagination from '../components/common/Pagination';
 import {
   Package,
   Thermometer,
@@ -52,6 +53,8 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     { id: 'TKT-1082', topic: 'Cryo-Vaccine Pre-Cooling Verification', status: 'Resolved', date: 'Today, 11:20 AM' },
     { id: 'TKT-1049', topic: 'Delivery Window Reschedule Confirmation', status: 'In Progress', date: 'Yesterday' },
   ]);
+  const [ticketPage, setTicketPage] = useState(1);
+  const [ticketPageSize, setTicketPageSize] = useState(5);
 
   useEffect(() => {
     if (initialTab) {
@@ -459,7 +462,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             Active Support Queries &amp; Customer Care Tickets
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {tickets.map((t) => (
+            {tickets.slice((ticketPage - 1) * ticketPageSize, ticketPage * ticketPageSize).map((t) => (
               <div
                 key={t.id}
                 style={{
@@ -485,6 +488,18 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
               </div>
             ))}
           </div>
+          {tickets.length > 0 && (
+            <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>
+              <Pagination
+                current={ticketPage}
+                pageSize={ticketPageSize}
+                total={tickets.length}
+                onPageChange={setTicketPage}
+                onPageSizeChange={setTicketPageSize}
+                pageSizeOptions={[5, 10, 20]}
+              />
+            </div>
+          )}
         </div>
       )}
 

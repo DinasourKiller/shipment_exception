@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
+import Pagination from '../components/common/Pagination';
 import {
   Home,
   Thermometer,
@@ -34,6 +35,8 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
   const [docks, setDocks] = useState(INITIAL_BAYS);
   const [tab, setTab] = useState(initialTab || 'overview');
   const [divertedLoads, setDivertedLoads] = useState([]);
+  const [divertedPage, setDivertedPage] = useState(1);
+  const [divertedPageSize, setDivertedPageSize] = useState(5);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -328,7 +331,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
             <span>Diverted Freight Intake (Emergency Highway Intercepts to WH-DAL-01)</span>
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {divertedLoads.map((dl, idx) => (
+            {divertedLoads.slice((divertedPage - 1) * divertedPageSize, divertedPage * divertedPageSize).map((dl, idx) => (
               <div
                 key={dl.id || idx}
                 style={{
@@ -372,6 +375,18 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
               </div>
             ))}
           </div>
+          {divertedLoads.length > 0 && (
+            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>
+              <Pagination
+                current={divertedPage}
+                pageSize={divertedPageSize}
+                total={divertedLoads.length}
+                onPageChange={setDivertedPage}
+                onPageSizeChange={setDivertedPageSize}
+                pageSizeOptions={[3, 5, 10]}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>

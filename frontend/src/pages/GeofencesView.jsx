@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
+import Pagination from '../components/common/Pagination';
 import {
   MapPin,
   Radio,
@@ -15,6 +16,8 @@ import { useToast } from '../context/ToastContext';
 export default function GeofencesView() {
   const { showToast } = useToast();
   const [geofences, setGeofences] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
   const [testLat, setTestLat] = useState('34.7465');
   const [testLng, setTestLng] = useState('-92.2896');
   const [testShipment, setTestShipment] = useState('BRG-2843');
@@ -209,7 +212,7 @@ export default function GeofencesView() {
                     </td>
                   </tr>
                 ) : (
-                  geofences.map((g) => (
+                  geofences.slice((page - 1) * pageSize, page * pageSize).map((g) => (
                     <tr key={g.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                       <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0F172A' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -231,6 +234,18 @@ export default function GeofencesView() {
               </tbody>
             </table>
           </div>
+          {geofences.length > 0 && (
+            <div style={{ padding: '10px 16px', borderTop: '1px solid #E2E8F0', background: '#FFFFFF' }}>
+              <Pagination
+                current={page}
+                pageSize={pageSize}
+                total={geofences.length}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                pageSizeOptions={[5, 10, 20]}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

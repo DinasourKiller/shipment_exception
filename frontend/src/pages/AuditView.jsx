@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
+import Pagination from '../components/common/Pagination';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -15,6 +16,8 @@ import { useToast } from '../context/ToastContext';
 export default function AuditView() {
   const { showToast } = useToast();
   const [logs, setLogs] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [verifying, setVerifying] = useState(false);
   const [verificationResult, setVerificationResult] = useState({
     verified: true,
@@ -59,6 +62,8 @@ export default function AuditView() {
       setVerifying(false);
     }
   };
+
+  const paginatedLogs = logs.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -141,7 +146,7 @@ export default function AuditView() {
                   </td>
                 </tr>
               ) : (
-                logs.map((log) => (
+                paginatedLogs.map((log) => (
                   <tr key={log.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                   <td style={{ padding: '10px 14px', fontWeight: 700, color: '#18217E' }}>#{log.id}</td>
                   <td style={{ padding: '10px 14px', fontWeight: 600, color: '#0F172A' }}>{log.action}</td>
@@ -159,6 +164,18 @@ export default function AuditView() {
             </tbody>
           </table>
         </div>
+        {logs.length > 0 && (
+          <div style={{ padding: '10px 16px', borderTop: '1px solid #E2E8F0', background: '#FFFFFF' }}>
+            <Pagination
+              current={page}
+              pageSize={pageSize}
+              total={logs.length}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              pageSizeOptions={[5, 10, 20, 50]}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
