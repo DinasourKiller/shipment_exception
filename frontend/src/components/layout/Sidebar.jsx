@@ -10,6 +10,8 @@ import {
   Truck,
   Users,
   BarChart3,
+  TrendingUp,
+  Clock,
   ShieldCheck,
   Activity,
   Search,
@@ -119,21 +121,17 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
           { id: 'shipments', label: 'Track My Orders', icon: Search },
           { id: 'ai_copilot', label: '24/7 AI Assistant', icon: Bot },
         ];
+      case 'System Administrator':
       case 'Administrator':
       default:
         return [
-          { id: 'dashboard', label: 'Control Tower', icon: LayoutDashboard },
-          { id: 'shipments', label: 'Shipments Ledger', icon: Package },
-          { id: 'exceptions', label: 'Exceptions & SLA', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-          { id: 'recovery', label: 'Carrier Recovery', icon: RefreshCw },
-          { id: 'claims', label: 'Claims & Settlement', icon: FileText, badge: 'SLA', badgeColor: '#424989' },
-          { id: 'geofences', label: 'Geofences & Dwell', icon: MapPin },
-          { id: 'delivery', label: 'e-POD Delivery', icon: CheckCircle },
-          { id: 'carriers', label: 'Carrier Network', icon: Truck },
-          { id: 'users', label: 'Users & RBAC', icon: Users },
-          { id: 'analytics', label: 'Analytics & KPIs', icon: BarChart3 },
-          { id: 'audit', label: 'Cryptographic Audit', icon: ShieldCheck },
-          { id: 'diagnostics', label: 'System Health', icon: Activity, badge: '100%', badgeColor: '#10B981' },
+          { id: 'dashboard', label: 'Dashboard', icon: Home },
+          { id: 'users', label: 'User & Access', icon: Users },
+          { id: 'carriers', label: 'Carrier Management', icon: Truck },
+          { id: 'analytics', label: 'Analytics & Reports', icon: TrendingUp },
+          { id: 'exceptions', label: 'Exception History', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
+          { id: 'claims', label: 'SLA & Rules', icon: Clock },
+          { id: 'audit', label: 'Audit Log', icon: FileText },
         ];
     }
   };
