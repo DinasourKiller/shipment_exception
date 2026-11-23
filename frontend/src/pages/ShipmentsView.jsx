@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
+import Pagination from '../components/common/Pagination';
 import {
   Package,
   Search,
@@ -26,6 +27,8 @@ export default function ShipmentsView({ onNavigate }) {
   const [syncLoading, setSyncLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (newest first) | 'asc'
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     loadShipments();
@@ -86,6 +89,8 @@ export default function ShipmentsView({ onNavigate }) {
       const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
       return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
     });
+
+  const paginatedShipments = filteredShipments.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -210,7 +215,7 @@ export default function ShipmentsView({ onNavigate }) {
                   </td>
                 </tr>
               ) : (
-                filteredShipments.map((s) => {
+                paginatedShipments.map((s) => {
                   const originStr = s.origin_city ? `${s.origin_city}, ${s.origin_country || 'US'}` : (s.origin || 'Origin');
                   const destStr = s.destination_city ? `${s.destination_city}, ${s.destination_country || 'US'}` : (s.destination || 'Destination');
                   const carrierStr = s.carrier_name || s.carrier || 'Bridges Logistics';
@@ -302,6 +307,18 @@ export default function ShipmentsView({ onNavigate }) {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Controls */}
+        {filteredShipments.length > 0 && (
+          <Pagination
+            currentPage={page}
+            totalItems={filteredShipments.length}
+            pageSize={pageSize}
+            pageSizeOptions={[5, 10, 20, 50]}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        )}
       </div>
 
       {/* Shipment Milestones & Forensics Drawer / Modal */}

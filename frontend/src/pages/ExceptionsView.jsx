@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
 import ProgressiveLoader from '../components/common/ProgressiveLoader';
+import Pagination from '../components/common/Pagination';
 import {
   AlertTriangle,
   Clock,
@@ -34,6 +35,9 @@ export default function ExceptionsView({ onNavigate }) {
   const [aiAnalysis, setAiAnalysis] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (newest first) | 'asc'
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   // Progressive loader state for AI diagnostics
   const [loaderProgress, setLoaderProgress] = useState(10);
@@ -267,6 +271,12 @@ export default function ExceptionsView({ onNavigate }) {
     });
   }, [exceptions, sortOrder]);
 
+  // Paginated exceptions slice for faster rendering & reduced page load time
+  const paginatedExceptions = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return sortedExceptions.slice(start, start + pageSize);
+  }, [sortedExceptions, page, pageSize]);
+
   return (
     <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header Banner */}
@@ -368,7 +378,7 @@ export default function ExceptionsView({ onNavigate }) {
             {loading ? 'Querying active exceptions from database...' : 'Zero operational disruptions detected in database. All freight within SLA specifications.'}
           </div>
         ) : (
-          sortedExceptions.map((exc) => {
+          paginatedExceptions.map((exc) => {
             const isCritical = (exc.severity || '').toLowerCase() === 'critical';
             const shipmentRef = exc.shipment?.external_reference || exc.shipment?.order_number || exc.shipment_ref || (exc.shipment_id ? `SHP-${exc.shipment_id.substring(0, 6).toUpperCase()}` : 'Consignment');
             const carrierName = exc.shipment?.carrier_code || exc.carrier_name || 'Apex Intermodal Freight';
@@ -543,6 +553,18 @@ export default function ExceptionsView({ onNavigate }) {
           })
         )}
       </div>
+
+      {/* Pagination Controls */}
+      {sortedExceptions.length > 0 && (
+        <Pagination
+          currentPage={page}
+          totalItems={sortedExceptions.length}
+          pageSize={pageSize}
+          pageSizeOptions={[5, 10, 20]}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      )}
 
       {/* Modal: Financial Impact Assessment */}
       {activeModal === 'impact' && (

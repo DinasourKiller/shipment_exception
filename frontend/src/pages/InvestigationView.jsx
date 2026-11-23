@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
+import Pagination from '../components/common/Pagination';
 import {
   Flame,
   Thermometer,
@@ -14,6 +15,8 @@ import {
   AlertTriangle,
   User,
   Truck,
+  Layers,
+  ChevronDown,
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -28,6 +31,10 @@ export default function InvestigationView({ onNavigate }) {
   const [carrierCallOpen, setCarrierCallOpen] = useState(false);
   const [escalated, setEscalated] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  // Pagination for Forensic Telemetry Chronology
+  const [telemetryPage, setTelemetryPage] = useState(1);
+  const [telemetryPageSize, setTelemetryPageSize] = useState(5);
 
   // 1. Load active exceptions from database
   useEffect(() => {
@@ -61,6 +68,7 @@ export default function InvestigationView({ onNavigate }) {
     if (!exc) return;
     setActiveException(exc);
     setEscalated(exc.status === 'ESCALATED');
+    setTelemetryPage(1);
 
     async function loadShipmentDetails() {
       if (!exc.shipment_id) return;
@@ -122,194 +130,296 @@ export default function InvestigationView({ onNavigate }) {
     { time: '14:50 UTC', temp: '-14.2°C', speed: '58 mph', status: 'Critical Breach', location: 'Prescott Highway, MP 156' },
   ];
 
+  // Paginated slice
+  const paginatedTelemetry = telemetryPoints.slice(
+    (telemetryPage - 1) * telemetryPageSize,
+    telemetryPage * telemetryPageSize
+  );
+
   return (
     <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Top Banner */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FFFFFF', padding: '16px 20px', borderRadius: 12, border: '1px solid #E2E8F0' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 18, fontWeight: 800, color: '#0F172A' }}>
-              Forensic Investigation: {trackingRef}
+      {/* Top Banner with Clean Segregation */}
+      <div
+        style={{
+          background: '#FFFFFF',
+          borderRadius: 12,
+          border: '1px solid #E2E8F0',
+          padding: '16px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+          boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
+        }}
+      >
+        {/* Row 1: Target Consignment, Ref & Severity Status */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+            borderBottom: '1px solid #F1F5F9',
+            paddingBottom: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 18, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.3px' }}>
+              Forensic Investigation:
+            </span>
+            <span
+              style={{
+                fontFamily: 'monospace',
+                fontSize: 15,
+                fontWeight: 800,
+                color: '#18217E',
+                background: '#EEF2FF',
+                padding: '2px 8px',
+                borderRadius: 6,
+                border: '1px solid #C7D2FE',
+              }}
+            >
+              {trackingRef}
             </span>
             <StatusBadge status={(activeException?.severity || 'critical').toLowerCase()} />
-            <span style={{ fontSize: 12, color: '#64748B' }}>Consignment: {cargoType}</span>
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                color: '#475569',
+                background: '#F1F5F9',
+                padding: '3px 10px',
+                borderRadius: 6,
+                border: '1px solid #E2E8F0',
+              }}
+            >
+              Consignment: <strong>{cargoType}</strong>
+            </span>
           </div>
-          <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748B' }}>
-            {activeException?.description || 'Sensor telemetry reported rapid thermal degradation in transit across monitored corridor.'}
-          </p>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 11.5, color: '#64748B' }}>Incident ID:</span>
+            <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#0F172A', background: '#F8FAFC', padding: '2px 6px', borderRadius: 4, border: '1px solid #E2E8F0' }}>
+              {activeException?.id ? `${activeException.id.substring(0, 13)}...` : 'N/A'}
+            </span>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {/* Select Disrupted Incident */}
-          {exceptions.length > 0 && (
-            <select
-              value={selectedExceptionId}
-              onChange={(e) => setSelectedExceptionId(e.target.value)}
+        {/* Row 2: Subtitle Description & Clean Action Toolbar */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 14,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 12.5, color: '#475569', maxWidth: 640, lineHeight: 1.45 }}>
+            {activeException?.description || 'Sensor telemetry reported rapid thermal degradation in transit across monitored corridor.'}
+          </p>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {/* Target Disrupted Incident Selector */}
+            {exceptions.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>Target Incident:</span>
+                <select
+                  value={selectedExceptionId}
+                  onChange={(e) => setSelectedExceptionId(e.target.value)}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: 8,
+                    border: '1px solid #CBD5E1',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: '#0F172A',
+                    background: '#F8FAFC',
+                    cursor: 'pointer',
+                    maxWidth: 240,
+                    outline: 'none',
+                  }}
+                >
+                  {exceptions.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {(e.severity || 'ALERT').toUpperCase()}: {e.title || e.exception_type} ({(e.id || '').substring(0, 6)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <button
+              onClick={() => setCarrierCallOpen(true)}
               style={{
                 padding: '7px 12px',
                 borderRadius: 8,
                 border: '1px solid #CBD5E1',
+                background: '#FFFFFF',
+                color: '#334155',
                 fontSize: 12,
                 fontWeight: 600,
-                color: '#0F172A',
-                background: '#F8FAFC',
                 cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                transition: 'all 0.15s ease',
               }}
             >
-              {exceptions.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {(e.severity || 'ALERT').toUpperCase()}: {e.title || e.exception_type} ({(e.id || '').substring(0, 6)})
-                </option>
-              ))}
-            </select>
-          )}
+              <Phone size={13} color="#18217E" />
+              <span>Call Carrier Dispatch</span>
+            </button>
 
-          <button
-            onClick={() => setCarrierCallOpen(true)}
-            style={{
-              padding: '8px 14px',
-              borderRadius: 8,
-              border: '1px solid #CBD5E1',
-              background: '#FFFFFF',
-              color: '#334155',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <Phone size={14} color="#18217E" />
-            <span>Call Carrier Dispatch</span>
-          </button>
+            <button
+              onClick={handleEscalate}
+              disabled={escalated}
+              style={{
+                padding: '7px 14px',
+                borderRadius: 8,
+                background: escalated ? '#94A3B8' : '#EA341F',
+                color: '#FFFFFF',
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: escalated ? 'default' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                boxShadow: escalated ? 'none' : '0 1px 3px rgba(234, 52, 31, 0.25)',
+              }}
+            >
+              <ShieldAlert size={14} />
+              <span>{escalated ? '✓ Escalated in DB' : 'Executive Escalation'}</span>
+            </button>
 
-          <button
-            onClick={handleEscalate}
-            disabled={escalated}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 8,
-              background: escalated ? '#94A3B8' : '#EA341F',
-              color: '#FFFFFF',
-              border: 'none',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: escalated ? 'default' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <ShieldAlert size={14} />
-            <span>{escalated ? '✓ Escalated in DB' : 'Executive Escalation'}</span>
-          </button>
-
-          <button
-            onClick={() => onNavigate('war_room')}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 8,
-              background: '#18217E',
-              color: '#FFFFFF',
-              border: 'none',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <Flame size={14} />
-            <span>Open War Room</span>
-          </button>
+            <button
+              onClick={() => onNavigate('war_room')}
+              style={{
+                padding: '7px 14px',
+                borderRadius: 8,
+                background: '#18217E',
+                color: '#FFFFFF',
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                boxShadow: '0 1px 3px rgba(24, 33, 126, 0.25)',
+              }}
+            >
+              <Flame size={14} />
+              <span>Open War Room</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Main Grid: Telemetry Curve & Sensor Diagnostics */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.8fr 1.2fr', gap: 20 }}>
-        {/* Telemetry Sensor Curve Simulation */}
-        <div className="panel">
-          <div className="panel-header">
-            <div className="panel-title-wrap">
-              <span className="panel-title">IoT Telemetry Curve: Core Cargo Temperature (°C)</span>
+      {/* Main Grid: Segregated 2-Column Responsive Layout */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1.8fr) minmax(320px, 1.2fr)',
+          gap: 20,
+          alignItems: 'start',
+        }}
+      >
+        {/* Left Column: Telemetry Sensor Curve & Chronology Table */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {/* Telemetry Sensor Curve */}
+          <div className="panel">
+            <div className="panel-header">
+              <div className="panel-title-wrap">
+                <span className="panel-title">IoT Telemetry Curve: Core Cargo Temperature (°C)</span>
+              </div>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#EA341F', background: '#FDE8E6', padding: '2px 8px', borderRadius: 9999 }}>
+                Ceiling Threshold: -20.0°C
+              </span>
             </div>
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#EA341F', background: '#FDE8E6', padding: '2px 8px', borderRadius: 9999 }}>
-              Ceiling Threshold: -20.0°C
-            </span>
-          </div>
 
-          {/* Graphical visualization representation */}
-          <div style={{ background: '#0F172A', borderRadius: 10, padding: '20px', color: '#FFF', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#94A3B8', marginBottom: 12 }}>
-              <span>T-60m</span>
-              <span>T-45m</span>
-              <span>T-30m</span>
-              <span>T-15m</span>
-              <span>Current Telemetry Ping</span>
-            </div>
-
-            {/* Threshold dashed line */}
-            <div style={{ position: 'relative', height: 160, display: 'flex', alignItems: 'flex-end', gap: 18, borderBottom: '1px solid #334155' }}>
-              <div style={{ position: 'absolute', top: 50, left: 0, right: 0, borderTop: '2px dashed #EF4444', display: 'flex', justifyContent: 'flex-end' }}>
-                <span style={{ background: '#EF4444', color: '#FFF', fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 4, transform: 'translateY(-50%)' }}>
-                  BREACH LIMIT: -20.0°C
-                </span>
+            {/* Graphical visualization representation */}
+            <div style={{ background: '#0F172A', borderRadius: 10, padding: '20px', color: '#FFF', position: 'relative', overflow: 'hidden' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#94A3B8', marginBottom: 12 }}>
+                <span>T-60m</span>
+                <span>T-45m</span>
+                <span>T-30m</span>
+                <span>T-15m</span>
+                <span>Current Telemetry Ping</span>
               </div>
 
-              {/* Data points visual bars */}
-              {[
-                { time: '13:00', val: '-22.1°C', h: '35%', color: '#10B981' },
-                { time: '13:30', val: '-21.4°C', h: '42%', color: '#10B981' },
-                { time: '14:00', val: '-19.1°C', h: '62%', color: '#F59E0B' },
-                { time: '14:30', val: '-16.5°C', h: '80%', color: '#EF4444' },
-                { time: '14:50', val: '-14.2°C', h: '95%', color: '#DC2626' },
-              ].map((bar, idx) => (
-                <div key={idx} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' }}>
-                  <span style={{ fontSize: 10, fontWeight: 700, color: bar.color, marginBottom: 4 }}>{bar.val}</span>
-                  <div style={{ width: '100%', height: bar.h, background: `linear-gradient(to top, ${bar.color}40, ${bar.color})`, borderRadius: '4px 4px 0 0' }} />
-                  <span style={{ fontSize: 9, color: '#64748B', marginTop: 4 }}>{bar.time}</span>
+              {/* Threshold dashed line */}
+              <div style={{ position: 'relative', height: 160, display: 'flex', alignItems: 'flex-end', gap: 18, borderBottom: '1px solid #334155' }}>
+                <div style={{ position: 'absolute', top: 50, left: 0, right: 0, borderTop: '2px dashed #EF4444', display: 'flex', justifyContent: 'flex-end' }}>
+                  <span style={{ background: '#EF4444', color: '#FFF', fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 4, transform: 'translateY(-50%)' }}>
+                    BREACH LIMIT: -20.0°C
+                  </span>
                 </div>
-              ))}
-            </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, fontSize: 11 }}>
-              <div style={{ display: 'flex', gap: 16 }}>
-                <span style={{ color: '#10B981' }}>● Primary Telemetry Transceiver: Active</span>
-                <span style={{ color: '#60A5FA' }}>● Ambient Corridor Temp: 28.5°C</span>
+                {/* Data points visual bars */}
+                {[
+                  { time: '13:00', val: '-22.1°C', h: '35%', color: '#10B981' },
+                  { time: '13:30', val: '-21.4°C', h: '42%', color: '#10B981' },
+                  { time: '14:00', val: '-19.1°C', h: '62%', color: '#F59E0B' },
+                  { time: '14:30', val: '-16.5°C', h: '80%', color: '#EF4444' },
+                  { time: '14:50', val: '-14.2°C', h: '95%', color: '#DC2626' },
+                ].map((bar, idx) => (
+                  <div key={idx} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: bar.color, marginBottom: 4 }}>{bar.val}</span>
+                    <div style={{ width: '100%', height: bar.h, background: `linear-gradient(to top, ${bar.color}40, ${bar.color})`, borderRadius: '4px 4px 0 0' }} />
+                    <span style={{ fontSize: 9, color: '#64748B', marginTop: 4 }}>{bar.time}</span>
+                  </div>
+                ))}
               </div>
-              <span style={{ color: '#F87171', fontWeight: 700 }}>Telemetry Stream: 1 ping/15s</span>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, fontSize: 11 }}>
+                <div style={{ display: 'flex', gap: 16 }}>
+                  <span style={{ color: '#10B981' }}>● Primary Telemetry Transceiver: Active</span>
+                  <span style={{ color: '#60A5FA' }}>● Ambient Corridor Temp: 28.5°C</span>
+                </div>
+                <span style={{ color: '#F87171', fontWeight: 700 }}>Telemetry Stream: 1 ping/15s</span>
+              </div>
             </div>
           </div>
 
-          {/* Chronology Table */}
-          <div style={{ marginTop: 20 }}>
-            <h4 style={{ margin: '0 0 10px 0', fontSize: 12.5, fontWeight: 700, color: '#0F172A' }}>
-              Forensic Telemetry Chronology ({telemetryPoints.length} Pings Recorded)
-            </h4>
+          {/* Chronology Table with Pagination */}
+          <div className="panel">
+            <div className="panel-header">
+              <span className="panel-title">
+                Forensic Telemetry Chronology ({telemetryPoints.length} Pings Recorded)
+              </span>
+            </div>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left' }}>
-                    <th style={{ padding: '6px 8px' }}>Timestamp</th>
-                    <th style={{ padding: '6px 8px' }}>GPS Location</th>
-                    <th style={{ padding: '6px 8px' }}>Core Temp</th>
-                    <th style={{ padding: '6px 8px' }}>Speed</th>
-                    <th style={{ padding: '6px 8px' }}>Status</th>
+                  <tr style={{ borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left', background: '#F8FAFC' }}>
+                    <th style={{ padding: '8px 10px' }}>Timestamp</th>
+                    <th style={{ padding: '8px 10px' }}>GPS Location</th>
+                    <th style={{ padding: '8px 10px' }}>Core Temp</th>
+                    <th style={{ padding: '8px 10px' }}>Speed</th>
+                    <th style={{ padding: '8px 10px' }}>Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {telemetryPoints.map((row, idx) => (
+                  {paginatedTelemetry.map((row, idx) => (
                     <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '6px 8px', fontWeight: 600 }}>{row.time}</td>
-                      <td style={{ padding: '6px 8px', color: '#475569' }}>{row.location}</td>
-                      <td style={{ padding: '6px 8px', fontWeight: 700, color: row.temp.startsWith('-1') ? '#EA341F' : '#10B981' }}>
+                      <td style={{ padding: '8px 10px', fontWeight: 600, color: '#0F172A' }}>{row.time}</td>
+                      <td style={{ padding: '8px 10px', color: '#475569' }}>{row.location}</td>
+                      <td style={{ padding: '8px 10px', fontWeight: 700, color: row.temp.startsWith('-1') ? '#EA341F' : '#10B981' }}>
                         {row.temp}
                       </td>
-                      <td style={{ padding: '6px 8px' }}>{row.speed}</td>
-                      <td style={{ padding: '6px 8px' }}>
-                        <span style={{ fontSize: 10.5, fontWeight: 700, color: row.status.includes('Breach') || row.status.includes('DELAY') ? '#EA341F' : '#10B981' }}>
+                      <td style={{ padding: '8px 10px', color: '#334155' }}>{row.speed}</td>
+                      <td style={{ padding: '8px 10px' }}>
+                        <span
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: 4,
+                            background: row.status.includes('Breach') || row.status.includes('DELAY') ? '#FEE2E2' : '#DCFCE7',
+                            color: row.status.includes('Breach') || row.status.includes('DELAY') ? '#991B1B' : '#166534',
+                          }}
+                        >
                           {row.status}
                         </span>
                       </td>
@@ -318,10 +428,20 @@ export default function InvestigationView({ onNavigate }) {
                 </tbody>
               </table>
             </div>
+
+            {/* Pagination Controls */}
+            <Pagination
+              currentPage={telemetryPage}
+              totalItems={telemetryPoints.length}
+              pageSize={telemetryPageSize}
+              pageSizeOptions={[5, 10, 20]}
+              onPageChange={setTelemetryPage}
+              onPageSizeChange={setTelemetryPageSize}
+            />
           </div>
         </div>
 
-        {/* Carrier Details & Mitigation Playbook */}
+        {/* Right Column: Carrier Details & Mitigation Playbook */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="panel">
             <div className="panel-header">

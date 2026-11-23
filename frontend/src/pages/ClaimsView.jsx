@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
+import Pagination from '../components/common/Pagination';
 import {
   FileText,
   DollarSign,
@@ -20,6 +21,8 @@ export default function ClaimsView() {
   const [disputeModalClaim, setDisputeModalClaim] = useState(null);
   const [disputeReason, setDisputeReason] = useState('');
   const [counterOffer, setCounterOffer] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     loadClaims();
@@ -185,7 +188,7 @@ export default function ClaimsView() {
                   </td>
                 </tr>
               ) : (
-                claims.map((c) => (
+                claims.slice((page - 1) * pageSize, page * pageSize).map((c) => (
                 <tr key={c.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                   <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E' }}>{c.id}</td>
                   <td style={{ padding: '12px 16px', fontWeight: 600 }}>{c.shipment_ref}</td>
@@ -241,6 +244,18 @@ export default function ClaimsView() {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Controls */}
+        {claims.length > 0 && (
+          <Pagination
+            currentPage={page}
+            totalItems={claims.length}
+            pageSize={pageSize}
+            pageSizeOptions={[5, 10, 20]}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        )}
       </div>
 
       {/* Dispute Modal */}

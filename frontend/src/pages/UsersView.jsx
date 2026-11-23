@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
+import Pagination from '../components/common/Pagination';
 import {
   Users,
   ShieldCheck,
@@ -25,6 +26,8 @@ export default function UsersView() {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortField, setSortField] = useState('createdAt'); // 'createdAt' | 'name' | 'email' | 'role' | 'status'
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (newest first) | 'asc' (oldest first)
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -136,6 +139,10 @@ export default function UsersView() {
 
     return result;
   }, [userList, searchTerm, sortField, sortOrder]);
+
+  const paginatedUsers = useMemo(() => {
+    return sortedAndFilteredUsers.slice((page - 1) * pageSize, page * pageSize);
+  }, [sortedAndFilteredUsers, page, pageSize]);
 
   const renderSortIndicator = (field) => {
     if (sortField !== field) {
@@ -317,7 +324,7 @@ export default function UsersView() {
                 </td>
               </tr>
             ) : (
-              sortedAndFilteredUsers.map((u) => (
+              paginatedUsers.map((u) => (
                 <tr key={u.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                   <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E', maxWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {u.id.length > 8 ? `${u.id.substring(0, 8)}...` : u.id}
@@ -360,6 +367,20 @@ export default function UsersView() {
             )}
           </tbody>
         </table>
+
+        {/* Pagination Controls */}
+        {sortedAndFilteredUsers.length > 0 && (
+          <div style={{ padding: '0 16px 12px 16px' }}>
+            <Pagination
+              currentPage={page}
+              totalItems={sortedAndFilteredUsers.length}
+              pageSize={pageSize}
+              pageSizeOptions={[5, 10, 20]}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
