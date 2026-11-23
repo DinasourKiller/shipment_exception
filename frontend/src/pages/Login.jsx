@@ -242,22 +242,25 @@ export default function Login({ onLoginSuccess }) {
   return (
     <div
       style={{
-        width: '100vw',
-        height: '100vh',
-        minHeight: '640px',
-        position: 'relative',
+        width: '100%',
+        height: '100%',
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'flex-end',
-        backgroundColor: '#0F172A',
-        backgroundImage: "url('/assets/login-exception-tower.jpg')",
+        backgroundColor: '#FFFFFF',
+        backgroundImage: "url('/assets/login-exception-tower-clean.jpg')",
         backgroundRepeat: 'no-repeat',
         backgroundPosition: 'left center',
         backgroundSize: 'cover',
         fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         overflow: 'hidden',
         boxSizing: 'border-box',
-        paddingRight: 'max(48px, 7vw)',
+        paddingRight: 'max(36px, 6vw)',
       }}
     >
       {/* Background Ambient Overlay */}
@@ -265,7 +268,7 @@ export default function Login({ onLoginSuccess }) {
         style={{
           position: 'absolute',
           inset: 0,
-          background: 'radial-gradient(ellipse at right top, rgba(13, 92, 229, 0.08), transparent 70%)',
+          background: 'radial-gradient(ellipse at right top, rgba(13, 92, 229, 0.05), transparent 70%)',
           pointerEvents: 'none',
         }}
       />
@@ -274,13 +277,15 @@ export default function Login({ onLoginSuccess }) {
       <div
         style={{
           width: '100%',
-          maxWidth: '420px',
-          backgroundColor: 'rgba(255, 255, 255, 0.97)',
+          maxWidth: '410px',
+          maxHeight: '92vh',
+          overflowY: 'auto',
+          backgroundColor: 'rgba(255, 255, 255, 0.98)',
           backdropFilter: 'blur(24px)',
-          borderRadius: '18px',
+          borderRadius: '16px',
           border: '1px solid rgba(226, 232, 240, 0.9)',
-          boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(15, 23, 42, 0.03)',
-          padding: '28px 28px',
+          boxShadow: '0 20px 45px -10px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.03)',
+          padding: '24px 26px',
           boxSizing: 'border-box',
           position: 'relative',
           zIndex: 10,

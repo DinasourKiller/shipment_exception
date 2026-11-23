@@ -225,7 +225,7 @@ function AppContent() {
   };
 
   return (
-    <div className={`app-layout ${isSidebarCollapsed ? 'sidebar-is-collapsed' : ''}`} style={{ height: '100vh', width: '100vw', display: 'flex', overflow: 'hidden', boxSizing: 'border-box' }}>
+    <div className={`app-layout ${isSidebarCollapsed ? 'sidebar-is-collapsed' : ''}`} style={{ height: '100%', width: '100%', display: 'flex', overflow: 'hidden', boxSizing: 'border-box' }}>
       <Sidebar
         currentView={currentView}
         onNavigate={setCurrentView}
