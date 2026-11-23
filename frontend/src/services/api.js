@@ -254,6 +254,10 @@ class ApiService {
     return this.request(`/recovery${q ? '?' + q : ''}`);
   }
 
+  async getRecoveryPlan(planId) {
+    return this.request(`/recovery/${planId}`);
+  }
+
   async createRecoveryPlan(planData) {
     return this.request('/recovery', {
       method: 'POST',
@@ -261,8 +265,20 @@ class ApiService {
     });
   }
 
-  async dispatchRecovery(planId) {
-    return this.request(`/recovery/${planId}/dispatch`, { method: 'POST' });
+  async requestCarrierProposal(planId) {
+    return this.request(`/recovery/${planId}/request-carrier`, { method: 'POST' });
+  }
+
+  async dispatchRecovery(planId, payload = {}) {
+    return this.request(`/recovery/${planId}/dispatch`, {
+      method: 'POST',
+      body: JSON.stringify({
+        driver_name: payload.driver_name || 'Marcus Vance',
+        driver_phone: payload.driver_phone || '+1 (555) 234-5678',
+        vehicle_plate: payload.vehicle_plate || 'TX-492-RFR',
+        dispatch_notes: payload.dispatch_notes || 'Expedited relief transit dispatched via portal.',
+      }),
+    });
   }
 
   async respondToCarrierProposal(planId, payload) {
@@ -270,6 +286,21 @@ class ApiService {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  async completeRecovery(planId, payload = {}) {
+    return this.request(`/recovery/${planId}/complete`, {
+      method: 'POST',
+      body: JSON.stringify({
+        completion_notes: payload.completion_notes || 'Cargo transfer verified and payload secured.',
+        resolve_exception: payload.resolve_exception ?? true,
+      }),
+    });
+  }
+
+  async cancelRecovery(planId, reason = 'Cancelled by control tower operator') {
+    const q = new URLSearchParams({ reason }).toString();
+    return this.request(`/recovery/${planId}/cancel?${q}`, { method: 'POST' });
   }
 
   // ==========================================================================

@@ -7,15 +7,15 @@ export default function StatusBadge({ status }) {
   let color = '#475569';
   let dot = '#94A3B8';
 
-  if (s === 'critical' || s === 'breached' || s === 'failed' || s === 'cancelled') {
+  if (s === 'critical' || s === 'breached' || s === 'failed' || s === 'cancelled' || s === 'rejected') {
     bg = '#FDE8E6';
     color = '#EA341F';
     dot = '#EA341F';
-  } else if (s === 'high' || s === 'delayed' || s === 'at risk' || s === 'investigating' || s === 'disputed') {
+  } else if (s === 'high' || s === 'delayed' || s === 'at risk' || s === 'investigating' || s === 'disputed' || s === 'requested') {
     bg = '#FEF3D6';
     color = '#B45309';
     dot = '#F59E0B';
-  } else if (s === 'delivered' || s === 'settled' || s === 'resolved' || s === 'active' || s === 'on time' || s === 'passed') {
+  } else if (s === 'delivered' || s === 'settled' || s === 'resolved' || s === 'active' || s === 'on time' || s === 'passed' || s === 'completed' || s === 'accepted') {
     bg = '#EAF7EE';
     color = '#1E8E3E';
     dot = '#10B981';
@@ -23,7 +23,7 @@ export default function StatusBadge({ status }) {
     bg = '#EBF3FC';
     color = '#1967D2';
     dot = '#2563EB';
-  } else if (s === 'medium') {
+  } else if (s === 'medium' || s === 'draft') {
     bg = '#EDE9FE';
     color = '#6D28D9';
     dot = '#7C3AED';
