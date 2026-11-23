@@ -118,7 +118,7 @@
   font-weight: 800;
   color: #070724;
   line-height: 1.1;
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: var(--font-family);
 }
 
 .cs-kpi-sub {

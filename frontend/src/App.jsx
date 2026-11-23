@@ -20,6 +20,11 @@ import AuditView from './pages/AuditView';
 import DiagnosticsView from './pages/DiagnosticsView';
 import WarehouseView from './pages/WarehouseView';
 import CustomerPortalView from './pages/CustomerPortalView';
+import ResourcesView from './pages/ResourcesView';
+import SettingsConfigView from './pages/SettingsConfigView';
+import TrackingEventsView from './pages/TrackingEventsView';
+import DispatcherPlanningView from './pages/DispatcherPlanningView';
+import CarrierDashboardView from './pages/CarrierDashboardView';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -130,33 +135,47 @@ function AppContent() {
       case 'analyst_recoveries':
       case 'dispatcher_recoveries':
       case 'carrier_requests':
-      case 'carrier_dashboard':
       case 'dispatcher_approvals':
-      case 'carrier_execution':
         return <RecoveryView onNavigate={setCurrentView} currentView={currentView} />;
+
+      // 6b. Carrier Dashboard & Execution
+      case 'carrier_dashboard':
+        return <CarrierDashboardView onNavigate={setCurrentView} activeTab="overview" />;
+      case 'carrier_execution':
+        return <CarrierDashboardView onNavigate={setCurrentView} activeTab="execution" />;
 
       // 7. Claims, SLA & Rules
       case 'claims':
+        return <ClaimsView onNavigate={setCurrentView} currentView={currentView} mode="claims" />;
       case 'sla_rules':
-        return <ClaimsView onNavigate={setCurrentView} currentView={currentView} mode={currentView === 'sla_rules' ? 'sla_rules' : 'claims'} />;
+        return <SettingsConfigView onNavigate={setCurrentView} activeTab="sla_rules" />;
+      case 'notifications_config':
+        return <SettingsConfigView onNavigate={setCurrentView} activeTab="notifications" />;
+      case 'ai_config':
+        return <SettingsConfigView onNavigate={setCurrentView} activeTab="ai" />;
 
       // 8. Corridors, Routing & Highway Tracking
       case 'geofences':
-      case 'dispatcher_planning':
       case 'dispatcher_tracking':
         return <GeofencesView onNavigate={setCurrentView} currentView={currentView} />;
+      case 'dispatcher_planning':
+        return <DispatcherPlanningView onNavigate={setCurrentView} currentView={currentView} />;
 
-      // 9. Delivery Confirmation, Handover & Resources
+      // 9. Delivery Confirmation & Handover
       case 'delivery':
       case 'carrier_delivery':
       case 'warehouse_loading':
+        return <DeliveryView onNavigate={setCurrentView} currentView={currentView} mode="delivery" />;
+
+      // 9b. Fleet Resources & Equipment Register
       case 'resources':
-        return <DeliveryView onNavigate={setCurrentView} currentView={currentView} mode={currentView === 'resources' ? 'resources' : 'delivery'} />;
+      case 'carrier_vehicles':
+      case 'carrier_drivers':
+        return <ResourcesView onNavigate={setCurrentView} currentView={currentView} />;
 
       // 10. Carriers & Fleet Capacity
       case 'carriers':
       case 'dispatcher_carriers':
-      case 'carrier_vehicles':
         return <CarriersView onNavigate={setCurrentView} currentView={currentView} />;
 
       // 11. User Directory & RBAC Governance
@@ -169,13 +188,13 @@ function AppContent() {
 
       // 13. Audit Trail & IoT Telemetry Events
       case 'audit':
+        return <AuditView onNavigate={setCurrentView} currentView={currentView} mode="audit" />;
       case 'analyst_events':
-        return <AuditView onNavigate={setCurrentView} currentView={currentView} mode={currentView === 'analyst_events' ? 'telemetry' : 'audit'} />;
+        return <TrackingEventsView onNavigate={setCurrentView} currentView={currentView} />;
 
-      // 14. System Diagnostics & AI Architecture
+      // 14. System Diagnostics
       case 'diagnostics':
-      case 'ai_config':
-        return <DiagnosticsView onNavigate={setCurrentView} currentView={currentView} mode={currentView === 'ai_config' ? 'ai_config' : 'diagnostics'} />;
+        return <DiagnosticsView onNavigate={setCurrentView} currentView={currentView} mode="diagnostics" />;
 
       // 15. Warehouse Hub, Readiness, Docks & Staging
       case 'warehouse':
