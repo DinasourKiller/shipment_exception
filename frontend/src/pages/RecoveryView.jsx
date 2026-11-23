@@ -20,10 +20,11 @@ export default function RecoveryView({ onNavigate }) {
   const { role } = useAuth();
   const { showToast } = useToast();
   const [plans, setPlans] = useState([]);
+  const [shipments, setShipments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newPlan, setNewPlan] = useState({
-    shipment_id: 'SHP-9821',
+    shipment_id: '',
     strategy: 'carrier_swap',
     carrier_id: 'CAR-01',
     rate: '$1,850.00',
@@ -32,7 +33,21 @@ export default function RecoveryView({ onNavigate }) {
 
   useEffect(() => {
     loadPlans();
+    loadShipments();
   }, []);
+
+  async function loadShipments() {
+    try {
+      const res = await api.getShipments({ page_size: 25 });
+      if (res.ok && res.data?.data) {
+        const items = res.data.data.items || res.data.data || [];
+        setShipments(items);
+        if (items.length > 0) {
+          setNewPlan((prev) => ({ ...prev, shipment_id: items[0].id }));
+        }
+      }
+    } catch (e) {}
+  }
 
   async function loadPlans() {
     setLoading(true);
@@ -250,13 +265,27 @@ export default function RecoveryView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Shipment Reference
               </label>
-              <input
-                type="text"
-                required
-                value={newPlan.shipment_id}
-                onChange={(e) => setNewPlan({ ...newPlan, shipment_id: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-              />
+              {shipments.length > 0 ? (
+                <select
+                  value={newPlan.shipment_id}
+                  onChange={(e) => setNewPlan({ ...newPlan, shipment_id: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                >
+                  {shipments.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.tracking_number || s.external_reference} — {s.origin_city} to {s.destination_city} ({s.carrier_name || 'Carrier'})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  required
+                  value={newPlan.shipment_id}
+                  onChange={(e) => setNewPlan({ ...newPlan, shipment_id: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              )}
             </div>
 
             <div>
