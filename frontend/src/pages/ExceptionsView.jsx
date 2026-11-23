@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
+import ProgressiveLoader from '../components/common/ProgressiveLoader';
 import {
   AlertTriangle,
   Clock,
@@ -33,6 +34,19 @@ export default function ExceptionsView({ onNavigate }) {
   const [aiAnalysis, setAiAnalysis] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (newest first) | 'asc'
+
+  // Progressive loader state for AI diagnostics
+  const [loaderProgress, setLoaderProgress] = useState(10);
+  const [loaderStep, setLoaderStep] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const loaderIntervalRef = useRef(null);
+
+  // Clean up interval on unmount
+  useEffect(() => {
+    return () => {
+      if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     loadExceptions();
@@ -96,8 +110,37 @@ export default function ExceptionsView({ onNavigate }) {
     setCurrentException(exc);
     setActionLoading(true);
     setActiveModal('ai');
+    setAiAnalysis(null);
+    setLoaderProgress(12);
+    setLoaderStep(0);
+    setElapsedSeconds(0);
+
+    if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
+
+    const startTime = Date.now();
+    loaderIntervalRef.current = setInterval(() => {
+      const elapsed = (Date.now() - startTime) / 1000;
+      setElapsedSeconds(elapsed);
+
+      // Smooth progressive stages
+      if (elapsed < 1.0) {
+        setLoaderStep(0);
+        setLoaderProgress(Math.min(12 + elapsed * 16, 28));
+      } else if (elapsed < 2.2) {
+        setLoaderStep(1);
+        setLoaderProgress(Math.min(28 + (elapsed - 1.0) * 22, 54));
+      } else if (elapsed < 3.8) {
+        setLoaderStep(2);
+        setLoaderProgress(Math.min(54 + (elapsed - 2.2) * 16, 79));
+      } else {
+        setLoaderStep(3);
+        setLoaderProgress(Math.min(79 + (elapsed - 3.8) * 3, 94));
+      }
+    }, 100);
+
     try {
       const res = await api.analyzeRootCause(exc.id);
+      let payload = null;
       if (res.ok && res.data?.data) {
         const d = res.data.data;
         const cause = d.synthesized_cause || d.root_cause || exc.description || 'Primary root cause diagnosed from sensor telemetry.';
@@ -119,7 +162,7 @@ export default function ExceptionsView({ onNavigate }) {
           conf = '94.0%';
         }
 
-        setAiAnalysis({
+        payload = {
           root_cause: cause,
           synthesized_cause: cause,
           contributing_factors: factors,
@@ -129,10 +172,10 @@ export default function ExceptionsView({ onNavigate }) {
           severity_assessment: d.severity_assessment || exc.severity || 'HIGH',
           confidence_score: conf,
           provider: d.provider || 'Gemma-2 Local Engine',
-        });
+        };
       } else {
         const fallbackCause = exc.description || 'Secondary Refrigeration Compressor Mechanical Stall';
-        setAiAnalysis({
+        payload = {
           root_cause: fallbackCause,
           synthesized_cause: fallbackCause,
           confidence_score: '96.4%',
@@ -146,10 +189,27 @@ export default function ExceptionsView({ onNavigate }) {
           carrier_fault_attribution: `Carrier Equipment Failure (${exc.carrier_name || 'Carrier'} liable under SLA Clause 14.2)`,
           severity_assessment: exc.severity || 'HIGH',
           provider: 'Local Safety Heuristic Engine',
-        });
+        };
       }
+
+      // Complete progressive sequence to 100%
+      if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
+      setLoaderStep(3);
+      setLoaderProgress(100);
+      setElapsedSeconds((Date.now() - startTime) / 1000);
+
+      setTimeout(() => {
+        setAiAnalysis(payload);
+        setActionLoading(false);
+      }, 400);
+
     } catch (e) {
-      setAiAnalysis({
+      if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
+      setLoaderStep(3);
+      setLoaderProgress(100);
+      setElapsedSeconds((Date.now() - startTime) / 1000);
+
+      const errPayload = {
         root_cause: exc.description || 'Operational Transit Delay & Sensor Anomaly',
         synthesized_cause: exc.description || 'Operational Transit Delay & Sensor Anomaly',
         confidence_score: '92.0%',
@@ -163,9 +223,12 @@ export default function ExceptionsView({ onNavigate }) {
         carrier_fault_attribution: 'Carrier maintenance and dispatch review underway.',
         severity_assessment: exc.severity || 'MEDIUM',
         provider: 'Local Recovery Engine',
-      });
-    } finally {
-      setActionLoading(false);
+      };
+
+      setTimeout(() => {
+        setAiAnalysis(errPayload);
+        setActionLoading(false);
+      }, 400);
     }
   };
 
@@ -552,27 +615,21 @@ export default function ExceptionsView({ onNavigate }) {
       {activeModal === 'ai' && (
         <Modal
           isOpen={activeModal === 'ai'}
-          onClose={() => setActiveModal(null)}
+          onClose={() => {
+            if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
+            setActionLoading(false);
+            setActiveModal(null);
+          }}
           title="AI Diagnostics & Recovery Playbook (Gemma-2 Local Engine)"
           maxWidth={660}
         >
           {actionLoading ? (
-            <div style={{ padding: '36px 20px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-              <div style={{
-                width: 36,
-                height: 36,
-                borderRadius: '50%',
-                border: '3px solid #E2E8F0',
-                borderTopColor: '#18217E',
-                animation: 'spin 0.8s linear infinite'
-              }} />
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A' }}>
-                Executing local Gemma-2 neural diagnostic reasoning...
-              </div>
-              <div style={{ fontSize: 12, color: '#64748B' }}>
-                Correlating IoT telematics curve, corridor constraints, and carrier SLA clauses
-              </div>
-            </div>
+            <ProgressiveLoader
+              progress={loaderProgress}
+              currentStep={loaderStep}
+              elapsedSeconds={elapsedSeconds}
+              modelName="Gemma-2:2b (Local Ollama Neural Engine)"
+            />
           ) : aiAnalysis ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {/* Engine Status Banner */}
