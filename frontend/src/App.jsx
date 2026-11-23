@@ -215,7 +215,6 @@ function AppContent() {
       case 'cs_shipment_detail':
       case 'cs_compose':
       case 'cs_ai_assistant':
-      case 'notifications_config':
       case 'ai_copilot':
         return <CustomerPortalView onNavigate={setCurrentView} currentView={currentView} activeTab={currentView} />;
 

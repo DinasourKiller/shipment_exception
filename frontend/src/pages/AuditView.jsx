@@ -478,9 +478,9 @@ export default function AuditView() {
           boxShadow: '0 1px 3px rgba(16, 24, 40, 0.04)',
         }}
       >
-        <div style={{ flex: 1, overflowX: 'auto', width: '100%' }}>
-          <table style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse', fontSize: 11.5 }}>
-            <thead>
+        <div className="table-responsive table-scroll-container" style={{ flex: 1, overflowX: 'auto', overflowY: 'auto', maxHeight: 'calc(100vh - 350px)', minHeight: '260px', width: '100%' }}>
+          <table className="data-table" style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse', fontSize: 11.5 }}>
+            <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: '#F8FAFC' }}>
               <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                 <th style={{ padding: '11px 16px', width: 95 }}>Index</th>
                 <th style={{ padding: '11px 16px', width: 180 }}>Action Event</th>

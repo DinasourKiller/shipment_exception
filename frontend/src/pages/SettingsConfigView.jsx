@@ -220,6 +220,61 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
   };
 
   // Handlers for Templates
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [editingTemplateId, setEditingTemplateId] = useState(null);
+  const [templateFormData, setTemplateFormData] = useState({
+    id: '',
+    name: '',
+    triggerEvent: 'Thermal Excursion',
+    audience: 'Carrier Dispatch',
+    channels: ['Email', 'SMS'],
+    subjectTemplate: '',
+    bodyTemplate: '',
+    active: true,
+  });
+
+  const handleOpenAddTemplate = () => {
+    setEditingTemplateId(null);
+    setTemplateFormData({
+      id: `TPL-0${templates.length + 1}`,
+      name: '',
+      triggerEvent: 'Thermal Excursion',
+      audience: 'Carrier Dispatch',
+      channels: ['Email', 'SMS'],
+      subjectTemplate: '[CRITICAL ALERT] {exceptionType} on Shipment {shipmentId}',
+      bodyTemplate: 'Attention {carrierName},\n\nA critical deviation has been flagged on Consignment {shipmentId}.\nApproved ETA: {approvedETA}.\nAction Required: Immediate operational verification.',
+      active: true,
+    });
+    setTemplateModalOpen(true);
+  };
+
+  const handleOpenEditTemplate = (tmpl) => {
+    setEditingTemplateId(tmpl.id);
+    setTemplateFormData({ ...tmpl });
+    setTemplateModalOpen(true);
+  };
+
+  const handleDeleteTemplate = (id) => {
+    setTemplates((prev) => prev.filter((t) => t.id !== id));
+    showToast(`Notification template ${id} removed.`, 'info');
+  };
+
+  const handleTemplateSubmit = (e) => {
+    e.preventDefault();
+    if (!templateFormData.name.trim()) {
+      showToast('Please enter a template name.', 'error');
+      return;
+    }
+    if (editingTemplateId) {
+      setTemplates((prev) => prev.map((t) => (t.id === editingTemplateId ? { ...templateFormData } : t)));
+      showToast(`Notification template '${templateFormData.name}' updated successfully.`, 'success');
+    } else {
+      setTemplates((prev) => [...prev, templateFormData]);
+      showToast(`Notification template '${templateFormData.name}' created successfully.`, 'success');
+    }
+    setTemplateModalOpen(false);
+  };
+
   const handleToggleTemplate = (id) => {
     setTemplates((prev) =>
       prev.map((t) => (t.id === id ? { ...t, active: !t.active } : t))
@@ -393,6 +448,26 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   Dynamic variable tags supported: <code style={{ color: '#18217E', background: '#EEF2FF', padding: '1px 5px', borderRadius: 4 }}>{'{shipmentId}'}</code>, <code style={{ color: '#18217E', background: '#EEF2FF', padding: '1px 5px', borderRadius: 4 }}>{'{carrierName}'}</code>, <code style={{ color: '#18217E', background: '#EEF2FF', padding: '1px 5px', borderRadius: 4 }}>{'{approvedETA}'}</code>, <code style={{ color: '#18217E', background: '#EEF2FF', padding: '1px 5px', borderRadius: 4 }}>{'{tenderId}'}</code>.
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={handleOpenAddTemplate}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 8,
+                  background: '#18217E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Plus size={14} />
+                <span>Add Notification Template</span>
+              </button>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 16 }}>
@@ -404,21 +479,38 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                         <div style={{ fontWeight: 800, fontSize: 14, color: '#0F172A' }}>{tmpl.name}</div>
                         <span style={{ fontSize: 11, color: '#64748B' }}>Trigger: <strong>{tmpl.triggerEvent}</strong></span>
                       </div>
-                      <button
-                        onClick={() => handleToggleTemplate(tmpl.id)}
-                        style={{
-                          padding: '3px 8px',
-                          borderRadius: 4,
-                          fontSize: 10.5,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          background: tmpl.active ? '#166534' : '#E2E8F0',
-                          color: tmpl.active ? '#FFF' : '#64748B',
-                          border: 'none',
-                        }}
-                      >
-                        {tmpl.active ? '● Active' : '○ Inactive'}
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <button
+                          onClick={() => handleToggleTemplate(tmpl.id)}
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: 4,
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: tmpl.active ? '#166534' : '#E2E8F0',
+                            color: tmpl.active ? '#FFF' : '#64748B',
+                            border: 'none',
+                          }}
+                        >
+                          {tmpl.active ? '● Active' : '○ Inactive'}
+                        </button>
+                        <button
+                          onClick={() => handleDeleteTemplate(tmpl.id)}
+                          style={{
+                            padding: '3px 6px',
+                            borderRadius: 4,
+                            fontSize: 10.5,
+                            cursor: 'pointer',
+                            background: '#FEE2E2',
+                            color: '#DC2626',
+                            border: 'none',
+                          }}
+                          title="Delete Template"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
                     </div>
 
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -445,12 +537,21 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, borderTop: '1px solid #F1F5F9', paddingTop: 10 }}>
                     <button
+                      type="button"
+                      onClick={() => handleOpenEditTemplate(tmpl)}
+                      style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0F172A', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Edit Template
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setPreviewTemplate(tmpl)}
                       style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFF', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
                     >
                       Preview Interpolated
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleTestSend(tmpl)}
                       style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#18217E', color: '#FFF', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                     >
@@ -684,6 +785,141 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
           </div>
         </form>
       </Modal>
+
+      {/* Add / Edit Notification Template Modal */}
+      {templateModalOpen && (
+        <Modal
+          isOpen={templateModalOpen}
+          onClose={() => setTemplateModalOpen(false)}
+          title={editingTemplateId ? `Edit Template: ${templateFormData.name || editingTemplateId}` : 'Create Notification Template'}
+        >
+          <form onSubmit={handleTemplateSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Template Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Critical Thermal Excursion"
+                  value={templateFormData.name}
+                  onChange={(e) => setTemplateFormData({ ...templateFormData, name: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Trigger Event *
+                </label>
+                <select
+                  value={templateFormData.triggerEvent}
+                  onChange={(e) => setTemplateFormData({ ...templateFormData, triggerEvent: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                >
+                  <option value="Thermal Excursion">Thermal Excursion</option>
+                  <option value="Corridor Dwell Exceeded">Corridor Dwell Exceeded</option>
+                  <option value="Route Diversion">Route Diversion</option>
+                  <option value="SLA Breach Imminent">SLA Breach Imminent</option>
+                  <option value="e-POD Completed">e-POD Completed</option>
+                  <option value="Driver Disruption">Driver Disruption</option>
+                  <option value="Spot Tender Awarded">Spot Tender Awarded</option>
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Target Audience *
+                </label>
+                <select
+                  value={templateFormData.audience}
+                  onChange={(e) => setTemplateFormData({ ...templateFormData, audience: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                >
+                  <option value="Carrier Dispatch">Carrier Dispatch</option>
+                  <option value="Enterprise Shipper">Enterprise Shipper</option>
+                  <option value="Control Tower Analyst">Control Tower Analyst</option>
+                  <option value="Warehouse Lead">Warehouse Lead</option>
+                  <option value="Executive Operations">Executive Operations</option>
+                </select>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Active Channels
+                </label>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', height: 36, fontSize: 11.5 }}>
+                  {['Email', 'SMS', 'In-App', 'Webhook'].map((ch) => (
+                    <label key={ch} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={templateFormData.channels?.includes(ch)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setTemplateFormData((prev) => ({
+                            ...prev,
+                            channels: checked
+                              ? [...(prev.channels || []), ch]
+                              : (prev.channels || []).filter((c) => c !== ch),
+                          }));
+                        }}
+                      />
+                      <span>{ch}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Subject Template *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="[CRITICAL] {exceptionType} on Shipment {shipmentId}"
+                value={templateFormData.subjectTemplate}
+                onChange={(e) => setTemplateFormData({ ...templateFormData, subjectTemplate: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, fontFamily: 'monospace' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Body Excerpt Template *
+              </label>
+              <textarea
+                rows={4}
+                required
+                placeholder="Attention {carrierName}, a deviation has been flagged on Consignment {shipmentId}..."
+                value={templateFormData.bodyTemplate}
+                onChange={(e) => setTemplateFormData({ ...templateFormData, bodyTemplate: e.target.value })}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, resize: 'vertical' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+              <button
+                type="button"
+                onClick={() => setTemplateModalOpen(false)}
+                style={{ padding: '8px 14px', borderRadius: 6, background: '#F1F5F9', color: '#334155', border: '1px solid #CBD5E1', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                {editingTemplateId ? 'Save Changes' : 'Create Template'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {/* Preview Template Modal */}
       {previewTemplate && (

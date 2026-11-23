@@ -222,10 +222,10 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
       </div>
 
       {/* Shipments Table Panel */}
-      <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-            <thead>
+      <div className="panel" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        <div className="table-responsive table-scroll-container" style={{ width: '100%', overflowX: 'auto', overflowY: 'auto', maxHeight: 'calc(100vh - 275px)', minHeight: '260px' }}>
+          <table className="data-table" style={{ width: '100%', minWidth: '950px', borderCollapse: 'collapse', fontSize: 12 }}>
+            <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: '#F8FAFC' }}>
               <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
                 <th style={{ padding: '12px 16px' }}>Tracking Ref</th>
                 <th style={{ padding: '12px 16px' }}>Customer Account</th>
@@ -347,14 +347,16 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
 
         {/* Pagination Controls */}
         {filteredShipments.length > 0 && (
-          <Pagination
-            currentPage={page}
-            totalItems={filteredShipments.length}
-            pageSize={pageSize}
-            pageSizeOptions={[5, 10, 20, 50]}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-          />
+          <div style={{ padding: '12px 16px', borderTop: '1px solid #E2E8F0', background: '#FFFFFF', marginTop: 'auto' }}>
+            <Pagination
+              currentPage={page}
+              totalItems={filteredShipments.length}
+              pageSize={pageSize}
+              pageSizeOptions={[5, 10, 20, 50]}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          </div>
         )}
       </div>
 

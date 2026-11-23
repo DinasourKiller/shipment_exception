@@ -263,114 +263,116 @@ export default function UsersView() {
       </div>
 
       {/* Users Table */}
-      <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-          <thead>
-            <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>
-              <th style={{ padding: '12px 16px', width: '100px' }}>User ID</th>
-              <th
-                onClick={() => handleSort('name')}
-                style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <span>Full Name</span>
-                  {renderSortIndicator('name')}
-                </div>
-              </th>
-              <th
-                onClick={() => handleSort('email')}
-                style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <span>Email Address</span>
-                  {renderSortIndicator('email')}
-                </div>
-              </th>
-              <th
-                onClick={() => handleSort('role')}
-                style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <span>Assigned RBAC Role</span>
-                  {renderSortIndicator('role')}
-                </div>
-              </th>
-              <th
-                onClick={() => handleSort('status')}
-                style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <span>Status</span>
-                  {renderSortIndicator('status')}
-                </div>
-              </th>
-              <th
-                onClick={() => handleSort('createdAt')}
-                style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none', background: sortField === 'createdAt' ? '#F1F5F9' : 'transparent' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', fontWeight: sortField === 'createdAt' ? 800 : 700, color: sortField === 'createdAt' ? '#18217E' : '#64748B' }}>
-                  <span>Creation Time</span>
-                  {renderSortIndicator('createdAt')}
-                </div>
-              </th>
-              <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sortedAndFilteredUsers.length === 0 ? (
-              <tr>
-                <td colSpan={7} style={{ padding: '32px 16px', textAlign: 'center', color: '#64748B' }}>
-                  {loading ? 'Loading enterprise users from database...' : 'No users match your filter criteria.'}
-                </td>
+      <div className="panel users-table-panel" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        <div className="table-responsive table-scroll-container" style={{ width: '100%', overflowX: 'auto', overflowY: 'auto', maxHeight: 'calc(100vh - 280px)', minHeight: '260px' }}>
+          <table className="data-table" style={{ width: '100%', minWidth: '920px', borderCollapse: 'collapse', fontSize: 12 }}>
+            <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: '#F8FAFC' }}>
+              <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>
+                <th style={{ padding: '12px 16px', width: '100px' }}>User ID</th>
+                <th
+                  onClick={() => handleSort('name')}
+                  style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    <span>Full Name</span>
+                    {renderSortIndicator('name')}
+                  </div>
+                </th>
+                <th
+                  onClick={() => handleSort('email')}
+                  style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    <span>Email Address</span>
+                    {renderSortIndicator('email')}
+                  </div>
+                </th>
+                <th
+                  onClick={() => handleSort('role')}
+                  style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    <span>Assigned RBAC Role</span>
+                    {renderSortIndicator('role')}
+                  </div>
+                </th>
+                <th
+                  onClick={() => handleSort('status')}
+                  style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    <span>Status</span>
+                    {renderSortIndicator('status')}
+                  </div>
+                </th>
+                <th
+                  onClick={() => handleSort('createdAt')}
+                  style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none', background: sortField === 'createdAt' ? '#F1F5F9' : 'transparent' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', fontWeight: sortField === 'createdAt' ? 800 : 700, color: sortField === 'createdAt' ? '#18217E' : '#64748B' }}>
+                    <span>Creation Time</span>
+                    {renderSortIndicator('createdAt')}
+                  </div>
+                </th>
+                <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
               </tr>
-            ) : (
-              paginatedUsers.map((u) => (
-                <tr key={u.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                  <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E', maxWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {u.id.length > 8 ? `${u.id.substring(0, 8)}...` : u.id}
-                  </td>
-                  <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>{u.name}</td>
-                  <td style={{ padding: '12px 16px', color: '#475569' }}>{u.email}</td>
-                  <td style={{ padding: '12px 16px' }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 6 }}>
-                      {u.role}
-                    </span>
-                  </td>
-                  <td style={{ padding: '12px 16px' }}>
-                    <StatusBadge status={u.status} />
-                  </td>
-                  <td style={{ padding: '12px 16px', color: '#0F172A', fontWeight: 600, fontSize: 11.5, background: sortField === 'createdAt' ? '#F8FAFC' : 'transparent' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Calendar size={13} color="#64748B" />
-                      <span>{u.createdAtFormatted}</span>
-                    </div>
-                  </td>
-                  <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                    <button
-                      onClick={() => toggleStatus(u.id, u.status)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: 6,
-                        border: '1px solid #CBD5E1',
-                        background: '#FFF',
-                        fontSize: 11,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        color: u.status === 'active' ? '#EA341F' : '#166534',
-                      }}
-                    >
-                      {u.status === 'active' ? 'Deactivate' : 'Activate'}
-                    </button>
+            </thead>
+            <tbody>
+              {sortedAndFilteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ padding: '32px 16px', textAlign: 'center', color: '#64748B' }}>
+                    {loading ? 'Loading enterprise users from database...' : 'No users match your filter criteria.'}
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                paginatedUsers.map((u) => (
+                  <tr key={u.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                    <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E', maxWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {u.id.length > 8 ? `${u.id.substring(0, 8)}...` : u.id}
+                    </td>
+                    <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>{u.name}</td>
+                    <td style={{ padding: '12px 16px', color: '#475569' }}>{u.email}</td>
+                    <td style={{ padding: '12px 16px' }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 6 }}>
+                        {u.role}
+                      </span>
+                    </td>
+                    <td style={{ padding: '12px 16px' }}>
+                      <StatusBadge status={u.status} />
+                    </td>
+                    <td style={{ padding: '12px 16px', color: '#0F172A', fontWeight: 600, fontSize: 11.5, background: sortField === 'createdAt' ? '#F8FAFC' : 'transparent' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Calendar size={13} color="#64748B" />
+                        <span>{u.createdAtFormatted}</span>
+                      </div>
+                    </td>
+                    <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                      <button
+                        onClick={() => toggleStatus(u.id, u.status)}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: 6,
+                          border: '1px solid #CBD5E1',
+                          background: '#FFF',
+                          fontSize: 11,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          color: u.status === 'active' ? '#EA341F' : '#166534',
+                        }}
+                      >
+                        {u.status === 'active' ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
 
-        {/* Pagination Controls */}
+        {/* Pagination Controls Pinned at Bottom */}
         {sortedAndFilteredUsers.length > 0 && (
-          <div style={{ padding: '0 16px 12px 16px' }}>
+          <div style={{ padding: '12px 16px', borderTop: '1px solid #E2E8F0', background: '#FFFFFF', marginTop: 'auto' }}>
             <Pagination
               currentPage={page}
               totalItems={sortedAndFilteredUsers.length}

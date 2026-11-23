@@ -949,6 +949,58 @@
 .table-responsive {
   width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-scroll-container {
+  width: 100%;
+  max-height: calc(100vh - 275px);
+  min-height: 250px;
+  overflow-y: auto;
+  overflow-x: auto;
+  position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: #CBD5E1 #F1F5F9;
+}
+
+.table-scroll-container thead th,
+.table-responsive thead th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: #F8FAFC !important;
+  box-shadow: 0 1px 0 #E2E8F0;
+}
+
+.table-scroll-container::-webkit-scrollbar,
+.table-responsive::-webkit-scrollbar,
+.page-content::-webkit-scrollbar,
+.app-main-content::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.table-scroll-container::-webkit-scrollbar-track,
+.table-responsive::-webkit-scrollbar-track,
+.page-content::-webkit-scrollbar-track,
+.app-main-content::-webkit-scrollbar-track {
+  background: #F1F5F9;
+  border-radius: 4px;
+}
+
+.table-scroll-container::-webkit-scrollbar-thumb,
+.table-responsive::-webkit-scrollbar-thumb,
+.page-content::-webkit-scrollbar-thumb,
+.app-main-content::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+
+.table-scroll-container::-webkit-scrollbar-thumb:hover,
+.table-responsive::-webkit-scrollbar-thumb:hover,
+.page-content::-webkit-scrollbar-thumb:hover,
+.app-main-content::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
 }
 
 .data-table {

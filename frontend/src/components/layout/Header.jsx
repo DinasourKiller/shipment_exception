@@ -22,6 +22,16 @@ export default function Header({ currentView, onNavigate }) {
   const [wsStatus, setWsStatus] = useState('connected');
   const [isSyncing, setIsSyncing] = useState(false);
   const searchInputRef = useRef(null);
+  const searchContainerRef = useRef(null);
+  const notificationContainerRef = useRef(null);
+
+  const [notificationItems, setNotificationItems] = useState([
+    { id: 1, type: 'critical', title: 'Thermal Breach Detected', time: '2m ago', desc: 'BRG-2843 temperature rose to -14.2°C (limit -20.0°C)', read: false, route: 'investigation' },
+    { id: 2, type: 'warning', title: 'Corridor Delay Warning', time: '14m ago', desc: 'Interstate I-40 congestion adds 45m to BRG-1092', read: false, route: 'geofences' },
+    { id: 3, type: 'info', title: 'SLA Settlement Completed', time: '1h ago', desc: 'Claim CLM-2026-004 settled at $1,250.00', read: false, route: 'claims' },
+  ]);
+
+  const unreadCount = notificationItems.filter((n) => !n.read).length;
 
   // Monitor WebSocket status
   useEffect(() => {
@@ -29,6 +39,18 @@ export default function Header({ currentView, onNavigate }) {
       (msg) => {
         if (msg && msg.type === 'ALERT') {
           showToast(`Live Alert: ${msg.message || 'Exception detected'}`, 'warning');
+          setNotificationItems((prev) => [
+            {
+              id: Date.now(),
+              type: 'critical',
+              title: 'Live Telemetry Alert',
+              time: 'Just now',
+              desc: msg.message || 'Threshold breached on monitored consignment',
+              read: false,
+              route: 'investigation',
+            },
+            ...prev,
+          ]);
         }
       },
       (status) => {
@@ -36,6 +58,20 @@ export default function Header({ currentView, onNavigate }) {
       }
     );
   }, [showToast]);
+
+  // Click outside listener for dropdowns
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
+        setSearchDropdownOpen(false);
+      }
+      if (notificationContainerRef.current && !notificationContainerRef.current.contains(e.target)) {
+        setNotificationsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Keyboard shortcut Ctrl+K / Cmd+K
   useEffect(() => {
@@ -234,12 +270,6 @@ export default function Header({ currentView, onNavigate }) {
     }
   };
 
-  const notifications = [
-    { id: 1, type: 'critical', title: 'Thermal Breach Detected', time: '2m ago', desc: 'BRG-2843 temperature rose to -14.2°C (limit -20.0°C)' },
-    { id: 2, type: 'warning', title: 'Corridor Delay Warning', time: '14m ago', desc: 'Interstate I-40 congestion adds 45m to BRG-1092' },
-    { id: 3, type: 'info', title: 'SLA Settlement Completed', time: '1h ago', desc: 'Claim CLM-2026-004 settled at $1,250.00' },
-  ];
-
   return (
     <header className="app-topbar">
       {/* Topbar Left: Page Title */}
@@ -250,7 +280,7 @@ export default function Header({ currentView, onNavigate }) {
       {/* Topbar Right: Actions, Search, Live Pill, Theme */}
       <div className="topbar-right">
         {/* Command Search Bar */}
-        <div className="global-search-container">
+        <div className="global-search-container" ref={searchContainerRef}>
           <div className="global-search-bar" onClick={() => searchInputRef.current?.focus()}>
             <span className="search-lens-ring">
               <Search size={14} />
@@ -422,7 +452,7 @@ export default function Header({ currentView, onNavigate }) {
         </button>
 
         {/* Notification Bell */}
-        <div style={{ position: 'relative' }}>
+        <div style={{ position: 'relative' }} ref={notificationContainerRef}>
           <button
             onClick={() => setNotificationsOpen(!notificationsOpen)}
             style={{
@@ -441,17 +471,20 @@ export default function Header({ currentView, onNavigate }) {
             title="Operational Notifications"
           >
             <Bell size={16} />
-            <span
-              style={{
-                position: 'absolute',
-                top: 5,
-                right: 5,
-                width: 7,
-                height: 7,
-                borderRadius: '50%',
-                background: '#EA341F',
-              }}
-            />
+            {unreadCount > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: 5,
+                  right: 5,
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: '#EA341F',
+                  border: '1.5px solid #FFFFFF',
+                }}
+              />
+            )}
           </button>
 
           {/* Notifications Dropdown */}
@@ -461,7 +494,7 @@ export default function Header({ currentView, onNavigate }) {
                 position: 'absolute',
                 top: 'calc(100% + 8px)',
                 right: 0,
-                width: 320,
+                width: 340,
                 background: '#FFFFFF',
                 borderRadius: 12,
                 boxShadow: '0 12px 30px rgba(0,0,0,0.15)',
@@ -470,15 +503,55 @@ export default function Header({ currentView, onNavigate }) {
                 zIndex: 1000,
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, paddingBottom: 6, borderBottom: '1px solid #F1F5F9' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, paddingBottom: 6, borderBottom: '1px solid #F1F5F9' }}>
                 <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>Notifications</span>
-                <span style={{ fontSize: 10, color: '#64748B', fontWeight: 600 }}>3 unread</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 10, color: '#64748B', fontWeight: 600 }}>{unreadCount} unread</span>
+                  {unreadCount > 0 && (
+                    <button
+                      onClick={() => setNotificationItems((prev) => prev.map((item) => ({ ...item, read: true })))}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: '#18217E',
+                        fontSize: 10,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                </div>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {notifications.map((n) => (
-                  <div key={n.id} style={{ padding: '8px', borderRadius: 8, background: '#F8FAFC', borderLeft: `3px solid ${n.type === 'critical' ? '#EA341F' : n.type === 'warning' ? '#F59E0B' : '#18217E'}` }}>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
+                {notificationItems.map((n) => (
+                  <div
+                    key={n.id}
+                    onClick={() => {
+                      setNotificationItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+                      if (n.route) {
+                        onNavigate(n.route);
+                        setNotificationsOpen(false);
+                      }
+                    }}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: n.read ? '#FAFAFA' : '#F8FAFC',
+                      borderLeft: `3px solid ${n.type === 'critical' ? '#EA341F' : n.type === 'warning' ? '#F59E0B' : '#18217E'}`,
+                      cursor: n.route ? 'pointer' : 'default',
+                      transition: 'background 0.15s ease',
+                      opacity: n.read ? 0.75 : 1,
+                    }}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, color: '#0F172A' }}>
-                      <span>{n.title}</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        {!n.read && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EA341F', display: 'inline-block' }} />}
+                        {n.title}
+                      </span>
                       <span style={{ fontSize: 10, color: '#94A3B8', fontWeight: 400 }}>{n.time}</span>
                     </div>
                     <p style={{ margin: '3px 0 0', fontSize: 11, color: '#475569', lineHeight: 1.35 }}>
@@ -486,6 +559,28 @@ export default function Header({ currentView, onNavigate }) {
                     </p>
                   </div>
                 ))}
+              </div>
+
+              {/* Footer link to Notification Templates / Settings */}
+              <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #F1F5F9', textAlign: 'center' }}>
+                <button
+                  onClick={() => {
+                    onNavigate('notifications_config');
+                    setNotificationsOpen(false);
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#18217E',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: '4px 8px',
+                    borderRadius: 4,
+                  }}
+                >
+                  Configure Notification Templates & Rules →
+                </button>
               </div>
             </div>
           )}
