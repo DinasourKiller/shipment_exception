@@ -14,7 +14,7 @@ SYSTEM_PROMPT_JSON = (
 
 def build_root_cause_prompt(context: Dict[str, Any]) -> str:
     """Constructs prompt for root cause synthesis tailored for gemma2:2b."""
-    return f"""Analyze the following shipment exception and synthesize the root cause.
+    return f"""Analyze the following shipment exception and synthesize the root cause, telemetry factors, assigned recovery playbook, and carrier liability attribution.
 
 Shipment Details:
 - Reference: {context.get('shipment_reference')}
@@ -31,7 +31,10 @@ Shipment Details:
 Produce a JSON response with EXACTLY this structure:
 {{
   "synthesized_cause": "<concise 2-3 sentence diagnostic root cause analysis>",
-  "contributing_factors": ["<factor 1>", "<factor 2>", "<factor 3>"],
+  "contributing_factors": ["<primary factor 1>", "<secondary factor 2>", "<telemetry factor 3>"],
+  "telemetry_evidence": "<concise sensor and timeline telemetry evidence statement>",
+  "suggested_playbook": "<standard recovery playbook ID and action, e.g. PB-COLD-04 (Emergency Cold Storage Cross-Dock)>",
+  "carrier_fault_attribution": "<contractual fault verdict, e.g. Carrier Equipment Failure (Liable under SLA Clause 14.2)>",
   "severity_assessment": "<LOW|MEDIUM|HIGH|CRITICAL>",
   "confidence_score": <float between 0.0 and 1.0>
 }}

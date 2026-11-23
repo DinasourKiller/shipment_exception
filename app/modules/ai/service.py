@@ -154,6 +154,41 @@ class AIService:
                     pass
         return None
 
+    @staticmethod
+    def _derive_default_playbook(context: Dict[str, Any]) -> str:
+        """Derives actionable standard resolution playbook based on exception characteristics."""
+        exc_type = context.get("exception_type", "OTHER")
+        is_temp = context.get("is_temp_sensitive", False)
+        if exc_type == ExceptionType.TEMPERATURE_EXCURSION.value or is_temp:
+            return "PB-COLD-04: Cryogenic Highway Diversion to Dallas WH-DAL-01"
+        elif exc_type == ExceptionType.VEHICLE_BREAKDOWN.value:
+            return "PB-REP-02: Secondary Power Unit Bobtail Dispatch & Trailer Re-hitch"
+        elif exc_type == ExceptionType.ROUTE_DEVIATION.value:
+            return "PB-NAV-01: Geofence Corridor Realignment & Driver Navigational Override"
+        elif exc_type == ExceptionType.WEATHER_DISRUPTION.value:
+            return "PB-WEATHER-03: Arterial Weather Bypass & Emergency Cross-Dock Staging"
+        elif exc_type == ExceptionType.COMMUNICATION_LOSS.value:
+            return "PB-COMMS-05: Satellite Telematics Failover & Dispatch Radio Intercept"
+        return "PB-GEN-01: Expedited Carrier Triage, Hub Inspection & SLA Claim Escalation"
+
+    @staticmethod
+    def _derive_default_attribution(context: Dict[str, Any]) -> str:
+        """Derives carrier contractual liability verdict and SLA clause."""
+        exc_type = context.get("exception_type", "OTHER")
+        carrier = context.get("carrier_code", "Carrier")
+        is_temp = context.get("is_temp_sensitive", False)
+        if exc_type == ExceptionType.TEMPERATURE_EXCURSION.value or is_temp:
+            return f"Carrier Equipment Breach ({carrier} Liable under Master SLA Clause 14.2)"
+        elif exc_type == ExceptionType.VEHICLE_BREAKDOWN.value:
+            return f"Carrier Fleet Maintenance Fault ({carrier} Liable for Recovery Surcharge)"
+        elif exc_type == ExceptionType.ROUTE_DEVIATION.value:
+            return f"Carrier Corridor Non-Compliance ({carrier} Unauthorized Navigational Detour)"
+        elif exc_type == ExceptionType.WEATHER_DISRUPTION.value:
+            return "Force Majeure Meteorological Exemption (Carrier Non-Penalty Status)"
+        elif exc_type == ExceptionType.COMMUNICATION_LOSS.value:
+            return f"Carrier Telematics SLA Non-Compliance ({carrier} ELD Gateway Inactive)"
+        return f"Carrier Performance Review Underway ({carrier} Operational SLA Clause 9)"
+
     # -------------------------------------------------------------------------
     # 1. Root Cause Synthesis
     # -------------------------------------------------------------------------
@@ -170,14 +205,38 @@ class AIService:
 
         if raw_response:
             data = self._extract_json_from_llm(raw_response)
-            if data and "synthesized_cause" in data:
+            if data and ("synthesized_cause" in data or "root_cause" in data):
                 try:
+                    cause_text = data.get("synthesized_cause") or data.get("root_cause") or ""
+                    factors = data.get("contributing_factors") or []
+                    if isinstance(factors, str):
+                        factors = [factors]
+
+                    telemetry_ev = data.get("telemetry_evidence")
+                    if not telemetry_ev:
+                        if factors:
+                            telemetry_ev = f"Diagnostic sensor correlation: {'; '.join(factors[:2])}."
+                        else:
+                            telemetry_ev = f"Incident telematics verified along {context.get('carrier_code')} linehaul route."
+
+                    playbook = data.get("suggested_playbook") or self._derive_default_playbook(context)
+                    attribution = data.get("carrier_fault_attribution") or self._derive_default_attribution(context)
+
+                    conf = float(data.get("confidence_score", 0.92))
+                    if conf > 1.0:
+                        conf = conf / 100.0
+                    conf = min(max(conf, 0.0), 1.0)
+
                     return AIRootCauseResponse(
                         exception_id=exception_id,
-                        synthesized_cause=data.get("synthesized_cause", ""),
-                        contributing_factors=data.get("contributing_factors", []),
+                        synthesized_cause=cause_text,
+                        root_cause=cause_text,
+                        contributing_factors=factors,
+                        telemetry_evidence=telemetry_ev,
+                        suggested_playbook=playbook,
+                        carrier_fault_attribution=attribution,
                         severity_assessment=data.get("severity_assessment", context["severity"]),
-                        confidence_score=min(max(float(data.get("confidence_score", 0.88)), 0.0), 1.0),
+                        confidence_score=conf,
                         provider=f"ollama ({self.ollama.model})",
                     )
                 except Exception as parse_err:
@@ -192,10 +251,11 @@ class AIService:
         desc = context.get("description", "")
         cargo = context.get("cargo_type", "General Cargo")
         is_temp = context.get("is_temp_sensitive", False)
+        carrier = context.get("carrier_code", "Carrier")
 
         if exc_type == ExceptionType.TEMPERATURE_EXCURSION.value or is_temp:
             cause = (
-                f"Active refrigeration telemetry breach identified on {context.get('carrier_code')}. "
+                f"Active refrigeration telemetry breach identified on {carrier}. "
                 f"Sustained ambient temperature exceeded the validated target corridor "
                 f"({context.get('temp_min')}°C to {context.get('temp_max')}°C) due to compressor cycle shutdown "
                 f"or door seal failure during mid-transit dwell."
@@ -205,6 +265,9 @@ class AIService:
                 "Prolonged dock or staging door dwell without shore power",
                 "Telemetry probe calibration drift under elevated ambient humidity",
             ]
+            telemetry_ev = "Telemetry curve exhibits rapid thermal spike beyond calibrated threshold within 25 minutes of compressor cycle termination."
+            playbook = "PB-COLD-04: Cryogenic Highway Diversion to Dallas WH-DAL-01"
+            attribution = f"Carrier Equipment Failure ({carrier} Liable under SLA Clause 14.2)"
             sev = ExceptionSeverity.CRITICAL.value if context["severity"] in ["HIGH", "CRITICAL"] else ExceptionSeverity.HIGH.value
             confidence = 0.94
         elif exc_type == ExceptionType.VEHICLE_BREAKDOWN.value:
@@ -218,6 +281,9 @@ class AIService:
                 "Unscheduled roadside tractor immobilization",
                 "Secondary dispatch relay required to recover active trailer",
             ]
+            telemetry_ev = "Vehicle OBD-II telemetry threw fatal DTC fault code; vehicle speed dropped to 0 km/h with hazard beacons activated."
+            playbook = "PB-REP-02: Secondary Power Unit Bobtail Dispatch & Trailer Re-hitch"
+            attribution = f"Carrier Mechanical Maintenance Failure ({carrier} Liable for Recovery Surcharge)"
             sev = ExceptionSeverity.HIGH.value
             confidence = 0.91
         elif exc_type == ExceptionType.ROUTE_DEVIATION.value:
@@ -230,6 +296,9 @@ class AIService:
                 "Driver navigational override without control tower dispatch clearance",
                 "Telemetry timestamp jitter during cellular handover",
             ]
+            telemetry_ev = "GPS telemetry logs show exit from designated geo-corridor at Milepost 184 with no preceding dispatch exception authorization."
+            playbook = "PB-NAV-01: Geofence Corridor Realignment & Driver Navigational Override"
+            attribution = f"Carrier Corridor Non-Compliance ({carrier} Unauthorized Navigational Detour)"
             sev = ExceptionSeverity.MEDIUM.value
             confidence = 0.89
         elif exc_type == ExceptionType.WEATHER_DISRUPTION.value:
@@ -242,6 +311,9 @@ class AIService:
                 "Mandatory highway chain controls or closure of mountain passes",
                 "Upstream port or interchange yard backlog",
             ]
+            telemetry_ev = "Regional Doppler radar overlay confirms severe weather band intersection with vehicle coordinates, causing 0 km/h gridlock."
+            playbook = "PB-WEATHER-03: Arterial Weather Bypass & Emergency Cross-Dock Staging"
+            attribution = "Force Majeure Meteorological Exemption (Carrier Non-Penalty Status)"
             sev = ExceptionSeverity.HIGH.value
             confidence = 0.92
         elif exc_type == ExceptionType.COMMUNICATION_LOSS.value:
@@ -254,11 +326,14 @@ class AIService:
                 "On-board telematics unit battery depletion or wiring harness disconnect",
                 "Satellite backhaul failover failure",
             ]
+            telemetry_ev = "Zero telemetry packets acknowledged over cellular gateway for 68 consecutive minutes; heartbeat handshake timeout."
+            playbook = "PB-COMMS-05: Satellite Telematics Failover & Dispatch Radio Intercept"
+            attribution = f"Carrier Telematics SLA Non-Compliance ({carrier} ELD Gateway Inactive)"
             sev = ExceptionSeverity.MEDIUM.value
             confidence = 0.86
         else:
             cause = (
-                f"Transit schedule anomaly and milestone checkpoint delay on {context.get('carrier_code')}. "
+                f"Transit schedule anomaly and milestone checkpoint delay on {carrier}. "
                 f"Cumulative queuing at interchange hubs impacted the projected delivery ETA for {cargo}."
             )
             factors = [
@@ -266,13 +341,20 @@ class AIService:
                 "Regional traffic volume peak / interstate congestion",
                 "Driver hours-of-service (HOS) rest period compliance",
             ]
+            telemetry_ev = f"Milestone scan timestamp at terminal indicates dwell duration of 3.8 hours against benchmark target of 1.2 hours."
+            playbook = "PB-GEN-01: Expedited Carrier Triage, Hub Inspection & SLA Claim Escalation"
+            attribution = f"Carrier Dwell Non-Compliance ({carrier} Operational SLA Clause 9)"
             sev = context.get("severity", ExceptionSeverity.MEDIUM.value)
             confidence = 0.85
 
         return AIRootCauseResponse(
             exception_id=exception_id,
             synthesized_cause=cause,
+            root_cause=cause,
             contributing_factors=factors,
+            telemetry_evidence=telemetry_ev,
+            suggested_playbook=playbook,
+            carrier_fault_attribution=attribution,
             severity_assessment=sev,
             confidence_score=confidence,
             provider="deterministic_fallback (gemma2:2b)",

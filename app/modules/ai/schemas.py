@@ -20,6 +20,12 @@ class AIRootCauseResponse(BaseModel):
     provider: str = Field(..., description="Model / inference provider that produced analysis")
     generated_at: datetime = Field(default_factory=datetime.utcnow, description="Generation timestamp")
 
+    # High-fidelity operational fields for UI consumption and interoperability
+    root_cause: Optional[str] = Field(default=None, description="Direct root cause summary alias")
+    telemetry_evidence: Optional[str] = Field(default=None, description="Detailed telemetry and sensor evidence log")
+    suggested_playbook: Optional[str] = Field(default=None, description="Assigned standard resolution playbook")
+    carrier_fault_attribution: Optional[str] = Field(default=None, description="Contractual liability & SLA clause verdict")
+
 
 class AIRecoveryRecommendationResponse(BaseModel):
     """Structured AI output for tactical recovery proposal."""
