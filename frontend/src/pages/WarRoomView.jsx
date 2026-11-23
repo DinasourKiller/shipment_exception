@@ -291,7 +291,7 @@ export default function WarRoomView({ onNavigate }) {
   const proposedDirective = `Commit emergency reroute of ${trackingNumber} (${cargoDescription}) to ${recoveryHub} and issue Expedited Recovery Tender REC-${(activeException?.id || '2005').substring(0, 4).toUpperCase()}.`;
 
   return (
-    <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div style={{ padding: '20px 24px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 20 }}>
       {/* Top Banner & Incident Selector */}
       <div
         style={{

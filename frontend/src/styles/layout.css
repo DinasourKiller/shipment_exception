@@ -12,16 +12,17 @@
 
 .app-layout {
   display: flex;
-  width: 100%;
-  height: 100%;
-  max-width: 100%;
-  max-height: 100%;
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
   background-color: var(--color-white);
   border-radius: 0;
   box-shadow: none;
   border: none;
   overflow: hidden;
   position: relative;
+  box-sizing: border-box;
 }
 
 /* ==========================================================================
@@ -379,14 +380,20 @@
    ========================================================================== */
 .app-main-wrapper {
   flex: 1;
+  min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background-color: var(--color-white);
+  background-color: var(--color-bg-page, #F8F9FA);
+  box-sizing: border-box;
 }
 
 .app-topbar {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   height: 56px;
   min-height: 56px;
   background-color: var(--color-white);
@@ -785,11 +792,18 @@ html[data-theme="midnight"] .suggestions-footer {
 }
 
 /* App Main Content Area */
-.app-main-content {
+.app-main-content,
+.page-content {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
-  padding: 16px 20px;
-  background-color: var(--color-white);
+  padding: 0;
+  background-color: var(--color-bg-page, #F8F9FA);
+  box-sizing: border-box;
 }
 
 .app-main-content::-webkit-scrollbar {

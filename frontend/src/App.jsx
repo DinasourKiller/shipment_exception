@@ -225,18 +225,20 @@ function AppContent() {
   };
 
   return (
-    <div className={`app-layout ${isSidebarCollapsed ? 'sidebar-is-collapsed' : ''}`} style={{ height: '100vh', width: '100vw', display: 'flex', overflow: 'hidden' }}>
+    <div className={`app-layout ${isSidebarCollapsed ? 'sidebar-is-collapsed' : ''}`} style={{ height: '100vh', width: '100vw', display: 'flex', overflow: 'hidden', boxSizing: 'border-box' }}>
       <Sidebar
         currentView={currentView}
         onNavigate={setCurrentView}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
       />
-      <div className="app-main-wrapper" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+      <div className="app-main-wrapper" style={{ flex: 1, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', boxSizing: 'border-box' }}>
         <Header currentView={currentView} onNavigate={setCurrentView} />
-        <main className="page-content" style={{ flex: 1, overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)' }}>
+        <main className="page-content app-main-content" style={{ flex: 1, minWidth: 0, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)', boxSizing: 'border-box' }}>
           <ErrorBoundary key={currentView} onReset={() => setCurrentView('dashboard')}>
-            {renderActiveView()}
+            <div style={{ flex: 1, minHeight: '100%', width: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
+              {renderActiveView()}
+            </div>
           </ErrorBoundary>
         </main>
       </div>

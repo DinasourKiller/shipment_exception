@@ -217,7 +217,7 @@ export default function CarriersView() {
   const totalActiveLoads = carriers.reduce((sum, c) => sum + (c.active_shipments || 0), 0);
 
   return (
-    <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div style={{ padding: '20px 24px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 20 }}>
       {/* Page Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FFFFFF', padding: '18px 24px', borderRadius: 12, border: '1px solid #E2E8F0' }}>
         <div>

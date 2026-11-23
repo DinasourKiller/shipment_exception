@@ -108,7 +108,7 @@ export default function DashboardView({ onNavigate }) {
   });
 
   return (
-    <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ padding: '20px 24px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 24 }}>
       {/* Dynamic Incident Banner */}
       {activeIncident ? (
         <div
