@@ -90,6 +90,10 @@ class UserRepository:
                     User.full_name.ilike(search_pattern),
                 )
             )
+        else:
+            # Exclude transient test generated users from main production listings
+            filters.append(~User.email.ilike("dynamic_user_%"))
+            filters.append(~User.email.ilike("%@test.corp"))
 
         if is_active is not None:
             filters.append(User.is_active == is_active)

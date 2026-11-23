@@ -25,6 +25,7 @@ export default function ShipmentsView({ onNavigate }) {
   const [selectedShipment, setSelectedShipment] = useState(null);
   const [syncLoading, setSyncLoading] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (newest first) | 'asc'
 
   useEffect(() => {
     loadShipments();
@@ -62,23 +63,29 @@ export default function ShipmentsView({ onNavigate }) {
     }
   };
 
-  const filteredShipments = shipments.filter((s) => {
-    const matchesFilter =
-      filterStatus === 'ALL' ||
-      (filterStatus === 'DELAYED' && (s.status === 'delayed' || s.priority === 'critical')) ||
-      (filterStatus === 'IN_TRANSIT' && s.status === 'in transit') ||
-      (filterStatus === 'DELIVERED' && s.status === 'delivered');
+  const filteredShipments = shipments
+    .filter((s) => {
+      const matchesFilter =
+        filterStatus === 'ALL' ||
+        (filterStatus === 'DELAYED' && (s.status === 'delayed' || s.priority === 'critical')) ||
+        (filterStatus === 'IN_TRANSIT' && s.status === 'in transit') ||
+        (filterStatus === 'DELIVERED' && s.status === 'delivered');
 
-    const matchesSearch =
-      !searchQuery ||
-      s.tracking_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.carrier?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.customer?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.origin?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.destination?.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSearch =
+        !searchQuery ||
+        s.tracking_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.carrier?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.customer?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.origin?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.destination?.toLowerCase().includes(searchQuery.toLowerCase());
 
-    return matchesFilter && matchesSearch;
-  });
+      return matchesFilter && matchesSearch;
+    })
+    .sort((a, b) => {
+      const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+    });
 
   return (
     <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -184,6 +191,13 @@ export default function ShipmentsView({ onNavigate }) {
                 <th style={{ padding: '12px 16px' }}>Carrier &amp; Equipment</th>
                 <th style={{ padding: '12px 16px' }}>Sensor Temp</th>
                 <th style={{ padding: '12px 16px' }}>Status</th>
+                <th
+                  onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+                  style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none', color: '#18217E', fontWeight: 800 }}
+                  title="Click to toggle Newest vs Oldest"
+                >
+                  Creation Time {sortOrder === 'desc' ? '↓' : '↑'}
+                </th>
                 <th style={{ padding: '12px 16px' }}>Est. Delivery</th>
                 <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
               </tr>
@@ -191,7 +205,7 @@ export default function ShipmentsView({ onNavigate }) {
             <tbody>
               {filteredShipments.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ padding: '36px 16px', textAlign: 'center', color: '#64748B' }}>
+                  <td colSpan={9} style={{ padding: '36px 16px', textAlign: 'center', color: '#64748B' }}>
                     {loading ? 'Loading live shipments from database...' : 'No shipments found in database matching your filter.'}
                   </td>
                 </tr>
@@ -251,6 +265,12 @@ export default function ShipmentsView({ onNavigate }) {
                       </td>
                       <td style={{ padding: '12px 16px' }}>
                         <StatusBadge status={s.status} />
+                      </td>
+                      <td style={{ padding: '12px 16px', color: '#0F172A', fontWeight: 600, fontSize: 11.5 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <Calendar size={12} color="#64748B" />
+                          <span>{s.created_at ? new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Initial Seed'}</span>
+                        </div>
                       </td>
                       <td style={{ padding: '12px 16px', color: '#475569', fontSize: 11.5 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

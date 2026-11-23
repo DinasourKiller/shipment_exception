@@ -87,6 +87,19 @@ async def test_dynamic_user_registration_and_login():
         assert user["full_name"] == "Elena Rostova"
         assert "Operations Manager" in user["roles"]
 
+        # Clean up test user to preserve database hygiene
+        from app.database import get_db_session
+        from app.modules.authentication.models import User as DBUser
+        from app.modules.roles.models import user_roles
+        from sqlalchemy import delete
+        async for session in get_db_session():
+            del_user_res = await session.execute(delete(DBUser).where(DBUser.email == new_email).returning(DBUser.id))
+            del_ids = del_user_res.scalars().all()
+            if del_ids:
+                await session.execute(delete(user_roles).where(user_roles.c.user_id.in_(del_ids)))
+            await session.commit()
+            break
+
 
 @pytest.mark.asyncio
 async def test_invalid_credentials_rejected():

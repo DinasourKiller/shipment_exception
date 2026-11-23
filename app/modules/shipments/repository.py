@@ -113,9 +113,9 @@ class ShipmentRepository:
         total_result = await self.session.execute(count_query)
         total = total_result.scalar_one()
 
-        # Paginated fetch ordered by estimated_delivery
+        # Paginated fetch ordered by creation time (newest first)
         offset = (page - 1) * page_size
-        items_query = base_query.order_by(Shipment.estimated_delivery.asc()).offset(offset).limit(page_size)
+        items_query = base_query.order_by(Shipment.created_at.desc()).offset(offset).limit(page_size)
         items_result = await self.session.execute(items_query)
         items = list(items_result.scalars().all())
 
