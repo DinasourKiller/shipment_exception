@@ -159,10 +159,17 @@ async def get_available_roles(
     session: AsyncSession = Depends(get_db_session),
 ) -> ApiResponse[List[str]]:
     """Return distinct enterprise roles for dynamic role creation."""
-    stmt = select(Role.name).order_by(Role.name)
+    stmt = (
+        select(Role.name)
+        .where(
+            ~Role.name.like("Test %"),
+            ~Role.name.like("Custom %"),
+        )
+        .order_by(Role.name)
+    )
     res = await session.execute(stmt)
     role_names = [name for (name,) in res.all()]
-    # Ensure standard primary enterprise roles appear first
+    # Only expose authentic enterprise operational roles
     priority_order = [
         "System Administrator",
         "Control Tower Analyst",
@@ -173,9 +180,6 @@ async def get_available_roles(
         "Customer Service",
     ]
     ordered_roles = [r for r in priority_order if r in role_names]
-    for r in role_names:
-        if r not in ordered_roles:
-            ordered_roles.append(r)
     return ApiResponse(
         success=True,
         data=ordered_roles,

@@ -73,9 +73,12 @@ export default function Login({ onLoginSuccess }) {
         const res = await api.getAuthRoles();
         if (res.ok && res.data?.data && Array.isArray(res.data.data)) {
           if (isMounted) {
-            setDbRoles(res.data.data);
-            if (res.data.data.length > 0 && !regRole) {
-              setRegRole(res.data.data[0]);
+            const cleanRoles = res.data.data.filter(
+              (r) => !r.startsWith('Test ') && !r.startsWith('Custom ')
+            );
+            setDbRoles(cleanRoles);
+            if (cleanRoles.length > 0 && !regRole) {
+              setRegRole(cleanRoles[0]);
             }
           }
         }
