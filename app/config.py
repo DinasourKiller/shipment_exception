@@ -38,7 +38,7 @@ class Settings(BaseSettings):
         default="dev-insecure-secret-key-change-in-production-must-be-min-32-chars",
         description="Master secret key for internal cryptographic operations",
     )
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, description="Access token TTL in minutes (10-15m)")
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=1440, description="Access token TTL in minutes (default 24h for active workstation sessions)")
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, description="Refresh token TTL in days (7-30d)")
     JWT_ALGORITHM: str = Field(default="RS256", description="JWT signing algorithm: RS256, ES256, or HS256")
     JWT_PRIVATE_KEY_PATH: str = Field(default="keys/jwt-private.pem", description="Path to RSA/EC private key")

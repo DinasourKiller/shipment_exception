@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import api from '../../services/api';
 import {
   LayoutDashboard,
   Package,
@@ -28,6 +29,43 @@ import {
 export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggleCollapse }) {
   const { user, role, logout } = useAuth();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [openExceptionsCount, setOpenExceptionsCount] = useState(null);
+
+  // Dynamic fetch of live open exceptions count from PostgreSQL
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchExceptionCount() {
+      try {
+        const res = await api.getExceptions({ status: 'OPEN', page_size: 1 });
+        if (res.ok && res.data) {
+          const total = res.data.data?.total !== undefined
+            ? res.data.data.total
+            : (res.data.data?.items?.length || 0);
+          if (isMounted) setOpenExceptionsCount(total);
+        }
+      } catch (e) {
+        console.warn('Sidebar exception count fetch error:', e);
+      }
+    }
+
+    fetchExceptionCount();
+
+    // Listen to real-time alerts to keep badge count in sync
+    const unsubscribeWs = api.connectWebSocket((wsEvent) => {
+      if (wsEvent?.type === 'ALERT' || wsEvent?.type === 'EXCEPTION_STATUS' || wsEvent?.type === 'WEBHOOK_EVENT') {
+        fetchExceptionCount();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      if (unsubscribeWs && typeof unsubscribeWs === 'function') {
+        unsubscribeWs();
+      }
+    };
+  }, []);
+
+  const exceptionsBadge = openExceptionsCount !== null && openExceptionsCount > 0 ? String(openExceptionsCount) : null;
 
   // Define role-specific navigation menus
   const getNavItems = () => {
@@ -36,7 +74,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         return [
           { id: 'analyst_dashboard', label: 'Analyst Overview', icon: LayoutDashboard },
           { id: 'shipments', label: 'Active Shipments', icon: Package },
-          { id: 'exceptions', label: 'Exception Queue', icon: AlertTriangle, badge: '5', badgeColor: '#EA341F' },
+          { id: 'exceptions', label: 'Exception Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
           { id: 'investigation', label: 'Investigation Workspace', icon: Search },
           { id: 'war_room', label: 'War Room Command', icon: Flame, badge: 'LIVE', badgeColor: '#EA341F' },
           { id: 'recovery', label: 'Recovery Requests', icon: RefreshCw },
@@ -47,7 +85,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         return [
           { id: 'dispatcher_dashboard', label: 'Dispatcher Hub', icon: LayoutDashboard },
           { id: 'shipments', label: 'Corridor Shipments', icon: Package },
-          { id: 'exceptions', label: 'Triage Queue', icon: AlertTriangle, badge: '3', badgeColor: '#B45309' },
+          { id: 'exceptions', label: 'Triage Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#B45309' },
           { id: 'recovery', label: 'Carrier Recovery Tenders', icon: RefreshCw },
           { id: 'geofences', label: 'Corridor & Geofences', icon: MapPin },
           { id: 'tracking', label: 'Live Highway Map', icon: Navigation },
@@ -66,13 +104,13 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
           { id: 'warehouse', label: 'Dock Bays & Staging', icon: Home },
           { id: 'shipments', label: 'Inbound / Outbound', icon: Package },
           { id: 'delivery', label: 'Security Gate Handover', icon: CheckCircle },
-          { id: 'exceptions', label: 'Dock Exceptions', icon: AlertTriangle },
+          { id: 'exceptions', label: 'Dock Exceptions', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
         ];
       case 'Customer Service':
         return [
           { id: 'cs_dashboard', label: 'CS Overview', icon: LayoutDashboard },
           { id: 'shipments', label: 'Monitored Accounts', icon: Package },
-          { id: 'exceptions', label: 'Customer Queue', icon: AlertTriangle },
+          { id: 'exceptions', label: 'Customer Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
           { id: 'ai_copilot', label: 'CS AI Copilot', icon: Bot },
         ];
       case 'Customer':
@@ -86,7 +124,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         return [
           { id: 'dashboard', label: 'Control Tower', icon: LayoutDashboard },
           { id: 'shipments', label: 'Shipments Ledger', icon: Package },
-          { id: 'exceptions', label: 'Exceptions & SLA', icon: AlertTriangle, badge: '5', badgeColor: '#EA341F' },
+          { id: 'exceptions', label: 'Exceptions & SLA', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
           { id: 'recovery', label: 'Carrier Recovery', icon: RefreshCw },
           { id: 'claims', label: 'Claims & Settlement', icon: FileText, badge: 'SLA', badgeColor: '#424989' },
           { id: 'geofences', label: 'Geofences & Dwell', icon: MapPin },
