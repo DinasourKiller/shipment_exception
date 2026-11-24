@@ -5,7 +5,7 @@ channel delivery preferences, and manual operational broadcasts with RBAC author
 """
 
 import uuid
-from typing import Optional
+from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,13 +13,21 @@ from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
 from app.core.permissions import require_permissions
 from app.database.connection import get_db_session
+from app.dependencies import get_current_user
 from app.modules.authentication.models import User
+from app.modules.notifications.email_service import EmailService
 from app.modules.notifications.schemas import (
+    ActionEmailRuleResponse,
+    ActionEmailRuleUpdateRequest,
+    EmailConfigResponse,
+    EmailConfigUpdateRequest,
     NotificationCreateRequest,
     NotificationPreferenceResponse,
     NotificationPreferenceUpdateRequest,
     NotificationResponse,
     PaginatedNotificationResponse,
+    SendTestEmailRequest,
+    TestEmailResponse,
 )
 from app.modules.notifications.service import NotificationService
 
@@ -29,6 +37,11 @@ router = APIRouter()
 def get_notification_service(session: AsyncSession = Depends(get_db_session)) -> NotificationService:
     """Dependency producing initialized NotificationService."""
     return NotificationService(session=session)
+
+
+def get_email_service(session: AsyncSession = Depends(get_db_session)) -> EmailService:
+    """Dependency producing initialized EmailService for SMTP and action rules."""
+    return EmailService(session=session)
 
 
 @router.get(
@@ -164,3 +177,165 @@ async def broadcast_alert(
         message="Alert broadcast dispatched successfully.",
         correlation_id=get_correlation_id(),
     )
+
+
+# =============================================================================
+# SMTP Gateway Configuration & Action-Based Email Triggers
+# =============================================================================
+
+@router.get(
+    "/email-config",
+    response_model=ApiResponse[EmailConfigResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Get SMTP Gateway Configuration",
+    description="Returns active SMTP gateway parameters with passwords masked for security.",
+)
+async def get_email_config(
+    service: EmailService = Depends(get_email_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[EmailConfigResponse]:
+    config = await service.get_or_create_config()
+    resp = EmailConfigResponse(
+        id=config.id,
+        is_enabled=config.is_enabled,
+        smtp_host=config.smtp_host,
+        smtp_port=config.smtp_port,
+        security_protocol=config.security_protocol,
+        smtp_username=config.smtp_username,
+        smtp_password_configured=bool(config.smtp_password),
+        sender_name=config.sender_name,
+        sender_email=config.sender_email,
+        reply_to_email=config.reply_to_email,
+        updated_at=config.updated_at,
+    )
+    return ApiResponse(
+        success=True,
+        data=resp,
+        message="Email gateway configuration retrieved successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.put(
+    "/email-config",
+    response_model=ApiResponse[EmailConfigResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Update SMTP Gateway Configuration",
+    description="Updates SMTP host, port, security protocol, credentials, and sender identities.",
+)
+async def update_email_config(
+    payload: EmailConfigUpdateRequest,
+    service: EmailService = Depends(get_email_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[EmailConfigResponse]:
+    config = await service.update_config(payload)
+    resp = EmailConfigResponse(
+        id=config.id,
+        is_enabled=config.is_enabled,
+        smtp_host=config.smtp_host,
+        smtp_port=config.smtp_port,
+        security_protocol=config.security_protocol,
+        smtp_username=config.smtp_username,
+        smtp_password_configured=bool(config.smtp_password),
+        sender_name=config.sender_name,
+        sender_email=config.sender_email,
+        reply_to_email=config.reply_to_email,
+        updated_at=config.updated_at,
+    )
+    return ApiResponse(
+        success=True,
+        data=resp,
+        message="Email gateway configuration updated successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/email-config/test",
+    response_model=ApiResponse[TestEmailResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Dispatch Diagnostic Test Email",
+    description="Executes a live SMTP handshake and dispatches a test probe email to the designated address.",
+)
+async def test_email_connection(
+    payload: SendTestEmailRequest,
+    service: EmailService = Depends(get_email_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[TestEmailResponse]:
+    result = await service.test_connection(payload)
+    return ApiResponse(
+        success=result["success"],
+        data=TestEmailResponse(**result),
+        message=result["message"],
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.get(
+    "/action-rules",
+    response_model=ApiResponse[List[ActionEmailRuleResponse]],
+    status_code=status.HTTP_200_OK,
+    summary="List Action-Based Email Dispatch Rules",
+    description="Returns all registered operational event triggers, target roles, and email templates.",
+)
+async def list_action_rules(
+    service: EmailService = Depends(get_email_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[List[ActionEmailRuleResponse]]:
+    rules = await service.list_action_rules()
+    data = [
+        ActionEmailRuleResponse(
+            id=r.id,
+            action_event=r.action_event,
+            event_label=r.event_label,
+            description=r.description,
+            is_active=r.is_active,
+            recipient_roles=r.recipient_roles or [],
+            custom_emails=r.custom_emails or [],
+            subject_template=r.subject_template,
+            body_template=r.body_template,
+            updated_at=r.updated_at,
+        )
+        for r in rules
+    ]
+    return ApiResponse(
+        success=True,
+        data=data,
+        message=f"Retrieved {len(data)} action email rules.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.put(
+    "/action-rules/{rule_id}",
+    response_model=ApiResponse[ActionEmailRuleResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Update Action-Based Email Rule",
+    description="Updates rule activation status, recipient roles, CC list, or templates.",
+)
+async def update_action_rule(
+    rule_id: uuid.UUID,
+    payload: ActionEmailRuleUpdateRequest,
+    service: EmailService = Depends(get_email_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[ActionEmailRuleResponse]:
+    rule = await service.update_action_rule(rule_id=rule_id, payload=payload)
+    resp = ActionEmailRuleResponse(
+        id=rule.id,
+        action_event=rule.action_event,
+        event_label=rule.event_label,
+        description=rule.description,
+        is_active=rule.is_active,
+        recipient_roles=rule.recipient_roles or [],
+        custom_emails=rule.custom_emails or [],
+        subject_template=rule.subject_template,
+        body_template=rule.body_template,
+        updated_at=rule.updated_at,
+    )
+    return ApiResponse(
+        success=True,
+        data=resp,
+        message=f"Action rule '{rule.action_event}' updated successfully.",
+        correlation_id=get_correlation_id(),
+    )
+

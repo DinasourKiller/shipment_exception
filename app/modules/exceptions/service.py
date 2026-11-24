@@ -186,6 +186,32 @@ class ExceptionService:
         except Exception as b_err:
             logger.debug("Real-time broadcast skipped: %s", b_err)
 
+        # Trigger automated action-based email notification
+        try:
+            from app.modules.notifications.email_service import EmailService
+            email_svc = EmailService(self.session)
+            action_code = "EXCEPTION_CRITICAL" if exception.severity == "CRITICAL" else "EXCEPTION_HIGH" if exception.severity == "HIGH" else None
+            if action_code:
+                carrier_name = shipment.carrier.name if shipment and hasattr(shipment, "carrier") and shipment.carrier else "Assigned Freight Carrier"
+                carrier_email = getattr(shipment.carrier, "contact_email", None) if shipment and hasattr(shipment, "carrier") and shipment.carrier else None
+                ref_num = getattr(shipment, "reference_number", None) or getattr(shipment, "tracking_number", None) or str(shipment.id)[:8]
+                origin_dest = f"{getattr(shipment, 'origin', 'Corridor')} -> {getattr(shipment, 'destination', 'Hub')}"
+                await email_svc.dispatch_action_email(
+                    action_event=action_code,
+                    context={
+                        "shipmentId": ref_num,
+                        "carrierName": carrier_name,
+                        "carrier_email": carrier_email,
+                        "exceptionTitle": exception.title,
+                        "severity": exception.severity,
+                        "financialImpact": "$125,000.00 (Estimated Exposure)" if exception.severity == "CRITICAL" else "$15,000.00",
+                        "corridor": origin_dest,
+                        "actionUrl": "http://localhost:3000",
+                    }
+                )
+        except Exception as email_err:
+            logger.debug("Action email dispatch skipped: %s", email_err)
+
         # Reload with all relationship data
         return await self.repository.get_by_id(exception.id)
 

@@ -480,6 +480,38 @@ class ApiService {
   }
 
   // ==========================================================================
+  // SMTP GATEWAY CONFIGURATION & ACTION-BASED EMAIL TRIGGERS
+  // ==========================================================================
+  async getEmailConfig() {
+    return this.request('/notifications/email-config');
+  }
+
+  async updateEmailConfig(payload) {
+    return this.request('/notifications/email-config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async sendTestEmail(payload) {
+    return this.request('/notifications/email-config/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getActionEmailRules() {
+    return this.request('/notifications/action-rules');
+  }
+
+  async updateActionEmailRule(ruleId, payload) {
+    return this.request(`/notifications/action-rules/${ruleId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // ==========================================================================
   // 15. ENTERPRISE USERS & RBAC GOVERNANCE
   // ==========================================================================
   async getUsers(params = {}) {

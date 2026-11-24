@@ -15,8 +15,19 @@ import {
   CheckCircle2,
   Cpu,
   Layers,
+  Mail,
+  Server,
+  Check,
+  X,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  ExternalLink,
+  ShieldAlert,
+  Sparkles,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 
 const INITIAL_SLA_RULES = [
@@ -61,47 +72,63 @@ const INITIAL_SLA_RULES = [
   },
 ];
 
-const INITIAL_TEMPLATES = [
+const SMTP_PRESETS = [
   {
-    id: 'TMPL-01',
-    name: 'Critical Exception Disruption Advisory',
-    triggerEvent: 'Critical Exception Logged',
-    audience: 'Shipper & Logistics Team',
-    channels: ['Email', 'SMS', 'In-App'],
-    active: true,
-    subjectTemplate: 'URGENT: Disruption detected for Consignment {shipmentId}',
-    bodyTemplate: 'Dear Customer, our Control Tower detected an operational deviation on shipment {shipmentId} operated by {carrierName}. Relief procedures are activated. Revised estimated arrival: {approvedETA}.',
+    name: 'SendGrid',
+    host: 'smtp.sendgrid.net',
+    port: 587,
+    security: 'STARTTLS',
+    username: 'apikey',
   },
   {
-    id: 'TMPL-02',
-    name: 'Carrier Recovery Tender Dispatch',
-    triggerEvent: 'Emergency Tender Issued',
-    audience: 'Partner Carrier Dispatchers',
-    channels: ['Email', 'SMS'],
-    active: true,
-    subjectTemplate: 'Spot Recovery Tender {tenderId} issued for {shipmentId}',
-    bodyTemplate: 'Bridges Control Tower has assigned emergency expedite tender {tenderId} to your fleet. Please review cargo requirements and confirm vehicle BG-12 dispatch within 30 minutes.',
+    name: 'AWS SES',
+    host: 'email-smtp.us-east-1.amazonaws.com',
+    port: 587,
+    security: 'STARTTLS',
+    username: '',
   },
   {
-    id: 'TMPL-03',
-    name: 'Electronic Proof of Delivery Handover',
-    triggerEvent: 'e-POD Confirmed',
-    audience: 'Receiving Officer & Shipper',
-    channels: ['Email', 'In-App'],
-    active: true,
-    subjectTemplate: 'Delivery Completed: Proof of Delivery for {shipmentId}',
-    bodyTemplate: 'Consignment {shipmentId} has successfully cleared destination gate inspection. Recipient signature verified and stored in immutable cryptographic audit chain.',
+    name: 'Google Gmail',
+    host: 'smtp.gmail.com',
+    port: 587,
+    security: 'STARTTLS',
+    username: 'your-email@gmail.com',
   },
+  {
+    name: 'Microsoft 365',
+    host: 'smtp.office365.com',
+    port: 587,
+    security: 'STARTTLS',
+    username: '',
+  },
+  {
+    name: 'Custom Relay',
+    host: 'localhost',
+    port: 25,
+    security: 'NONE',
+    username: '',
+  },
+];
+
+const AVAILABLE_ROLES = [
+  'System Administrator',
+  'Operations Manager',
+  'Dispatcher / Planner',
+  'Control Tower Analyst',
+  'Carrier',
+  'Warehouse Supervisor',
+  'Customer Service',
 ];
 
 export default function SettingsConfigView({ onNavigate, activeTab: initialTab = 'sla_rules' }) {
   const { showToast } = useToast();
+  const { user } = useAuth();
   const [tab, setTab] = useState(initialTab || 'sla_rules');
 
   useEffect(() => {
     if (initialTab) {
       if (initialTab.includes('sla')) setTab('sla_rules');
-      else if (initialTab.includes('notif')) setTab('notifications');
+      else if (initialTab.includes('notif') || initialTab.includes('email')) setTab('notifications');
       else if (initialTab.includes('ai')) setTab('ai');
     }
   }, [initialTab]);
@@ -132,18 +159,6 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     description: '',
   });
 
-  // Notifications State
-  const [templates, setTemplates] = useState(() => {
-    try {
-      const s = localStorage.getItem('BRIDGES_NOTIF_TEMPLATES');
-      return s ? JSON.parse(s) : INITIAL_TEMPLATES;
-    } catch (e) {
-      return INITIAL_TEMPLATES;
-    }
-  });
-
-  const [previewTemplate, setPreviewTemplate] = useState(null);
-
   // AI Configuration State
   const [aiConfig, setAiConfig] = useState({
     modelEngine: 'Local Gemma-2 Neural Diagnostic Engine (Ollama 8B FP16)',
@@ -160,21 +175,256 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     },
   });
 
-  // Save states
-  useEffect(() => {
-    try {
-      localStorage.setItem('BRIDGES_SLA_RULES', JSON.stringify(slaRules));
-    } catch (e) {}
-  }, [slaRules]);
+  // =========================================================================
+  // EMAIL GATEWAY & ACTION-BASED EMAIL RULES STATE
+  // =========================================================================
+  const [emailConfig, setEmailConfig] = useState({
+    id: null,
+    is_enabled: false,
+    smtp_host: 'smtp.sendgrid.net',
+    smtp_port: 587,
+    security_protocol: 'STARTTLS',
+    smtp_username: 'apikey',
+    smtp_password: '',
+    smtp_password_configured: false,
+    sender_name: 'BRIDGES Control Tower Alert',
+    sender_email: 'alerts@controltower.corp',
+    reply_to_email: 'support@controltower.corp',
+  });
+  const [loadingEmailConfig, setLoadingEmailConfig] = useState(true);
+  const [savingEmailConfig, setSavingEmailConfig] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('BRIDGES_NOTIF_TEMPLATES', JSON.stringify(templates));
-    } catch (e) {}
-  }, [templates]);
+  // Action Email Rules State (PostgreSQL)
+  const [actionRules, setActionRules] = useState([]);
+  const [loadingActionRules, setLoadingActionRules] = useState(true);
 
-  // Handlers for SLA
-  const handleOpenAddRule = () => {
+  // Modals for Email Features
+  const [editRuleModalOpen, setEditRuleModalOpen] = useState(false);
+  const [editingActionRule, setEditingActionRule] = useState(null);
+  const [ruleFormState, setRuleFormState] = useState({
+    is_active: true,
+    recipient_roles: [],
+    custom_emails: '',
+    subject_template: '',
+    body_template: '',
+  });
+
+  const [testEmailModalOpen, setTestEmailModalOpen] = useState(false);
+  const [testRecipient, setTestRecipient] = useState(user?.email || 'admin@controltower.corp');
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState(null);
+
+  const [previewRule, setPreviewRule] = useState(null);
+
+  // Load Email Config and Action Rules on Mount
+  useEffect(() => {
+    loadEmailData();
+  }, []);
+
+  async function loadEmailData() {
+    setLoadingEmailConfig(true);
+    setLoadingActionRules(true);
+    try {
+      const [configRes, rulesRes] = await Promise.all([
+        api.getEmailConfig(),
+        api.getActionEmailRules(),
+      ]);
+
+      if (configRes.ok && configRes.data?.data) {
+        const d = configRes.data.data;
+        setEmailConfig({
+          id: d.id,
+          is_enabled: !!d.is_enabled,
+          smtp_host: d.smtp_host || 'smtp.sendgrid.net',
+          smtp_port: d.smtp_port || 587,
+          security_protocol: d.security_protocol || 'STARTTLS',
+          smtp_username: d.smtp_username || '',
+          smtp_password: '',
+          smtp_password_configured: !!d.smtp_password_configured,
+          sender_name: d.sender_name || 'BRIDGES Control Tower Alert',
+          sender_email: d.sender_email || 'alerts@controltower.corp',
+          reply_to_email: d.reply_to_email || '',
+        });
+      }
+
+      if (rulesRes.ok && rulesRes.data?.data && Array.isArray(rulesRes.data.data)) {
+        setActionRules(rulesRes.data.data);
+      }
+    } catch (e) {
+      console.warn('Could not load email configuration or action rules:', e);
+    } finally {
+      setLoadingEmailConfig(false);
+      setLoadingActionRules(false);
+    }
+  }
+
+  // Handle Preset Selection
+  const applyPreset = (preset) => {
+    setEmailConfig((prev) => ({
+      ...prev,
+      smtp_host: preset.host,
+      smtp_port: preset.port,
+      security_protocol: preset.security,
+      smtp_username: preset.username || prev.smtp_username,
+    }));
+    showToast(`Applied ${preset.name} configuration preset`, 'info');
+  };
+
+  // Save Email Configuration
+  const handleSaveEmailConfig = async (e) => {
+    e.preventDefault();
+    setSavingEmailConfig(true);
+    try {
+      const payload = {
+        is_enabled: emailConfig.is_enabled,
+        smtp_host: emailConfig.smtp_host,
+        smtp_port: parseInt(emailConfig.smtp_port) || 587,
+        security_protocol: emailConfig.security_protocol,
+        smtp_username: emailConfig.smtp_username || null,
+        smtp_password: emailConfig.smtp_password ? emailConfig.smtp_password : null,
+        sender_name: emailConfig.sender_name,
+        sender_email: emailConfig.sender_email,
+        reply_to_email: emailConfig.reply_to_email || null,
+      };
+
+      const res = await api.updateEmailConfig(payload);
+      if (res.ok) {
+        showToast('SMTP Gateway configuration saved successfully!', 'success');
+        if (emailConfig.smtp_password) {
+          setEmailConfig((prev) => ({ ...prev, smtp_password: '', smtp_password_configured: true }));
+        }
+      } else {
+        showToast(res.data?.error?.message || 'Failed to save SMTP configuration', 'error');
+      }
+    } catch (err) {
+      showToast('Error saving email configuration: ' + err.message, 'error');
+    } finally {
+      setSavingEmailConfig(false);
+    }
+  };
+
+  // Quick Toggle Action Rule Active State
+  const handleToggleActionRule = async (rule) => {
+    try {
+      const updatedState = !rule.is_active;
+      // Optimistic UI update
+      setActionRules((prev) =>
+        prev.map((r) => (r.id === rule.id ? { ...r, is_active: updatedState } : r))
+      );
+
+      const res = await api.updateActionEmailRule(rule.id, { is_active: updatedState });
+      if (res.ok) {
+        showToast(
+          `Action trigger '${rule.event_label}' ${updatedState ? 'enabled' : 'disabled'}.`,
+          'info'
+        );
+      } else {
+        // Revert
+        setActionRules((prev) =>
+          prev.map((r) => (r.id === rule.id ? { ...r, is_active: rule.is_active } : r))
+        );
+        showToast('Failed to update action rule state', 'error');
+      }
+    } catch (err) {
+      showToast('Error updating action rule: ' + err.message, 'error');
+    }
+  };
+
+  // Open Edit Action Rule Modal
+  const handleOpenEditRule = (rule) => {
+    setEditingActionRule(rule);
+    setRuleFormState({
+      is_active: rule.is_active,
+      recipient_roles: rule.recipient_roles || [],
+      custom_emails: (rule.custom_emails || []).join(', '),
+      subject_template: rule.subject_template || '',
+      body_template: rule.body_template || '',
+    });
+    setEditRuleModalOpen(true);
+  };
+
+  // Save Action Rule
+  const handleSaveActionRule = async (e) => {
+    e.preventDefault();
+    if (!editingActionRule) return;
+
+    try {
+      const parsedEmails = ruleFormState.custom_emails
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => s && s.includes('@'));
+
+      const payload = {
+        is_active: ruleFormState.is_active,
+        recipient_roles: ruleFormState.recipient_roles,
+        custom_emails: parsedEmails,
+        subject_template: ruleFormState.subject_template.trim(),
+        body_template: ruleFormState.body_template.trim(),
+      };
+
+      const res = await api.updateActionEmailRule(editingActionRule.id, payload);
+      if (res.ok && res.data?.data) {
+        const updated = res.data.data;
+        setActionRules((prev) =>
+          prev.map((r) => (r.id === updated.id ? updated : r))
+        );
+        showToast(`Action trigger rule '${updated.event_label}' updated successfully!`, 'success');
+        setEditRuleModalOpen(false);
+      } else {
+        showToast(res.data?.error?.message || 'Failed to update action rule', 'error');
+      }
+    } catch (err) {
+      showToast('Error updating action rule: ' + err.message, 'error');
+    }
+  };
+
+  // Send Test Email Handshake
+  const handleSendTestEmail = async (e) => {
+    e.preventDefault();
+    if (!testRecipient.trim() || !testRecipient.includes('@')) {
+      showToast('Please provide a valid recipient email address', 'error');
+      return;
+    }
+
+    setTestingEmail(true);
+    setTestEmailResult(null);
+
+    try {
+      const payload = {
+        recipient_email: testRecipient.trim(),
+        smtp_host: emailConfig.smtp_host,
+        smtp_port: parseInt(emailConfig.smtp_port) || 587,
+        security_protocol: emailConfig.security_protocol,
+        smtp_username: emailConfig.smtp_username || null,
+        smtp_password: emailConfig.smtp_password ? emailConfig.smtp_password : null,
+        sender_name: emailConfig.sender_name,
+        sender_email: emailConfig.sender_email,
+      };
+
+      const res = await api.sendTestEmail(payload);
+      if (res.ok && res.data?.data) {
+        setTestEmailResult(res.data.data);
+        if (res.data.data.success) {
+          showToast(`Test probe delivered successfully (${res.data.data.latency_ms}ms)!`, 'success');
+        } else {
+          showToast(`SMTP test failed: ${res.data.data.message}`, 'error');
+        }
+      } else {
+        const errMessage = res.data?.error?.message || res.data?.message || 'SMTP diagnostic test failed';
+        setTestEmailResult({ success: false, message: errMessage });
+        showToast(errMessage, 'error');
+      }
+    } catch (err) {
+      setTestEmailResult({ success: false, message: err.message });
+      showToast('Error sending test email: ' + err.message, 'error');
+    } finally {
+      setTestingEmail(false);
+    }
+  };
+
+  // SLA handlers
+  const handleOpenAddSlaRule = () => {
     setEditingRule(null);
     setRuleFormData({
       id: `SLA-RULE-0${slaRules.length + 1}`,
@@ -192,18 +442,18 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     setRuleModalOpen(true);
   };
 
-  const handleOpenEditRule = (rule) => {
+  const handleOpenEditSlaRule = (rule) => {
     setEditingRule(rule.id);
     setRuleFormData({ ...rule });
     setRuleModalOpen(true);
   };
 
-  const handleDeleteRule = (id) => {
+  const handleDeleteSlaRule = (id) => {
     setSlaRules((prev) => prev.filter((r) => r.id !== id));
     showToast(`SLA Rule ${id} deleted.`, 'info');
   };
 
-  const handleRuleSubmit = (e) => {
+  const handleSlaRuleSubmit = (e) => {
     e.preventDefault();
     if (!ruleFormData.name.trim()) {
       showToast('Please enter an SLA rule name.', 'error');
@@ -219,74 +469,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     setRuleModalOpen(false);
   };
 
-  // Handlers for Templates
-  const [templateModalOpen, setTemplateModalOpen] = useState(false);
-  const [editingTemplateId, setEditingTemplateId] = useState(null);
-  const [templateFormData, setTemplateFormData] = useState({
-    id: '',
-    name: '',
-    triggerEvent: 'Thermal Excursion',
-    audience: 'Carrier Dispatch',
-    channels: ['Email', 'SMS'],
-    subjectTemplate: '',
-    bodyTemplate: '',
-    active: true,
-  });
-
-  const handleOpenAddTemplate = () => {
-    setEditingTemplateId(null);
-    setTemplateFormData({
-      id: `TPL-0${templates.length + 1}`,
-      name: '',
-      triggerEvent: 'Thermal Excursion',
-      audience: 'Carrier Dispatch',
-      channels: ['Email', 'SMS'],
-      subjectTemplate: '[CRITICAL ALERT] {exceptionType} on Shipment {shipmentId}',
-      bodyTemplate: 'Attention {carrierName},\n\nA critical deviation has been flagged on Consignment {shipmentId}.\nApproved ETA: {approvedETA}.\nAction Required: Immediate operational verification.',
-      active: true,
-    });
-    setTemplateModalOpen(true);
-  };
-
-  const handleOpenEditTemplate = (tmpl) => {
-    setEditingTemplateId(tmpl.id);
-    setTemplateFormData({ ...tmpl });
-    setTemplateModalOpen(true);
-  };
-
-  const handleDeleteTemplate = (id) => {
-    setTemplates((prev) => prev.filter((t) => t.id !== id));
-    showToast(`Notification template ${id} removed.`, 'info');
-  };
-
-  const handleTemplateSubmit = (e) => {
-    e.preventDefault();
-    if (!templateFormData.name.trim()) {
-      showToast('Please enter a template name.', 'error');
-      return;
-    }
-    if (editingTemplateId) {
-      setTemplates((prev) => prev.map((t) => (t.id === editingTemplateId ? { ...templateFormData } : t)));
-      showToast(`Notification template '${templateFormData.name}' updated successfully.`, 'success');
-    } else {
-      setTemplates((prev) => [...prev, templateFormData]);
-      showToast(`Notification template '${templateFormData.name}' created successfully.`, 'success');
-    }
-    setTemplateModalOpen(false);
-  };
-
-  const handleToggleTemplate = (id) => {
-    setTemplates((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, active: !t.active } : t))
-    );
-    showToast('Notification template status updated', 'info');
-  };
-
-  const handleTestSend = (tmpl) => {
-    showToast(`Test notification simulated for '${tmpl.name}' via Email/SMS!`, 'success');
-  };
-
-  // Handlers for AI
+  // AI handler
   const handleSaveAIConfig = (e) => {
     e.preventDefault();
     showToast('AI diagnostics and approval gates saved successfully.', 'success');
@@ -306,7 +489,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             </span>
           </div>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748B' }}>
-            Configure contractual breach penalties, multi-channel notification interpolation templates, and neural AI approval gates.
+            Configure contractual breach penalties, enterprise SMTP email gateways, automated action triggers, and neural AI approval gates.
           </p>
         </div>
       </div>
@@ -315,7 +498,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
       <div style={{ display: 'flex', gap: 8, background: '#FFFFFF', padding: '6px 10px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
         {[
           { id: 'sla_rules', label: 'SLA Rules & Breach Tariffs', icon: <Clock size={14} /> },
-          { id: 'notifications', label: 'Notification Templates', icon: <Bell size={14} /> },
+          { id: 'notifications', label: 'Email Gateway & Action Triggers', icon: <Mail size={14} /> },
           { id: 'ai', label: 'AI Engine & Human Approval Gates', icon: <Bot size={14} /> },
         ].map((t) => (
           <button
@@ -342,7 +525,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         ))}
       </div>
 
-      {/* 3. Tab: SLA Rules */}
+      {/* 3. TAB: SLA RULES */}
       {tab === 'sla_rules' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="panel" style={{ background: '#FFFFFF', padding: 0, overflow: 'hidden', borderRadius: 10, border: '1px solid #E2E8F0' }}>
@@ -356,7 +539,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                 </p>
               </div>
               <button
-                onClick={handleOpenAddRule}
+                onClick={handleOpenAddSlaRule}
                 style={{ padding: '7px 14px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
               >
                 <Plus size={14} />
@@ -368,59 +551,46 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead>
                   <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>
-                    <th style={{ padding: '12px 16px' }}>Rule ID &amp; Name</th>
+                    <th style={{ padding: '12px 16px' }}>Rule Identifier</th>
                     <th style={{ padding: '12px 16px' }}>Modality</th>
-                    <th style={{ padding: '12px 16px' }}>Pickup Deadline</th>
-                    <th style={{ padding: '12px 16px' }}>Delivery Deadline</th>
+                    <th style={{ padding: '12px 16px' }}>Pickup SLA</th>
+                    <th style={{ padding: '12px 16px' }}>Delivery SLA</th>
                     <th style={{ padding: '12px 16px' }}>Grace Buffer</th>
-                    <th style={{ padding: '12px 16px' }}>Penalty Rate</th>
-                    <th style={{ padding: '12px 16px' }}>Target SLA</th>
-                    <th style={{ padding: '12px 16px', textAlign: 'center' }}>Actions</th>
+                    <th style={{ padding: '12px 16px' }}>Delay Penalty</th>
+                    <th style={{ padding: '12px 16px' }}>Compliance Target</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {slaRules.map((rule) => (
-                    <tr key={rule.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ fontWeight: 800, color: '#0F172A' }}>{rule.name}</div>
-                        <span style={{ fontSize: 11, color: '#64748B' }}>{rule.id} • {rule.description}</span>
+                  {slaRules.map((r) => (
+                    <tr key={r.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '14px 16px' }}>
+                        <div style={{ fontWeight: 800, color: '#0F172A' }}>{r.name}</div>
+                        <span style={{ fontSize: 11, color: '#64748B' }}>{r.id} • {r.tier}</span>
                       </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: '#F1F5F9', color: '#334155' }}>
-                          {rule.modality}
+                      <td style={{ padding: '14px 16px' }}>
+                        <span style={{ padding: '3px 8px', borderRadius: 4, background: '#F1F5F9', fontWeight: 600, color: '#334155' }}>
+                          {r.modality}
                         </span>
                       </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>
-                        {rule.pickupDeadlineHours} hr{rule.pickupDeadlineHours === 1 ? '' : 's'}
-                      </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>
-                        {rule.deliveryDeadlineHours} hrs
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: '#166534', background: '#DCFCE7', padding: '2px 8px', borderRadius: 4 }}>
-                          +{rule.gracePeriodMinutes} mins
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ fontWeight: 800, color: '#EA341F' }}>${rule.delayPenaltyPerHour.toLocaleString()}/hr</div>
-                        <span style={{ fontSize: 10.5, color: '#64748B' }}>Cap: ${rule.maxPenaltyCap.toLocaleString()}</span>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
-                          {rule.targetCompliancePct}%
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                        <div style={{ display: 'inline-flex', gap: 6 }}>
+                      <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.pickupDeadlineHours}h</td>
+                      <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.deliveryDeadlineHours}h</td>
+                      <td style={{ padding: '14px 16px', color: '#059669', fontWeight: 600 }}>+{r.gracePeriodMinutes} mins</td>
+                      <td style={{ padding: '14px 16px', fontWeight: 700, color: '#DC2626' }}>${r.delayPenaltyPerHour}/hr</td>
+                      <td style={{ padding: '14px 16px', fontWeight: 700, color: '#18217E' }}>{r.targetCompliancePct}%</td>
+                      <td style={{ padding: '14px 16px', textAlign: 'right' }}>
+                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                           <button
-                            onClick={() => handleOpenEditRule(rule)}
-                            style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', color: '#18217E' }}
+                            onClick={() => handleOpenEditSlaRule(r)}
+                            style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', color: '#0F172A' }}
+                            title="Edit Rule"
                           >
                             <Edit2 size={13} />
                           </button>
                           <button
-                            onClick={() => handleDeleteRule(rule.id)}
-                            style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #FECACA', background: '#FEF2F2', cursor: 'pointer', color: '#DC2626' }}
+                            onClick={() => handleDeleteSlaRule(r.id)}
+                            style={{ padding: '4px 8px', borderRadius: 4, border: 'none', background: '#FEE2E2', color: '#DC2626', cursor: 'pointer' }}
+                            title="Delete Rule"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -435,137 +605,505 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         </div>
       )}
 
-      {/* 4. Tab: Notification Templates */}
+      {/* 4. TAB: EMAIL GATEWAY & ACTION TRIGGERS */}
       {tab === 'notifications' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="panel" style={{ background: '#FFFFFF', padding: 20, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {/* SECTION A: SMTP GATEWAY CONFIGURATION */}
+          <div className="panel" style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
+                    Enterprise SMTP Email Gateway Configuration
+                  </h3>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 800,
+                      padding: '3px 8px',
+                      borderRadius: 6,
+                      background: emailConfig.is_enabled ? '#DCFCE7' : '#F1F5F9',
+                      color: emailConfig.is_enabled ? '#15803D' : '#64748B',
+                      border: emailConfig.is_enabled ? '1px solid #86EFAC' : '1px solid #CBD5E1',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    <span>{emailConfig.is_enabled ? '● Gateway Active' : '○ Gateway Disabled'}</span>
+                  </span>
+                </div>
+                <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748B' }}>
+                  Connect your corporate SMTP relay (SendGrid, AWS SES, Office 365, Gmail) for real-time operational alerts and stakeholder notices.
+                </p>
+              </div>
+
+              {/* Provider Quick-Fill Presets */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', marginRight: 2 }}>Quick Presets:</span>
+                {SMTP_PRESETS.map((preset) => (
+                  <button
+                    key={preset.name}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #CBD5E1',
+                      background: '#F8FAFC',
+                      color: '#0F172A',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0D5CE5')}
+                    onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#CBD5E1')}
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveEmailConfig}>
+              {/* Master Gateway Toggle Switch */}
+              <div style={{ padding: '12px 16px', background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>
+                    Enable Automated Outbound Email Dispatching
+                  </div>
+                  <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                    When enabled, operational disruptions, SLA breaches, and carrier claims automatically transmit real emails to designated roles.
+                  </div>
+                </div>
+                <label style={{ position: 'relative', display: 'inline-block', width: 44, height: 24, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={emailConfig.is_enabled}
+                    onChange={(e) => setEmailConfig({ ...emailConfig, is_enabled: e.target.checked })}
+                    style={{ opacity: 0, width: 0, height: 0 }}
+                  />
+                  <span
+                    style={{
+                      position: 'absolute',
+                      cursor: 'pointer',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      backgroundColor: emailConfig.is_enabled ? '#0D5CE5' : '#CBD5E1',
+                      borderRadius: 24,
+                      transition: '.2s',
+                    }}
+                  >
+                    <span
+                      style={{
+                        position: 'absolute',
+                        content: '',
+                        height: 18,
+                        width: 18,
+                        left: emailConfig.is_enabled ? 23 : 3,
+                        bottom: 3,
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: '50%',
+                        transition: '.2s',
+                      }}
+                    />
+                  </span>
+                </label>
+              </div>
+
+              {/* Grid 1: Host, Port, Protocol */}
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.5fr', gap: 14, marginBottom: 14 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    SMTP Host *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={emailConfig.smtp_host}
+                    onChange={(e) => setEmailConfig({ ...emailConfig, smtp_host: e.target.value })}
+                    placeholder="e.g. smtp.sendgrid.net"
+                    style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Port *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={emailConfig.smtp_port}
+                    onChange={(e) => setEmailConfig({ ...emailConfig, smtp_port: parseInt(e.target.value) || 587 })}
+                    placeholder="587"
+                    style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Security Protocol *
+                  </label>
+                  <select
+                    value={emailConfig.security_protocol}
+                    onChange={(e) => setEmailConfig({ ...emailConfig, security_protocol: e.target.value })}
+                    style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box', cursor: 'pointer' }}
+                  >
+                    <option value="STARTTLS">STARTTLS (Recommended - Port 587)</option>
+                    <option value="SSL_TLS">SSL / TLS (Port 465)</option>
+                    <option value="NONE">Plain / None (Local Relay - Port 25)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Grid 2: Username & Password */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    SMTP Username / API Key
+                  </label>
+                  <input
+                    type="text"
+                    value={emailConfig.smtp_username}
+                    onChange={(e) => setEmailConfig({ ...emailConfig, smtp_username: e.target.value })}
+                    placeholder="e.g. apikey or corporate username"
+                    style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>
+                      SMTP Password / Secret
+                    </label>
+                    {emailConfig.smtp_password_configured && (
+                      <span style={{ fontSize: 10.5, color: '#16A34A', fontWeight: 600 }}>
+                        ✓ Password stored in database
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={emailConfig.smtp_password}
+                      onChange={(e) => setEmailConfig({ ...emailConfig, smtp_password: e.target.value })}
+                      placeholder={emailConfig.smtp_password_configured ? '•••••••••••• (Leave blank to keep existing)' : 'Enter SMTP password or API token'}
+                      style={{ width: '100%', height: 38, padding: '0 36px 0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      style={{ position: 'absolute', right: 10, background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8' }}
+                    >
+                      {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Grid 3: Sender Display Name, Sender Email, Reply-To */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 1fr', gap: 14, marginBottom: 18 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Sender Display Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={emailConfig.sender_name}
+                    onChange={(e) => setEmailConfig({ ...emailConfig, sender_name: e.target.value })}
+                    placeholder="BRIDGES Control Tower Alert"
+                    style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Sender From Email *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={emailConfig.sender_email}
+                    onChange={(e) => setEmailConfig({ ...emailConfig, sender_email: e.target.value })}
+                    placeholder="alerts@controltower.corp"
+                    style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Reply-To Address
+                  </label>
+                  <input
+                    type="email"
+                    value={emailConfig.reply_to_email}
+                    onChange={(e) => setEmailConfig({ ...emailConfig, reply_to_email: e.target.value })}
+                    placeholder="support@controltower.corp"
+                    style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
+              {/* Footer Actions */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, borderTop: '1px solid #E2E8F0' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTestEmailResult(null);
+                    setTestEmailModalOpen(true);
+                  }}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: 8,
+                    border: '1px solid #0D5CE5',
+                    background: '#EFF6FF',
+                    color: '#0D5CE5',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <Send size={14} />
+                  <span>Send Test Email Probe</span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={savingEmailConfig}
+                  style={{
+                    padding: '9px 22px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: '#18217E',
+                    color: '#FFFFFF',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: savingEmailConfig ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    boxShadow: '0 2px 8px rgba(24, 33, 126, 0.2)',
+                  }}
+                >
+                  <Server size={14} />
+                  <span>{savingEmailConfig ? 'Saving Gateway...' : 'Save Gateway Configuration'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* SECTION B: ACTION-BASED EMAIL TRIGGERS MATRIX */}
+          <div className="panel" style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0F172A' }}>
-                  Multi-Channel Notification Templates
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
+                  Operational Action-Based Email Trigger Rules
                 </h3>
                 <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
-                  Dynamic variable tags supported: <code style={{ color: '#18217E', background: '#EEF2FF', padding: '1px 5px', borderRadius: 4 }}>{'{shipmentId}'}</code>, <code style={{ color: '#18217E', background: '#EEF2FF', padding: '1px 5px', borderRadius: 4 }}>{'{carrierName}'}</code>, <code style={{ color: '#18217E', background: '#EEF2FF', padding: '1px 5px', borderRadius: 4 }}>{'{approvedETA}'}</code>, <code style={{ color: '#18217E', background: '#EEF2FF', padding: '1px 5px', borderRadius: 4 }}>{'{tenderId}'}</code>.
+                  Targeted email dispatches bound to system disruptions, SLA breaches, and recovery tenders.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={handleOpenAddTemplate}
+                onClick={loadEmailData}
                 style={{
-                  padding: '8px 14px',
-                  borderRadius: 8,
-                  background: '#18217E',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  fontSize: 12,
-                  fontWeight: 700,
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  border: '1px solid #CBD5E1',
+                  background: '#F8FAFC',
+                  color: '#475569',
+                  fontSize: 11.5,
+                  fontWeight: 600,
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
                 }}
               >
-                <Plus size={14} />
-                <span>Add Notification Template</span>
+                <RefreshCw size={13} />
+                <span>Refresh Rules</span>
               </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 16 }}>
-              {templates.map((tmpl) => (
-                <div key={tmpl.id} style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 16, background: '#FFFFFF', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: 14, color: '#0F172A' }}>{tmpl.name}</div>
-                        <span style={{ fontSize: 11, color: '#64748B' }}>Trigger: <strong>{tmpl.triggerEvent}</strong></span>
+            {loadingActionRules ? (
+              <div style={{ padding: 24, textAlign: 'center', color: '#64748B', fontSize: 13 }}>
+                Loading action rules from PostgreSQL...
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {actionRules.map((rule) => {
+                  const isCritical = rule.action_event.includes('CRITICAL');
+                  const isWarning = rule.action_event.includes('HIGH') || rule.action_event.includes('BREACH') || rule.action_event.includes('CLAIM');
+                  const isSuccess = rule.action_event.includes('POD') || rule.action_event.includes('RESOLVED');
+
+                  const accentColor = isCritical ? '#DC2626' : isWarning ? '#D97706' : isSuccess ? '#16A34A' : '#18217E';
+                  const bgBadge = isCritical ? '#FEF2F2' : isWarning ? '#FEF3C7' : isSuccess ? '#DCFCE7' : '#EFF6FF';
+                  const textBadge = isCritical ? '#B91C1C' : isWarning ? '#92400E' : isSuccess ? '#15803D' : '#1D4ED8';
+
+                  return (
+                    <div
+                      key={rule.id}
+                      style={{
+                        padding: '14px 18px',
+                        borderRadius: 10,
+                        border: '1px solid #E2E8F0',
+                        borderLeft: `4px solid ${accentColor}`,
+                        background: rule.is_active ? '#FFFFFF' : '#F8FAFC',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 12,
+                        opacity: rule.is_active ? 1 : 0.75,
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 280 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 800,
+                              padding: '2px 6px',
+                              borderRadius: 4,
+                              background: bgBadge,
+                              color: textBadge,
+                              letterSpacing: '0.4px',
+                            }}
+                          >
+                            {rule.action_event}
+                          </span>
+                          <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>
+                            {rule.event_label}
+                          </span>
+                        </div>
+                        <p style={{ margin: '0 0 8px', fontSize: 11.5, color: '#64748B', lineHeight: 1.4 }}>
+                          {rule.description}
+                        </p>
+
+                        {/* Recipient Roles Pills */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 10.5, fontWeight: 700, color: '#475569' }}>Target Stakeholders:</span>
+                          {(rule.recipient_roles || []).length > 0 ? (
+                            rule.recipient_roles.map((role) => (
+                              <span
+                                key={role}
+                                style={{
+                                  fontSize: 10.5,
+                                  fontWeight: 700,
+                                  color: '#18217E',
+                                  background: '#EEF2FF',
+                                  padding: '2px 7px',
+                                  borderRadius: 4,
+                                  border: '1px solid #C7D2FE',
+                                }}
+                              >
+                                {role}
+                              </span>
+                            ))
+                          ) : (
+                            <span style={{ fontSize: 10.5, color: '#94A3B8', fontStyle: 'italic' }}>
+                              Dynamic context recipient only
+                            </span>
+                          )}
+
+                          {/* Custom CC */}
+                          {(rule.custom_emails || []).length > 0 && (
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 600,
+                                color: '#047857',
+                                background: '#ECFDF5',
+                                padding: '2px 7px',
+                                borderRadius: 4,
+                              }}
+                            >
+                              CC: {rule.custom_emails.join(', ')}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+
+                      {/* Right Action Controls */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <button
-                          onClick={() => handleToggleTemplate(tmpl.id)}
+                          type="button"
+                          onClick={() => setPreviewRule(rule)}
                           style={{
-                            padding: '3px 8px',
-                            borderRadius: 4,
-                            fontSize: 10.5,
+                            padding: '6px 12px',
+                            borderRadius: 6,
+                            border: '1px solid #CBD5E1',
+                            background: '#FFFFFF',
+                            color: '#334155',
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Preview Sample
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditRule(rule)}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 6,
+                            border: '1px solid #CBD5E1',
+                            background: '#F8FAFC',
+                            color: '#0F172A',
+                            fontSize: 11.5,
                             fontWeight: 700,
                             cursor: 'pointer',
-                            background: tmpl.active ? '#166534' : '#E2E8F0',
-                            color: tmpl.active ? '#FFF' : '#64748B',
-                            border: 'none',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 5,
                           }}
                         >
-                          {tmpl.active ? '● Active' : '○ Inactive'}
+                          <Edit2 size={12} />
+                          <span>Configure</span>
                         </button>
+
+                        {/* Toggle Active Button */}
                         <button
-                          onClick={() => handleDeleteTemplate(tmpl.id)}
+                          type="button"
+                          onClick={() => handleToggleActionRule(rule)}
                           style={{
-                            padding: '3px 6px',
-                            borderRadius: 4,
-                            fontSize: 10.5,
-                            cursor: 'pointer',
-                            background: '#FEE2E2',
-                            color: '#DC2626',
+                            padding: '5px 12px',
+                            borderRadius: 6,
                             border: 'none',
+                            fontSize: 11,
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            background: rule.is_active ? '#DCFCE7' : '#F1F5F9',
+                            color: rule.is_active ? '#15803D' : '#64748B',
+                            border: rule.is_active ? '1px solid #86EFAC' : '1px solid #CBD5E1',
+                            minWidth: 72,
+                            textAlign: 'center',
                           }}
-                          title="Delete Template"
                         >
-                          <Trash2 size={12} />
+                          {rule.is_active ? '● Active' : '○ Inactive'}
                         </button>
                       </div>
                     </div>
-
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-                      <span style={{ fontSize: 10.5, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 6px', borderRadius: 4 }}>
-                        {tmpl.audience}
-                      </span>
-                      {tmpl.channels.map((ch) => (
-                        <span key={ch} style={{ fontSize: 10.5, fontWeight: 600, color: '#475569', background: '#F1F5F9', padding: '2px 6px', borderRadius: 4 }}>
-                          {ch}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div style={{ background: '#F8FAFC', padding: 10, borderRadius: 6, border: '1px solid #E2E8F0', marginBottom: 10 }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 2 }}>Subject Template:</span>
-                      <div style={{ fontSize: 11.5, fontFamily: 'monospace', color: '#0F172A' }}>{tmpl.subjectTemplate}</div>
-                    </div>
-
-                    <div style={{ background: '#F8FAFC', padding: 10, borderRadius: 6, border: '1px solid #E2E8F0', marginBottom: 12 }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 2 }}>Body Excerpt:</span>
-                      <div style={{ fontSize: 11.5, color: '#475569', lineHeight: 1.4 }}>{tmpl.bodyTemplate}</div>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, borderTop: '1px solid #F1F5F9', paddingTop: 10 }}>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEditTemplate(tmpl)}
-                      style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0F172A', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
-                    >
-                      Edit Template
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewTemplate(tmpl)}
-                      style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFF', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
-                    >
-                      Preview Interpolated
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTestSend(tmpl)}
-                      style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#18217E', color: '#FFF', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Test Send
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* 5. Tab: AI Approval & Governance */}
+      {/* 5. TAB: AI APPROVAL & GOVERNANCE */}
       {tab === 'ai' && (
         <form onSubmit={handleSaveAIConfig} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="panel" style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
@@ -693,13 +1231,312 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         </form>
       )}
 
+      {/* =====================================================================
+          MODAL: SEND TEST EMAIL PROBE
+          ===================================================================== */}
+      {testEmailModalOpen && (
+        <Modal
+          isOpen={testEmailModalOpen}
+          onClose={() => setTestEmailModalOpen(false)}
+          title="Diagnostic SMTP Connection & Test Email Probe"
+        >
+          <form onSubmit={handleSendTestEmail} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <p style={{ margin: 0, fontSize: 12, color: '#64748B', lineHeight: 1.5 }}>
+              Executes an immediate live socket connection, TLS/SSL handshake, authentication challenge, and MIME dispatch to test your configuration parameters.
+            </p>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Target Test Recipient Email Address *
+              </label>
+              <input
+                type="email"
+                required
+                value={testRecipient}
+                onChange={(e) => setTestRecipient(e.target.value)}
+                placeholder="operator@controltower.corp"
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div style={{ background: '#F8FAFC', padding: 10, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 11.5, color: '#475569' }}>
+              <div><strong>Gateway Target:</strong> {emailConfig.smtp_host}:{emailConfig.smtp_port} ({emailConfig.security_protocol})</div>
+              <div><strong>Sender Identity:</strong> {emailConfig.sender_name} &lt;{emailConfig.sender_email}&gt;</div>
+            </div>
+
+            {testEmailResult && (
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 8,
+                  backgroundColor: testEmailResult.success ? '#ECFDF5' : '#FEF2F2',
+                  border: testEmailResult.success ? '1px solid #6EE7B7' : '1px solid #FCA5A5',
+                  color: testEmailResult.success ? '#065F46' : '#B91C1C',
+                  fontSize: 12,
+                  lineHeight: 1.45,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 2 }}>
+                  {testEmailResult.success ? <Check size={14} /> : <X size={14} />}
+                  <span>{testEmailResult.success ? 'Handshake Succeeded' : 'Handshake Failed'}</span>
+                  {testEmailResult.latency_ms && (
+                    <span style={{ fontSize: 10.5, opacity: 0.85 }}>({testEmailResult.latency_ms}ms)</span>
+                  )}
+                </div>
+                <div>{testEmailResult.message}</div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                onClick={() => setTestEmailModalOpen(false)}
+                style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+              >
+                Close
+              </button>
+              <button
+                type="submit"
+                disabled={testingEmail}
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#0D5CE5',
+                  color: '#FFFFFF',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: testingEmail ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Send size={13} />
+                <span>{testingEmail ? 'Executing Socket Probe...' : 'Execute Test Probe'}</span>
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* =====================================================================
+          MODAL: EDIT ACTION-BASED EMAIL RULE
+          ===================================================================== */}
+      {editRuleModalOpen && editingActionRule && (
+        <Modal
+          isOpen={editRuleModalOpen}
+          onClose={() => setEditRuleModalOpen(false)}
+          title={`Configure Trigger: ${editingActionRule.event_label}`}
+        >
+          <form onSubmit={handleSaveActionRule} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <strong style={{ fontSize: 12, color: '#0F172A' }}>Action Trigger Active</strong>
+                <div style={{ fontSize: 11, color: '#64748B' }}>When unchecked, emails will not be sent for this event.</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={ruleFormState.is_active}
+                onChange={(e) => setRuleFormState({ ...ruleFormState, is_active: e.target.checked })}
+                style={{ width: 18, height: 18, accentColor: '#0D5CE5', cursor: 'pointer' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                Target Recipient Enterprise Roles
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, background: '#F8FAFC', padding: 10, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                {AVAILABLE_ROLES.map((role) => {
+                  const isChecked = ruleFormState.recipient_roles.includes(role);
+                  return (
+                    <label key={role} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={(e) => {
+                          const updated = e.target.checked
+                            ? [...ruleFormState.recipient_roles, role]
+                            : ruleFormState.recipient_roles.filter((r) => r !== role);
+                          setRuleFormState({ ...ruleFormState, recipient_roles: updated });
+                        }}
+                        style={{ accentColor: '#0D5CE5' }}
+                      />
+                      <span>{role}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Static Custom Carbon-Copy (CC) Emails (Comma-separated)
+              </label>
+              <input
+                type="text"
+                value={ruleFormState.custom_emails}
+                onChange={(e) => setRuleFormState({ ...ruleFormState, custom_emails: e.target.value })}
+                placeholder="ops-desk@controltower.corp, duty-lead@partner.com"
+                style={{ width: '100%', height: 36, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>
+                  Subject Template *
+                </label>
+                <span style={{ fontSize: 10.5, color: '#64748B' }}>
+                  Supported: {'{shipmentId}'}, {'{carrierName}'}, {'{exceptionTitle}'}
+                </span>
+              </div>
+              <input
+                type="text"
+                required
+                value={ruleFormState.subject_template}
+                onChange={(e) => setRuleFormState({ ...ruleFormState, subject_template: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12, fontFamily: 'monospace', boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Body Excerpt Template *
+              </label>
+              <textarea
+                rows={4}
+                required
+                value={ruleFormState.body_template}
+                onChange={(e) => setRuleFormState({ ...ruleFormState, body_template: e.target.value })}
+                style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12, resize: 'vertical', boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                onClick={() => setEditRuleModalOpen(false)}
+                style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#18217E', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Save Action Rule
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* =====================================================================
+          MODAL: PREVIEW SAMPLE INTERPOLATED EMAIL
+          ===================================================================== */}
+      {previewRule && (
+        <Modal
+          isOpen={!!previewRule}
+          onClose={() => setPreviewRule(null)}
+          title={`Email Preview: ${previewRule.event_label}`}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {/* Mock Email Client Window */}
+            <div style={{ border: '1px solid #CBD5E1', borderRadius: 10, overflow: 'hidden', background: '#FFFFFF', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}>
+              {/* Email Envelope Bar */}
+              <div style={{ background: '#F1F5F9', padding: '10px 14px', borderBottom: '1px solid #E2E8F0', fontSize: 11.5 }}>
+                <div style={{ display: 'flex', gap: 8, marginBottom: 3 }}>
+                  <strong style={{ color: '#64748B', width: 45 }}>From:</strong>
+                  <span style={{ color: '#0F172A' }}>{emailConfig.sender_name} &lt;{emailConfig.sender_email}&gt;</span>
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginBottom: 3 }}>
+                  <strong style={{ color: '#64748B', width: 45 }}>To:</strong>
+                  <span style={{ color: '#0F172A' }}>
+                    {(previewRule.recipient_roles || []).length > 0
+                      ? previewRule.recipient_roles.map((r) => `${r.toLowerCase()}@partner.com`).join(', ')
+                      : 'carrier.dispatch@apex.com'}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <strong style={{ color: '#64748B', width: 45 }}>Subject:</strong>
+                  <span style={{ color: '#0F172A', fontWeight: 700 }}>
+                    {previewRule.subject_template
+                      .replace('{shipmentId}', 'MDX-SHP-1001')
+                      .replace('{carrierName}', 'Apex Intermodal Freight')
+                      .replace('{exceptionTitle}', 'Critical Cold-Chain Thermal Alert')
+                      .replace('{claimId}', 'CLM-2026-089')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Rendered Body Preview */}
+              <div style={{ padding: 20, background: '#FFFFFF' }}>
+                <div style={{ background: '#0F172A', padding: '12px 18px', borderRadius: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                  <div style={{ color: '#FFF', fontWeight: 800, fontSize: 14 }}>BRIDGES <span style={{ fontSize: 10, color: '#94A3B8' }}>Shipment Exception Control Tower</span></div>
+                  <span style={{ padding: '2px 8px', borderRadius: 4, background: '#FEF2F2', color: '#B91C1C', fontSize: 10, fontWeight: 800 }}>
+                    {previewRule.action_event}
+                  </span>
+                </div>
+
+                <div style={{ fontSize: 13, lineHeight: 1.5, color: '#334155', marginBottom: 16 }}>
+                  {previewRule.body_template
+                    .replace('{shipmentId}', 'MDX-SHP-1001')
+                    .replace('{carrierName}', 'Apex Intermodal Freight')
+                    .replace('{financialImpact}', '$125,000.00')
+                    .replace('{approvedETA}', 'Nov 24, 2026 - 02:30 PM CST')
+                    .replace('{claimId}', 'CLM-2026-089')
+                    .replace('{roleName}', 'Dispatcher / Planner')}
+                </div>
+
+                <div style={{ background: '#F8FAFC', padding: 10, borderRadius: 6, border: '1px solid #E2E8F0', marginBottom: 16, fontSize: 11.5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
+                    <span style={{ color: '#64748B' }}>Shipment Identifier:</span>
+                    <strong>MDX-SHP-1001</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
+                    <span style={{ color: '#64748B' }}>Carrier Partner:</span>
+                    <strong>Apex Intermodal Freight</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
+                    <span style={{ color: '#64748B' }}>Transit Corridor:</span>
+                    <strong>Chicago DC &rarr; Dallas Hub (I-55 / I-30)</strong>
+                  </div>
+                </div>
+
+                <div style={{ textAlign: 'center', marginBottom: 12 }}>
+                  <span style={{ display: 'inline-block', padding: '9px 20px', background: '#0D5CE5', color: '#FFF', fontSize: 12, fontWeight: 700, borderRadius: 6 }}>
+                    Launch Operational Workspace &rarr;
+                  </span>
+                </div>
+
+                <div style={{ fontSize: 9.5, color: '#94A3B8', borderTop: '1px solid #F1F5F9', paddingTop: 8, textAlign: 'center' }}>
+                  Tamper-evident regulatory ledger adhering to SOC 2 Type II and HIPAA cold-chain compliance standards.
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+              <button
+                type="button"
+                onClick={() => setPreviewRule(null)}
+                style={{ padding: '8px 16px', borderRadius: 8, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       {/* Add / Edit SLA Rule Modal */}
       <Modal
         isOpen={ruleModalOpen}
         onClose={() => setRuleModalOpen(false)}
         title={editingRule ? `Edit SLA Rule (${editingRule})` : 'Add New SLA Rule'}
       >
-        <form onSubmit={handleRuleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <form onSubmit={handleSlaRuleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Rule Name *</label>
             <input
@@ -748,216 +1585,44 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Max Penalty Cap ($)</label>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Compliance Target (%)</label>
               <input
                 type="number"
-                value={ruleFormData.maxPenaltyCap}
-                onChange={(e) => setRuleFormData({ ...ruleFormData, maxPenaltyCap: parseFloat(e.target.value) || 0 })}
+                step="0.1"
+                value={ruleFormData.targetCompliancePct}
+                onChange={(e) => setRuleFormData({ ...ruleFormData, targetCompliancePct: parseFloat(e.target.value) || 98.0 })}
                 style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
               />
             </div>
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Description / Scope</label>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Description</label>
             <textarea
-              rows={3}
+              rows={2}
               value={ruleFormData.description}
               onChange={(e) => setRuleFormData({ ...ruleFormData, description: e.target.value })}
-              style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              style={{ width: '100%', padding: '6px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, resize: 'vertical' }}
             />
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
             <button
               type="button"
               onClick={() => setRuleModalOpen(false)}
-              style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFF', fontSize: 12, fontWeight: 700 }}
+              style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#F1F5F9', color: '#334155', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
             >
               Cancel
             </button>
             <button
               type="submit"
-              style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700 }}
+              style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#18217E', color: '#FFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
             >
-              Save Rule
+              {editingRule ? 'Save Rule' : 'Create Rule'}
             </button>
           </div>
         </form>
       </Modal>
-
-      {/* Add / Edit Notification Template Modal */}
-      {templateModalOpen && (
-        <Modal
-          isOpen={templateModalOpen}
-          onClose={() => setTemplateModalOpen(false)}
-          title={editingTemplateId ? `Edit Template: ${templateFormData.name || editingTemplateId}` : 'Create Notification Template'}
-        >
-          <form onSubmit={handleTemplateSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Template Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Critical Thermal Excursion"
-                  value={templateFormData.name}
-                  onChange={(e) => setTemplateFormData({ ...templateFormData, name: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Trigger Event *
-                </label>
-                <select
-                  value={templateFormData.triggerEvent}
-                  onChange={(e) => setTemplateFormData({ ...templateFormData, triggerEvent: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                >
-                  <option value="Thermal Excursion">Thermal Excursion</option>
-                  <option value="Corridor Dwell Exceeded">Corridor Dwell Exceeded</option>
-                  <option value="Route Diversion">Route Diversion</option>
-                  <option value="SLA Breach Imminent">SLA Breach Imminent</option>
-                  <option value="e-POD Completed">e-POD Completed</option>
-                  <option value="Driver Disruption">Driver Disruption</option>
-                  <option value="Spot Tender Awarded">Spot Tender Awarded</option>
-                </select>
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Target Audience *
-                </label>
-                <select
-                  value={templateFormData.audience}
-                  onChange={(e) => setTemplateFormData({ ...templateFormData, audience: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                >
-                  <option value="Carrier Dispatch">Carrier Dispatch</option>
-                  <option value="Enterprise Shipper">Enterprise Shipper</option>
-                  <option value="Control Tower Analyst">Control Tower Analyst</option>
-                  <option value="Warehouse Lead">Warehouse Lead</option>
-                  <option value="Executive Operations">Executive Operations</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Active Channels
-                </label>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center', height: 36, fontSize: 11.5 }}>
-                  {['Email', 'SMS', 'In-App', 'Webhook'].map((ch) => (
-                    <label key={ch} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={templateFormData.channels?.includes(ch)}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setTemplateFormData((prev) => ({
-                            ...prev,
-                            channels: checked
-                              ? [...(prev.channels || []), ch]
-                              : (prev.channels || []).filter((c) => c !== ch),
-                          }));
-                        }}
-                      />
-                      <span>{ch}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Subject Template *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="[CRITICAL] {exceptionType} on Shipment {shipmentId}"
-                value={templateFormData.subjectTemplate}
-                onChange={(e) => setTemplateFormData({ ...templateFormData, subjectTemplate: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, fontFamily: 'monospace' }}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Body Excerpt Template *
-              </label>
-              <textarea
-                rows={4}
-                required
-                placeholder="Attention {carrierName}, a deviation has been flagged on Consignment {shipmentId}..."
-                value={templateFormData.bodyTemplate}
-                onChange={(e) => setTemplateFormData({ ...templateFormData, bodyTemplate: e.target.value })}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, resize: 'vertical' }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
-              <button
-                type="button"
-                onClick={() => setTemplateModalOpen(false)}
-                style={{ padding: '8px 14px', borderRadius: 6, background: '#F1F5F9', color: '#334155', border: '1px solid #CBD5E1', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-              >
-                {editingTemplateId ? 'Save Changes' : 'Create Template'}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {/* Preview Template Modal */}
-      {previewTemplate && (
-        <Modal
-          isOpen={!!previewTemplate}
-          onClose={() => setPreviewTemplate(null)}
-          title={`Interpolation Preview: ${previewTemplate.name}`}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B' }}>Sample Rendered Subject:</span>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 4 }}>
-                {previewTemplate.subjectTemplate.replace('{shipmentId}', 'BRG-2843').replace('{carrierName}', 'Bridges Global Logistics')}
-              </div>
-            </div>
-
-            <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B' }}>Sample Rendered Message Body:</span>
-              <div style={{ fontSize: 12.5, color: '#334155', marginTop: 4, lineHeight: 1.5 }}>
-                {previewTemplate.bodyTemplate
-                  .replace('{shipmentId}', 'BRG-2843')
-                  .replace('{carrierName}', 'Bridges Global Logistics')
-                  .replace('{approvedETA}', 'Nov 24, 2026 - 02:30 PM CST')
-                  .replace('{tenderId}', 'REC-2005')}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
-              <button
-                onClick={() => setPreviewTemplate(null)}
-                style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700 }}
-              >
-                Close Preview
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }
