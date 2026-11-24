@@ -40,6 +40,34 @@ export function AuthProvider({ children }) {
     }
   }, [user]);
 
+  // Validate session against database on initial app load
+  useEffect(() => {
+    let isMounted = true;
+    async function validateActiveSession() {
+      if (!user) return;
+      try {
+        const meRes = await api.getMe();
+        if (!meRes.ok) {
+          if (isMounted) {
+            setUser(null);
+            localStorage.removeItem(AUTH_STORAGE_KEY);
+            api.clearTokens();
+          }
+        }
+      } catch (err) {
+        if (isMounted) {
+          setUser(null);
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+          api.clearTokens();
+        }
+      }
+    }
+    validateActiveSession();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const login = async (email, password) => {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanPass = (password || '').trim();

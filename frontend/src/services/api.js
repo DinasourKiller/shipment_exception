@@ -28,6 +28,10 @@ class ApiService {
     return this.token;
   }
 
+  clearTokens() {
+    this.setToken(null);
+  }
+
   async request(endpoint, options = {}) {
     const url = endpoint.startsWith('http') || endpoint.startsWith('/health')
       ? endpoint
