@@ -157,6 +157,75 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const initializeAdmin = async ({ name, email, password }) => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanName = (name || '').trim();
+    const cleanPass = (password || '').trim();
+
+    try {
+      const res = await api.initializeAdmin({
+        email: cleanEmail,
+        password: cleanPass,
+        full_name: cleanName,
+      });
+
+      if (!res.ok) {
+        let errorMsg = 'Failed to initialize System Administrator.';
+        if (res.data?.error?.message) {
+          errorMsg = res.data.error.message;
+        } else if (res.data?.detail) {
+          errorMsg = typeof res.data.detail === 'string' ? res.data.detail : JSON.stringify(res.data.detail);
+        } else if (res.error) {
+          errorMsg = res.error;
+        }
+        return { success: false, error: errorMsg };
+      }
+
+      // Fetch authentic user profile from PostgreSQL via /api/v1/auth/me
+      const meRes = await api.getMe();
+      let userData = null;
+
+      if (meRes.ok && meRes.data?.data) {
+        const me = meRes.data.data;
+        const rawName = me.full_name || cleanName;
+        const cleanDisplayName = rawName.replace(/\s*\(.*?\)/, '').trim() || rawName || cleanEmail.split('@')[0];
+        const primaryRole = (me.roles && me.roles.length > 0) ? me.roles[0] : 'System Administrator';
+
+        userData = {
+          id: me.id,
+          name: cleanDisplayName,
+          fullName: rawName || cleanDisplayName,
+          email: me.email,
+          roles: me.roles || [primaryRole],
+          role: primaryRole,
+          title: primaryRole,
+          isActive: me.is_active,
+          avatar: generateAvatarUrl(cleanDisplayName, me.email),
+          defaultRoute: resolveDefaultRoute(primaryRole),
+        };
+      } else {
+        userData = {
+          id: 'USR-ADMIN',
+          name: cleanName,
+          fullName: cleanName,
+          email: cleanEmail,
+          roles: ['System Administrator'],
+          role: 'System Administrator',
+          title: 'System Administrator',
+          isActive: true,
+          avatar: generateAvatarUrl(cleanName, cleanEmail),
+          defaultRoute: 'dashboard',
+        };
+      }
+
+      setUser(userData);
+      return { success: true, user: userData };
+    } catch (err) {
+      console.error('initializeAdmin exception:', err);
+      return { success: false, error: err.message || 'Error occurred while initializing System Administrator.' };
+    }
+  };
+
   const logout = async () => {
     try {
       await api.logout();
@@ -175,6 +244,7 @@ export function AuthProvider({ children }) {
         isAuthenticated: !!user,
         login,
         register,
+        initializeAdmin,
         logout,
       }}
     >

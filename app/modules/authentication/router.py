@@ -11,7 +11,7 @@ Implements versioned authentication endpoints:
 
 from typing import List, Optional
 from fastapi import APIRouter, Cookie, Depends, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, func, delete, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.constants import REFRESH_TOKEN_COOKIE_NAME
@@ -26,9 +26,11 @@ from app.modules.authentication.models import User
 from app.modules.authentication.schemas import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
+    InitializeAdminRequest,
     LoginRequest,
     MessageResponse,
     RegisterRequest,
+    SystemStatusResponse,
     TokenResponse,
     UserResponse,
 )
@@ -67,6 +69,137 @@ def _clear_refresh_token_cookie(response: Response, settings: Settings) -> None:
         samesite=settings.COOKIE_SAMESITE,
         domain=settings.COOKIE_DOMAIN if settings.COOKIE_DOMAIN else None,
         path="/api/v1/auth",
+    )
+
+
+@router.get(
+    "/system-status",
+    response_model=ApiResponse[SystemStatusResponse],
+    summary="Check system initialization status",
+    description="Returns whether the control tower has been bootstrapped with at least one active System Administrator.",
+)
+async def get_system_status(
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[SystemStatusResponse]:
+    """Check if any active System Administrator exists in database."""
+    stmt = (
+        select(func.count(User.id))
+        .select_from(User)
+        .join(user_roles, User.id == user_roles.c.user_id)
+        .join(Role, user_roles.c.role_id == Role.id)
+        .where(Role.name == "System Administrator", User.is_active == True)
+    )
+    res = await session.execute(stmt)
+    admin_count = res.scalar() or 0
+    has_admin = admin_count > 0
+
+    return ApiResponse(
+        success=True,
+        data=SystemStatusResponse(
+            initialized=has_admin,
+            has_system_admin=has_admin,
+            total_system_admins=admin_count,
+        ),
+        message="System status checked successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/initialize-admin",
+    response_model=ApiResponse[TokenResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="First-time setup: initialize master System Administrator",
+    description="Permitted ONLY when zero active System Administrators exist in database.",
+)
+async def initialize_admin(
+    payload: InitializeAdminRequest,
+    request: Request,
+    response: Response,
+    session: AsyncSession = Depends(get_db_session),
+    service: AuthenticationService = Depends(get_auth_service),
+    settings: Settings = Depends(get_app_settings),
+) -> ApiResponse[TokenResponse]:
+    """Bootstrap master System Administrator profile when no system administrator exists."""
+    # Check if a System Administrator already exists
+    count_stmt = (
+        select(func.count(User.id))
+        .select_from(User)
+        .join(user_roles, User.id == user_roles.c.user_id)
+        .join(Role, user_roles.c.role_id == Role.id)
+        .where(Role.name == "System Administrator", User.is_active == True)
+    )
+    res = await session.execute(count_stmt)
+    existing_admin_count = res.scalar() or 0
+    if existing_admin_count > 0:
+        raise ConflictException(
+            "System is already initialized with an active System Administrator. Initial setup is locked."
+        )
+
+    clean_email = payload.email.lower().strip()
+    clean_name = payload.full_name.strip()
+
+    # Find or create System Administrator role
+    role_stmt = select(Role).where(Role.name == "System Administrator")
+    role_res = await session.execute(role_stmt)
+    admin_role = role_res.scalar_one_or_none()
+
+    if not admin_role:
+        admin_role = Role(
+            name="System Administrator",
+            description="Master system administrator with unrestricted control tower privileges",
+        )
+        session.add(admin_role)
+        await session.commit()
+        await session.refresh(admin_role)
+
+    hashed_pwd = hash_password(payload.password)
+
+    # Check if a user with this email already exists
+    user_stmt = select(User).where(User.email == clean_email)
+    user_res = await session.execute(user_stmt)
+    user = user_res.scalar_one_or_none()
+
+    if user:
+        user.full_name = clean_name
+        user.hashed_password = hashed_pwd
+        user.is_active = True
+        user.is_verified = True
+    else:
+        user = User(
+            email=clean_email,
+            hashed_password=hashed_pwd,
+            full_name=clean_name,
+            is_active=True,
+            is_verified=True,
+        )
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+
+    # Assign System Administrator role
+    await session.execute(delete(user_roles).where(user_roles.c.user_id == user.id))
+    await session.execute(insert(user_roles).values(user_id=user.id, role_id=admin_role.id))
+    await session.commit()
+
+    # Authenticate and issue token pair
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+
+    token_response, raw_refresh_token = await service.authenticate(
+        email=clean_email,
+        password=payload.password,
+        ip_address=client_ip,
+        user_agent=user_agent,
+    )
+    _set_refresh_token_cookie(response, raw_refresh_token, settings)
+
+    logger.info(f"Primary System Administrator initialized: {clean_email}")
+    return ApiResponse(
+        success=True,
+        data=token_response,
+        message="Primary System Administrator initialized successfully. Workspace ready.",
+        correlation_id=get_correlation_id(),
     )
 
 

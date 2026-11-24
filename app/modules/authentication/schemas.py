@@ -57,6 +57,23 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr = Field(..., description="Registered user email address")
 
 
+class SystemStatusResponse(BaseModel):
+    """Response indicating whether the system has been initialized with a System Administrator."""
+
+    initialized: bool = Field(..., description="Whether the system has at least one active System Administrator")
+    has_system_admin: bool = Field(..., description="Alias for initialized")
+    total_system_admins: int = Field(default=0, description="Total active System Administrators in database")
+    system_name: str = Field(default="BRIDGES Exception Control Tower", description="Platform branding")
+
+
+class InitializeAdminRequest(BaseModel):
+    """Payload to create the master System Administrator on initial application setup."""
+
+    email: EmailStr = Field(..., description="Master administrator work email address")
+    password: str = Field(..., min_length=6, description="Master administrator plaintext password")
+    full_name: str = Field(..., min_length=2, description="Master administrator full name")
+
+
 class MessageResponse(BaseModel):
     """Generic message response."""
 

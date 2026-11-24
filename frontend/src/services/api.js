@@ -81,6 +81,25 @@ class ApiService {
   // ==========================================================================
   // 1. AUTHENTICATION & ACCESS CONTROL
   // ==========================================================================
+  async getSystemStatus() {
+    return this.request('/auth/system-status');
+  }
+
+  async initializeAdmin({ email, password, full_name }) {
+    const res = await this.request('/auth/initialize-admin', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: (email || '').trim().toLowerCase(),
+        password: (password || '').trim(),
+        full_name: (full_name || '').trim(),
+      }),
+    });
+    if (res.ok && res.data && res.data.success && res.data.data?.access_token) {
+      this.setToken(res.data.data.access_token);
+    }
+    return res;
+  }
+
   async login(email, password) {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanPass = (password || '').trim();
