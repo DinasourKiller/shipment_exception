@@ -39,7 +39,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
       hazmatEndorsement: true,
     },
     gateDeparted: false,
-    currentLocation: 'Dallas Central Logistics Hub (WH-DAL-01)',
+    currentLocation: 'Assigned Terminal / Facility',
   });
 
   useEffect(() => {
@@ -456,7 +456,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
 
             <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12, color: '#334155', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div>Current Hub: <strong>{execState.currentLocation}</strong></div>
-              <div>Assigned Target: <strong>Dallas Central Hub &bull; Cross-Dock Bay 2</strong></div>
+              <div>Assigned Target: <strong>{activeTender?.destination || 'Designated Regional Cross-Dock'}</strong></div>
               <div>Telemetry Transceiver: <strong style={{ color: '#166534' }}>CalAmp LMU-3030 Active (1 ping/15s)</strong></div>
               <div>Status: <strong style={{ color: execState.gateDeparted ? '#166534' : '#B45309' }}>{execState.gateDeparted ? 'In Relief Transit to Intercept Point' : 'Staged at Terminal'}</strong></div>
             </div>

@@ -1,18 +1,21 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 
-// Regional Hub coordinates for corridor network mapping
-const HUBS = [
-  { id: 'DAL', name: 'Dallas SuperCenter', lat: 32.7767, lng: -96.797, type: 'Regional Hub' },
-  { id: 'LIT', name: 'Little Rock Cross-Dock', lat: 34.7465, lng: -92.2896, type: 'Cross-Dock' },
-  { id: 'MEM', name: 'Memphis Intermodal Nexus', lat: 35.1495, lng: -90.049, type: 'Intermodal Nexus' },
-  { id: 'CHI', name: 'Chicago Freight Terminal', lat: 41.8781, lng: -87.6298, type: 'Intermodal Rail' },
-  { id: 'ATL', name: 'Atlanta Southeast Gateway', lat: 33.749, lng: -84.388, type: 'Southeast Gateway' },
-  { id: 'NYC', name: 'New York Metro Port', lat: 40.7128, lng: -74.006, type: 'Metropolitan Cargo Port' },
-  { id: 'LAX', name: 'Los Angeles Ocean Port', lat: 33.7432, lng: -118.2673, type: 'Deepwater Pacific Port' },
-  { id: 'HOU', name: 'Houston Gulf Port', lat: 29.7604, lng: -95.3698, type: 'Gulf Intermodal Sea Port' },
-  { id: 'DEN', name: 'Denver Mountain Terminal', lat: 39.7392, lng: -104.9903, type: 'Mountain Intermodal' },
-];
+// City geographic coordinates dictionary for dynamic hub geolocation
+const CITY_COORDINATES = {
+  Dallas: { lat: 32.7767, lng: -96.797, type: 'Regional Logistics Hub' },
+  'Little Rock': { lat: 34.7465, lng: -92.2896, type: 'Cross-Dock Facility' },
+  Memphis: { lat: 35.1495, lng: -90.049, type: 'Intermodal Nexus' },
+  Chicago: { lat: 41.8781, lng: -87.6298, type: 'Intermodal Rail Yard' },
+  Atlanta: { lat: 33.749, lng: -84.388, type: 'Southeast Gateway' },
+  'New York': { lat: 40.7128, lng: -74.006, type: 'Metropolitan Cargo Port' },
+  'Los Angeles': { lat: 33.7432, lng: -118.2673, type: 'Deepwater Pacific Port' },
+  Houston: { lat: 29.7604, lng: -95.3698, type: 'Gulf Intermodal Sea Port' },
+  Denver: { lat: 39.7392, lng: -104.9903, type: 'Mountain Intermodal' },
+  Seattle: { lat: 47.6062, lng: -122.3321, type: 'Northwest Air Terminal' },
+  Miami: { lat: 25.7617, lng: -80.1918, type: 'Southeast Maritime Hub' },
+  Phoenix: { lat: 33.4484, lng: -112.074, type: 'Southwest Freight Terminal' },
+};
 
 export default function LiveMap({ height = '420px', interactive = true, selectedShipment = null, dynamicShipments = [] }) {
   const mapContainerRef = useRef(null);
@@ -44,8 +47,31 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       maxZoom: 18,
     }).addTo(map);
 
-    // Render Hubs
-    HUBS.forEach((hub) => {
+    // Extract unique active hubs directly from dynamic database shipments
+    const activeHubsMap = {};
+    (dynamicShipments || []).forEach((s) => {
+      [s.origin_city, s.destination_city].forEach((city) => {
+        if (city && typeof city === 'string') {
+          const trimmed = city.trim();
+          const coords = CITY_COORDINATES[trimmed] || { lat: 35.0, lng: -95.0, type: 'Regional Depot' };
+          if (!activeHubsMap[trimmed]) {
+            activeHubsMap[trimmed] = {
+              id: trimmed.substring(0, 3).toUpperCase(),
+              name: `${trimmed} Facility`,
+              lat: coords.lat,
+              lng: coords.lng,
+              type: coords.type,
+              activeCount: 0,
+            };
+          }
+          activeHubsMap[trimmed].activeCount += 1;
+        }
+      });
+    });
+    const dynamicHubs = Object.values(activeHubsMap);
+
+    // Render Hubs dynamically from database records
+    dynamicHubs.forEach((hub) => {
       const hubIcon = L.divIcon({
         className: 'custom-hub-marker',
         html: `

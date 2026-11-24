@@ -285,8 +285,10 @@ export default function WarRoomView({ onNavigate }) {
     Math.round(totalCargoValue * 0.18);
 
   const recoveryHub = linkedShipment?.destination_city
-    ? `${linkedShipment.destination_city} Central SuperHub (WH-${linkedShipment.destination_city.substring(0, 3).toUpperCase()}-01)`
-    : 'Dallas Central SuperHub (WH-DAL-01)';
+    ? `${linkedShipment.destination_city} Regional Hub`
+    : linkedShipment?.origin_city
+    ? `${linkedShipment.origin_city} Regional Hub`
+    : 'Nearest Authorized Regional Hub';
 
   const proposedDirective = `Commit emergency reroute of ${trackingNumber} (${cargoDescription}) to ${recoveryHub} and issue Expedited Recovery Tender REC-${(activeException?.id || '2005').substring(0, 4).toUpperCase()}.`;
 

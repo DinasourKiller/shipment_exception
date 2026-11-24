@@ -81,24 +81,24 @@ export default function CarriersView() {
   const [manualShipmentForm, setManualShipmentForm] = useState({
     order_number: '',
     tracking_number: '',
-    carrier_code: 'BRG-EXP',
-    carrier_name: 'Bridges Global Logistics',
-    origin_city: 'Dallas',
-    destination_city: 'Houston',
-    shipper_name: 'BioPharma LifeSciences',
-    consignee_name: 'Texas Regional Hospital',
-    total_packages: 12,
-    total_weight_kg: 450.0,
-    cargo_description: 'Cold-Chain Biopharma Reagents (-20°C)',
+    carrier_code: '',
+    carrier_name: '',
+    origin_city: '',
+    destination_city: '',
+    shipper_name: '',
+    consignee_name: '',
+    total_packages: 1,
+    total_weight_kg: 100.0,
+    cargo_description: '',
     transport_mode: 'ROAD',
     estimated_delivery: '',
   });
 
   const [dispatchForm, setDispatchForm] = useState({
     shipment_id: '',
-    spot_rate: 1850,
-    destination: 'Dallas Central Hub (WH-DAL-01)',
-    instructions: 'Immediate cold-chain reefer transfer. Maintain core cargo temp below -18°C.',
+    spot_rate: 0,
+    destination: '',
+    instructions: '',
   });
 
   // Carrier Documents Map (Carrier ID -> Documents list)

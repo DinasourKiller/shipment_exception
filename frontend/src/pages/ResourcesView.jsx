@@ -20,100 +20,6 @@ import {
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 
-const INITIAL_RESOURCES = [
-  {
-    id: 'AT-77',
-    type: 'Vehicle',
-    category: 'Air Unit',
-    model: 'Bridges Cargo Aircraft',
-    plateNumber: 'N-770BR',
-    carrierId: 'CAR-05',
-    carrierName: 'Continental Express Cargo',
-    capacity: '12.7T',
-    status: 'Active',
-    currentLocation: 'West Of Capital Knot Airfield',
-    assignedDriver: 'Marcus Cole (DRV-02)',
-  },
-  {
-    id: 'BR-42',
-    type: 'Vehicle',
-    category: 'Ground Unit',
-    model: 'Bridges Logistics Van',
-    plateNumber: 'WA-4288-LK',
-    carrierId: 'CAR-01',
-    carrierName: 'Bridges Global Logistics',
-    capacity: '3.5T',
-    status: 'Inactive',
-    currentLocation: 'Capital Knot Distribution Hub',
-    assignedDriver: 'Unassigned',
-  },
-  {
-    id: 'BG-12',
-    type: 'Vehicle',
-    category: 'Ground Unit',
-    model: 'Freightliner Cascadia Sleeper (Reefer)',
-    plateNumber: 'TX-492-RFR',
-    carrierId: 'CAR-01',
-    carrierName: 'Bridges Global Logistics',
-    capacity: '24.0T (Thermo King Pre-Cool)',
-    status: 'Active',
-    currentLocation: 'Dallas Central Hub (WH-DAL-01)',
-    assignedDriver: 'Norman Reedus (DRV-01)',
-  },
-  {
-    id: 'DRV-01',
-    type: 'Driver',
-    category: 'Transport Driver',
-    model: 'Norman Reedus',
-    plateNumber: 'CDL-8849-TX',
-    carrierId: 'CAR-01',
-    carrierName: 'Bridges Global Logistics',
-    capacity: 'HAZMAT & Cryo Certified',
-    status: 'Active',
-    currentLocation: 'Dallas Central Hub',
-    assignedDriver: 'Tractor BG-12 / Reefer RF-04',
-  },
-  {
-    id: 'DRV-02',
-    type: 'Driver',
-    category: 'Transport Driver',
-    model: 'Marcus Cole',
-    plateNumber: 'CDL-9921-OK',
-    carrierId: 'CAR-02',
-    carrierName: 'Continental Express',
-    capacity: 'Interstate Freight Class A',
-    status: 'Active',
-    currentLocation: 'Oklahoma City Terminal',
-    assignedDriver: 'Tractor CT-08',
-  },
-  {
-    id: 'RF-04',
-    type: 'Vehicle',
-    category: 'Ground Unit',
-    model: 'Utility 3000R Reefer Trailer',
-    plateNumber: 'TR-9912-US',
-    carrierId: 'CAR-01',
-    carrierName: 'Bridges Global Logistics',
-    capacity: '22.5T Multi-Temp Compartments',
-    status: 'Active',
-    currentLocation: 'Dallas Cross-Dock Staging',
-    assignedDriver: 'Tractor BG-12',
-  },
-  {
-    id: 'TRK-88',
-    type: 'Vehicle',
-    category: 'Ground Unit',
-    model: 'Kenworth T680 Heavy Haul',
-    plateNumber: 'OK-5512-HW',
-    carrierId: 'CAR-04',
-    carrierName: 'Apex Intermodal Freight',
-    capacity: '28.0T Heavy Cargo',
-    status: 'Maintenance',
-    currentLocation: 'Little Rock Repair Depot',
-    assignedDriver: 'Under Inspection (Brake Overhaul)',
-  },
-];
-
 export default function ResourcesView({ onNavigate, currentView }) {
   const { showToast } = useToast();
 
@@ -123,9 +29,9 @@ export default function ResourcesView({ onNavigate, currentView }) {
   const [resources, setResources] = useState(() => {
     try {
       const saved = localStorage.getItem('BRIDGES_RESOURCES_DATA');
-      return saved ? JSON.parse(saved) : INITIAL_RESOURCES;
+      return saved ? JSON.parse(saved) : [];
     } catch (e) {
-      return INITIAL_RESOURCES;
+      return [];
     }
   });
 
@@ -436,8 +342,8 @@ export default function ResourcesView({ onNavigate, currentView }) {
             <tbody>
               {paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ padding: '40px 16px', textAlign: 'center', color: '#64748B' }}>
-                    Zero fleet resources found matching the specified filters.
+                  <td colSpan={8} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                    No fleet resources registered in database. Click "+ Add Resource" to register a fleet asset.
                   </td>
                 </tr>
               ) : (

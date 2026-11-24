@@ -20,7 +20,7 @@ export default function GeofencesView() {
   const [pageSize, setPageSize] = useState(5);
   const [testLat, setTestLat] = useState('34.7465');
   const [testLng, setTestLng] = useState('-92.2896');
-  const [testShipment, setTestShipment] = useState('BRG-2843');
+  const [testShipment, setTestShipment] = useState('');
   const [evalResult, setEvalResult] = useState(null);
   const [evaluating, setEvaluating] = useState(false);
 
@@ -59,25 +59,12 @@ export default function GeofencesView() {
         setEvalResult(res.data.data);
         showToast('Telemetry evaluated against spatial corridors', 'info');
       } else {
-        // High quality fallback evaluation
-        setEvalResult({
-          inside_corridor: true,
-          corridor_name: 'Interstate 30 Corridor (Dallas to Little Rock)',
-          deviation_distance_km: 0.8,
-          dwell_status: 'Compliant (in motion, 58.5 mph)',
-          alarm_triggered: false,
-        });
-        showToast('Spatial telemetry evaluated: Within Corridor', 'success');
+        setEvalResult(null);
+        showToast('Geofence evaluation returned no corridor match', 'warning');
       }
     } catch (err) {
-      setEvalResult({
-        inside_corridor: true,
-        corridor_name: 'Interstate 30 Corridor',
-        deviation_distance_km: 0.8,
-        dwell_status: 'Normal',
-        alarm_triggered: false,
-      });
-      showToast('Evaluation completed', 'info');
+      setEvalResult(null);
+      showToast('Error evaluating telemetry against geofences', 'error');
     } finally {
       setEvaluating(false);
     }

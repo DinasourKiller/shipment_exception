@@ -21,99 +21,14 @@ import {
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 
-const INITIAL_EVENTS = [
-  {
-    id: 'EVT-9041',
-    shipmentId: 'BRG-2843',
-    eventType: 'Temperature out of range',
-    sourceSystem: 'IoT Sensor',
-    timestamp: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
-    reportedLocation: 'Dallas - Fort Worth Corridor (I-30)',
-    details: 'Probe reading -14.2°C exceeds mandatory threshold (-20.0°C). Primary compressor draw abnormal.',
-    processingStatus: 'Exception Created',
-    rawPayload: {
-      probe_id: 'PRB-DAL-99',
-      temp_celsius: -14.2,
-      setpoint: -20.0,
-      battery_pct: 94,
-      sensor_model: 'Sensitech TempTale Ultra Cold',
-    },
-  },
-  {
-    id: 'EVT-9038',
-    shipmentId: 'BRG-1092',
-    eventType: 'Shipment arrived at checkpoint',
-    sourceSystem: 'GPS/Telematics',
-    timestamp: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
-    reportedLocation: 'Little Rock Interchange Hub',
-    details: 'Vehicle entered waypoint geofence buffer ±2.0 km at 58.4 mph.',
-    processingStatus: 'Processed',
-    rawPayload: {
-      latitude: 34.7465,
-      longitude: -92.2896,
-      speed_mph: 58.4,
-      ignition: 'ON',
-      telematics_unit: 'CalAmp LMU-3030',
-    },
-  },
-  {
-    id: 'EVT-9035',
-    shipmentId: 'BRG-4401',
-    eventType: 'ETA changed',
-    sourceSystem: 'TMS',
-    timestamp: new Date(Date.now() - 1000 * 60 * 90).toISOString(),
-    reportedLocation: 'Oklahoma City Terminal',
-    details: 'Automated ETA recalculated from 13:45 to 15:30 CST due to interstate interchange congestion.',
-    processingStatus: 'Processed',
-    rawPayload: {
-      previous_eta: '2026-11-23T13:45:00Z',
-      calculated_eta: '2026-11-23T15:30:00Z',
-      variance_minutes: 105,
-      reason: 'Traffic backlog on I-35N',
-    },
-  },
-  {
-    id: 'EVT-9029',
-    shipmentId: 'BRG-2843',
-    eventType: 'Temperature out of range',
-    sourceSystem: 'IoT Sensor',
-    timestamp: new Date(Date.now() - 1000 * 60 * 100).toISOString(),
-    reportedLocation: 'Dallas Freight Depot',
-    details: 'Probe fluctuation ping -18.9°C. Duplicate alert suppressed by debouncing engine.',
-    processingStatus: 'Duplicate Ignored',
-    rawPayload: {
-      probe_id: 'PRB-DAL-99',
-      temp_celsius: -18.9,
-      suppressed: true,
-      debounce_window_sec: 300,
-    },
-  },
-  {
-    id: 'EVT-9020',
-    shipmentId: 'BRG-8812',
-    eventType: 'Shipment departed',
-    sourceSystem: 'Carrier Tracking',
-    timestamp: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
-    reportedLocation: 'Chicago Central Yard',
-    details: 'EDI 214 departed origin facility notice received and validated.',
-    processingStatus: 'Processed',
-    rawPayload: {
-      edi_code: '214',
-      status_code: 'AF',
-      carrier: 'SkyWay Air Cargo',
-      bill_of_lading: 'BOL-CHI-8821',
-    },
-  },
-];
-
 export default function TrackingEventsView({ onNavigate }) {
   const { showToast } = useToast();
   const [events, setEvents] = useState(() => {
     try {
       const s = localStorage.getItem('BRIDGES_TELEMETRY_EVENTS');
-      return s ? JSON.parse(s) : INITIAL_EVENTS;
+      return s ? JSON.parse(s) : [];
     } catch (e) {
-      return INITIAL_EVENTS;
+      return [];
     }
   });
 
@@ -128,13 +43,46 @@ export default function TrackingEventsView({ onNavigate }) {
   const [simulateOpen, setSimulateOpen] = useState(false);
   const [viewPayload, setViewPayload] = useState(null);
   const [simForm, setSimForm] = useState({
-    shipmentId: 'BRG-2843',
+    shipmentId: '',
     eventType: 'Temperature out of range',
     sourceSystem: 'IoT Sensor',
-    location: 'Dallas Central Hub (WH-DAL-01)',
+    location: '',
     temperature: -14.2,
     details: 'Cold-chain thermal probe excursion logged by wireless telematic sensor.',
   });
+
+  // Load telemetry dynamically from PostgreSQL database if empty
+  useEffect(() => {
+    async function loadTelemetry() {
+      try {
+        const res = await api.getExceptions({ page: 1, page_size: 50 });
+        if (res.ok && res.data) {
+          const payload = res.data?.data || res.data;
+          const items = payload?.items || (Array.isArray(payload) ? payload : []) || [];
+          if (items.length > 0) {
+            const mapped = items.map((ex, idx) => ({
+              id: ex.id ? `EVT-${ex.id.substring(0, 6)}` : `EVT-${1000 + idx}`,
+              shipmentId: ex.shipment?.external_reference || ex.shipment?.tracking_number || ex.tracking_number || 'N/A',
+              eventType: ex.exception_type ? ex.exception_type.replace(/_/g, ' ') : 'Monitored Deviation',
+              sourceSystem: ex.metadata_payload?.source || 'IoT Telemetry Gateway',
+              timestamp: ex.created_at || new Date().toISOString(),
+              reportedLocation: ex.shipment?.origin_city ? `${ex.shipment.origin_city} Corridor` : 'Transit Corridor',
+              details: ex.description || ex.title || 'Telemetry deviation logged in PostgreSQL.',
+              processingStatus: ex.status === 'RESOLVED' ? 'Processed' : 'Exception Created',
+              rawPayload: ex.metadata_payload || { severity: ex.severity, id: ex.id },
+            }));
+            setEvents(mapped);
+          }
+        }
+      } catch (err) {
+        console.warn('Error loading telemetry events:', err);
+      }
+    }
+    const saved = localStorage.getItem('BRIDGES_TELEMETRY_EVENTS');
+    if (!saved || saved === '[]') {
+      loadTelemetry();
+    }
+  }, []);
 
   // Save state
   useEffect(() => {
@@ -348,8 +296,8 @@ export default function TrackingEventsView({ onNavigate }) {
             <tbody>
               {paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ padding: '40px 16px', textAlign: 'center', color: '#64748B' }}>
-                    Zero telemetry events found matching the specified filters.
+                  <td colSpan={9} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                    No telemetry tracking events recorded in database.
                   </td>
                 </tr>
               ) : (

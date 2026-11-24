@@ -25,13 +25,38 @@ export default function Header({ currentView, onNavigate }) {
   const searchContainerRef = useRef(null);
   const notificationContainerRef = useRef(null);
 
-  const [notificationItems, setNotificationItems] = useState([
-    { id: 1, type: 'critical', title: 'Thermal Breach Detected', time: '2m ago', desc: 'BRG-2843 temperature rose to -14.2°C (limit -20.0°C)', read: false, route: 'investigation' },
-    { id: 2, type: 'warning', title: 'Corridor Delay Warning', time: '14m ago', desc: 'Interstate I-40 congestion adds 45m to BRG-1092', read: false, route: 'geofences' },
-    { id: 3, type: 'info', title: 'SLA Settlement Completed', time: '1h ago', desc: 'Claim CLM-2026-004 settled at $1,250.00', read: false, route: 'claims' },
-  ]);
+  const [notificationItems, setNotificationItems] = useState([]);
 
   const unreadCount = notificationItems.filter((n) => !n.read).length;
+
+  // Load live notifications dynamically from backend
+  useEffect(() => {
+    async function loadNotifications() {
+      try {
+        const res = await api.getNotifications();
+        if (res.ok && res.data) {
+          const payload = res.data?.data || res.data;
+          const items = Array.isArray(payload) ? payload : payload?.items || [];
+          if (items.length > 0) {
+            setNotificationItems(
+              items.map((n) => ({
+                id: n.id,
+                type: (n.severity || n.type || 'info').toLowerCase(),
+                title: n.title || 'System Notification',
+                time: n.created_at ? new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent',
+                desc: n.message || n.desc || 'Operational event recorded in database.',
+                read: !!n.read,
+                route: n.action_route || 'exceptions',
+              }))
+            );
+          }
+        }
+      } catch (err) {
+        console.warn('Error loading notifications:', err);
+      }
+    }
+    loadNotifications();
+  }, []);
 
   // Monitor WebSocket status
   useEffect(() => {
@@ -509,38 +534,44 @@ export default function Header({ currentView, onNavigate }) {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
-                {notificationItems.map((n) => (
-                  <div
-                    key={n.id}
-                    onClick={() => {
-                      setNotificationItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
-                      if (n.route) {
-                        onNavigate(n.route);
-                        setNotificationsOpen(false);
-                      }
-                    }}
-                    style={{
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      background: n.read ? '#FAFAFA' : '#F8FAFC',
-                      borderLeft: `3px solid ${n.type === 'critical' ? '#EA341F' : n.type === 'warning' ? '#F59E0B' : '#18217E'}`,
-                      cursor: n.route ? 'pointer' : 'default',
-                      transition: 'background 0.15s ease',
-                      opacity: n.read ? 0.75 : 1,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, color: '#0F172A' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        {!n.read && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EA341F', display: 'inline-block' }} />}
-                        {n.title}
-                      </span>
-                      <span style={{ fontSize: 10, color: '#94A3B8', fontWeight: 400 }}>{n.time}</span>
-                    </div>
-                    <p style={{ margin: '3px 0 0', fontSize: 11, color: '#475569', lineHeight: 1.35 }}>
-                      {n.desc}
-                    </p>
+                {notificationItems.length === 0 ? (
+                  <div style={{ padding: '24px 12px', textAlign: 'center', color: '#94A3B8', fontSize: 12 }}>
+                    No unread notifications in database.
                   </div>
-                ))}
+                ) : (
+                  notificationItems.map((n) => (
+                    <div
+                      key={n.id}
+                      onClick={() => {
+                        setNotificationItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+                        if (n.route) {
+                          onNavigate(n.route);
+                          setNotificationsOpen(false);
+                        }
+                      }}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        background: n.read ? '#FAFAFA' : '#F8FAFC',
+                        borderLeft: `3px solid ${n.type === 'critical' ? '#EA341F' : n.type === 'warning' ? '#F59E0B' : '#18217E'}`,
+                        cursor: n.route ? 'pointer' : 'default',
+                        transition: 'background 0.15s ease',
+                        opacity: n.read ? 0.75 : 1,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, color: '#0F172A' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                          {!n.read && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EA341F', display: 'inline-block' }} />}
+                          {n.title}
+                        </span>
+                        <span style={{ fontSize: 10, color: '#94A3B8', fontWeight: 400 }}>{n.time}</span>
+                      </div>
+                      <p style={{ margin: '3px 0 0', fontSize: 11, color: '#475569', lineHeight: 1.35 }}>
+                        {n.desc}
+                      </p>
+                    </div>
+                  ))
+                )}
               </div>
 
               {/* Footer link to Notification Templates / Settings */}

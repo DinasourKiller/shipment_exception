@@ -48,19 +48,19 @@ export default function RecoveryView({ onNavigate }) {
   const [newPlan, setNewPlan] = useState({
     exception_id: '',
     plan_type: 'VEHICLE_REPLACEMENT',
-    carrier_code: 'CR-01',
-    carrier_name: 'Apex Logistics',
-    estimated_cost: 1750,
-    estimated_recovery_hours: 4.0,
-    instructions: 'Emergency cold-chain transfer to relief reefer BG-12 at Dallas Central Hub.',
+    carrier_code: '',
+    carrier_name: '',
+    estimated_cost: 0,
+    estimated_recovery_hours: 1.0,
+    instructions: '',
   });
 
   // Dispatch Form
   const [dispatchForm, setDispatchForm] = useState({
-    driver_name: 'Marcus Vance',
-    driver_phone: '+1 (555) 234-5678',
-    vehicle_plate: 'TX-492-RFR',
-    dispatch_notes: 'Relief driver en route to swap cargo and secure cold chain payload.',
+    driver_name: '',
+    driver_phone: '',
+    vehicle_plate: '',
+    dispatch_notes: '',
   });
 
   // Reject Form

@@ -17,144 +17,9 @@ import {
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 
-const SEED_AUDIT_LOGS = [
-  {
-    id: "AUD-1014",
-    timestamp: "2026-03-24 12:30:00",
-    action: "Resource Status Updated",
-    module: "Resources",
-    resource: "Vehicle FR-23 (CA-2311-CK)",
-    actor_email: "admin@gmail.com (Administrator)",
-    details: "Updated vehicle status to Active (On Route) and assigned driver Ethan Cole.",
-    hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1013",
-    timestamp: "2026-03-24 10:15:00",
-    action: "Exception Under Review",
-    module: "System",
-    resource: "EXC-1047 (Shipment BRG-2843)",
-    actor_email: "admin@gmail.com (Administrator)",
-    details: "Critical Cold Chain temperature escalation assigned to lead analyst.",
-    hash: "a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1012",
-    timestamp: "2026-03-23 15:20:00",
-    action: "User Profile Updated",
-    module: "Users",
-    resource: "USR-104 (Elena Rostova)",
-    actor_email: "admin@gmail.com (Administrator)",
-    details: "Modified administrative RBAC entitlements for dispatch routing.",
-    hash: "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1011",
-    timestamp: "2026-03-23 11:45:00",
-    action: "SLA Penalty Clause Activated",
-    module: "Settings",
-    resource: "SLA-RULE-04 (Thermal Excursion)",
-    actor_email: "system.daemon@bridges.internal",
-    details: "Auto-triggered $1,250 liquidated damages penalty clause on delayed reefer transit.",
-    hash: "c56b78a0a198c25790c1e8432367d8f34421118a8b11545672d24268ea8220de",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1010",
-    timestamp: "2026-03-22 17:05:00",
-    action: "Carrier Safety Endorsement Verified",
-    module: "Carriers",
-    resource: "Apex Intermodal Freight (CAR-04)",
-    actor_email: "admin@gmail.com (Administrator)",
-    details: "Validated $2M Comprehensive Reefer insurance coverage & safety rating audit.",
-    hash: "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1009",
-    timestamp: "2026-03-22 14:10:00",
-    action: "Spot Recovery Tender Awarded",
-    module: "Carriers",
-    resource: "TDR-REC-8921 (BRG-2843)",
-    actor_email: "dispatch.lead@bridges.internal",
-    details: "Awarded emergency reefer swap to Continental Express ($1,850.00).",
-    hash: "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1008",
-    timestamp: "2026-03-21 09:30:00",
-    action: "IoT Telemetry Gateway Handshake",
-    module: "System",
-    resource: "GW-REEFER-04 (Corridor I-80)",
-    actor_email: "iot.telemetry@bridges.internal",
-    details: "Correlated sensor ping stream: ambient 28.5°C, cargo core -14.2°C.",
-    hash: "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1007",
-    timestamp: "2026-03-20 18:22:00",
-    action: "e-POD Digital Consignment Signed",
-    module: "Resources",
-    resource: "SHP-9821-EXP (BioPharma Cryo)",
-    actor_email: "driver.sam@continental.com",
-    details: "Cryptographic stylus signature validated at Dallas Central Hub receiving dock.",
-    hash: "8f434346648f6b96df89dda901c5176b10e6d059612d559c499db38ce0ac0215",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1006",
-    timestamp: "2026-03-19 22:00:00",
-    action: "Merkle Tree Root Node Re-indexed",
-    module: "System",
-    resource: "BLOCK-MERKLE-241",
-    actor_email: "admin@gmail.com (Administrator)",
-    details: "Zero chain drift detected across 1,420 historical cryptographic audit blocks.",
-    hash: "ecd71870d1963316a97e3ac3408c9835ad8cf0f3c1bc703527c30265534f75ae",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1005",
-    timestamp: "2026-03-18 16:40:00",
-    action: "Multi-Factor Auth Revocation Overridden",
-    module: "Users",
-    resource: "USR-109 (Marcus Vance)",
-    actor_email: "admin@gmail.com (Administrator)",
-    details: "Emergency bypass granted for crisis control room active shift handoff.",
-    hash: "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1004",
-    timestamp: "2026-03-17 11:15:00",
-    action: "Dynamic Corridor Geofence Created",
-    module: "System",
-    resource: "GEO-MOUNTAIN-KNOT-02",
-    actor_email: "dispatch.planner@bridges.internal",
-    details: "Configured 15-minute maximum dwell corridor buffer along Interstate 40.",
-    hash: "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
-    status: "Verified",
-  },
-  {
-    id: "AUD-1003",
-    timestamp: "2026-03-16 14:50:00",
-    action: "Carrier Rate Agreement Committed",
-    module: "Carriers",
-    resource: "SkyWay Air Cargo (CAR-03)",
-    actor_email: "admin@gmail.com (Administrator)",
-    details: "Published revised cold-chain reefer spot fee schedule ($3.45/mile base rate).",
-    hash: "cf5b16a7788a455546e651b1b70e021a1f59fced7d3e730961fb3424282f500c",
-    status: "Verified",
-  },
-];
-
 export default function AuditView() {
   const { showToast } = useToast();
-  const [logs, setLogs] = useState(SEED_AUDIT_LOGS);
+  const [logs, setLogs] = useState([]);
   const [search, setSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState('ALL');
   const [page, setPage] = useState(1);
@@ -162,7 +27,7 @@ export default function AuditView() {
   const [verifying, setVerifying] = useState(false);
   const [verificationResult, setVerificationResult] = useState({
     verified: true,
-    total_blocks: 124,
+    total_blocks: 0,
     algorithm: 'SHA-256 Merkle Chain',
     tamper_detected: false,
     last_verified: new Date().toLocaleTimeString(),
@@ -175,8 +40,9 @@ export default function AuditView() {
   async function loadAuditLogs() {
     try {
       const res = await api.getAuditLogs({ limit: 50 });
-      if (res.ok && res.data?.data) {
-        const raw = res.data.data.items || res.data.data;
+      if (res.ok && res.data) {
+        const payload = res.data?.data || res.data;
+        const raw = payload?.items || (Array.isArray(payload) ? payload : []) || [];
         if (Array.isArray(raw) && raw.length > 0) {
           const formatted = raw.map((item, idx) => ({
             id: item.id ? `AUD-${item.id}` : `AUD-${1000 + idx}`,
@@ -190,11 +56,16 @@ export default function AuditView() {
             status: 'Verified',
           }));
           setLogs(formatted);
+          setVerificationResult((prev) => ({ ...prev, total_blocks: formatted.length }));
           return;
         }
       }
+      setLogs([]);
+      setVerificationResult((prev) => ({ ...prev, total_blocks: 0 }));
     } catch (e) {
       console.warn('Backend audit logs endpoint check returned fallback state:', e);
+      setLogs([]);
+      setVerificationResult((prev) => ({ ...prev, total_blocks: 0 }));
     }
   }
 

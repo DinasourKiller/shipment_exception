@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
@@ -19,35 +19,19 @@ import {
   Calendar,
   History,
   DoorOpen,
+  MapPin,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 
-const INITIAL_BAYS = [
-  { id: 1, type: 'Refrigerated Cold Bay', truck: 'Empty', temp: 'N/A', status: 'Available', appointment: '14:00 - Door 1' },
-  { id: 2, type: 'Refrigerated Bay', truck: 'Empty', temp: 'N/A', status: 'Available', appointment: '15:30 - Door 2' },
-  { id: 3, type: 'Standard Dry Bay', truck: 'Empty', temp: 'N/A', status: 'Available', appointment: '16:00 - Door 3' },
-  { id: 4, type: 'Heavy Cargo Bay', truck: 'Empty', temp: 'N/A', status: 'Available', appointment: '16:30 - Door 4' },
-  { id: 5, type: 'Cross-Dock Express', truck: 'Empty', temp: 'N/A', status: 'Available', appointment: '17:00 - Door 5' },
-  { id: 6, type: 'Standard Dry Bay', truck: 'Empty', temp: 'N/A', status: 'Available', appointment: '17:30 - Door 6' },
-  { id: 7, type: 'Standard Dry Bay', truck: 'Empty', temp: 'N/A', status: 'Available', appointment: '18:00 - Door 7' },
-  { id: 8, type: 'Inspection & Quarantine', truck: 'Empty', temp: 'N/A', status: 'Available', appointment: '18:30 - Door 8' },
-];
-
-const INITIAL_HISTORY = [
-  { id: 'ACT-901', timestamp: 'Today, 02:15 PM', type: 'Arrival Milestone', consignment: 'BRG-2843', dock: 'Door #1', actor: 'Gate Scanner #2', details: 'Inbound tractor BG-12 checked in at gate. Arrival milestone timestamped.' },
-  { id: 'ACT-902', timestamp: 'Today, 01:45 PM', type: 'Readiness Change', consignment: 'BRG-4401', dock: 'Door #8', actor: 'Cold-Chain Lead', details: 'Auxiliary pre-cooling completed. Temperature verified at -20.2°C (Ready for Loading).' },
-  { id: 'ACT-903', timestamp: 'Today, 12:30 PM', type: 'Dock Assignment', consignment: 'BRG-1092', dock: 'Door #3', actor: 'Dock Supervisor', details: 'Door #3 allocated to Continental Express for produce loading.' },
-  { id: 'ACT-904', timestamp: 'Today, 11:10 AM', type: 'Departure Milestone', consignment: 'BRG-9021', dock: 'Door #5', actor: 'Dispatch Operator', details: 'Trailer sealed (Seal #SL-88412). Departure handover signed and released.' },
-  { id: 'ACT-905', timestamp: 'Today, 10:00 AM', type: 'Reschedule', consignment: 'BRG-7712', dock: 'Door #2', actor: 'Warehouse Coordinator', details: 'Inbound slot rescheduled from 10:30 AM to 03:00 PM due to highway congestion.' },
-];
-
 export default function WarehouseView({ onNavigate, activeTab: initialTab = 'overview' }) {
   const { showToast } = useToast();
-  const [docks, setDocks] = useState(INITIAL_BAYS);
+  const [shipments, setShipments] = useState([]);
+  const [docks, setDocks] = useState([]);
   const [tab, setTab] = useState(initialTab || 'overview');
-  const [historyList, setHistoryList] = useState(INITIAL_HISTORY);
-  const [loading, setLoading] = useState(false);
+  const [historyList, setHistoryList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedFacility, setSelectedFacility] = useState('');
 
   // Reschedule Dock Appointment Modal
   const [rescheduleModalOpen, setRescheduleModalOpen] = useState(false);
@@ -70,40 +54,120 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
     }
   }, [initialTab]);
 
-  useEffect(() => {
-    async function loadWarehouseData() {
-      setLoading(true);
-      try {
-        const res = await api.getShipments({ page_size: 20 });
-        if (res.ok && res.data?.data) {
-          const items = res.data.data.items || res.data.data || [];
-          if (items.length > 0) {
-            setDocks((prev) =>
-              prev.map((d, idx) => {
-                const s = items[idx];
-                if (!s) return { ...d, truck: 'Empty', status: 'Available', temp: 'N/A' };
-                const meta = s.raw_metadata || {};
-                const tempStr = meta.temperature_celsius !== undefined ? `${meta.temperature_celsius}°C` : 'Ambient';
-                const isCrit = (s.status || '').toUpperCase() === 'DELAYED' || (meta.temperature_celsius !== undefined && meta.temperature_celsius > -18 && meta.temperature_celsius < 0);
-                return {
-                  ...d,
-                  truck: `${s.tracking_number || s.external_reference} (${s.origin_city || 'Inbound'})`,
-                  temp: tempStr,
-                  status: isCrit ? 'Emergency Triage Intercept' : (s.status || 'Active Bay Transfer'),
-                  consignmentRef: s.tracking_number || s.external_reference,
-                };
-              })
-            );
-          }
+  // Load live shipments from database
+  const loadWarehouseData = async () => {
+    setLoading(true);
+    try {
+      const res = await api.getShipments({ page_size: 100 });
+      if (res.ok && res.data) {
+        const payload = res.data?.data || res.data;
+        const items = payload?.items || (Array.isArray(payload) ? payload : []) || [];
+        setShipments(items);
+
+        // Derive facilities from shipments
+        const cities = Array.from(
+          new Set(
+            items
+              .flatMap((s) => [s.origin_city, s.destination_city])
+              .filter((c) => c && typeof c === 'string' && c.trim().length > 0)
+          )
+        );
+
+        if (cities.length > 0 && !selectedFacility) {
+          setSelectedFacility(cities[0]);
         }
-      } catch (e) {
-        console.warn('Error loading dynamic warehouse data:', e);
-      } finally {
-        setLoading(false);
+
+        // Build dynamic docks from active shipments
+        if (items.length > 0) {
+          const generatedDocks = items.slice(0, 8).map((s, idx) => {
+            const meta = s.raw_metadata || {};
+            const tempStr = meta.temperature_celsius !== undefined ? `${meta.temperature_celsius}°C` : 'Ambient';
+            const isDelayed = (s.status || '').toUpperCase() === 'DELAYED';
+            return {
+              id: idx + 1,
+              type: s.transport_mode === 'AIR' ? 'Air Cargo Intercept Bay' : idx % 2 === 0 ? 'Refrigerated Cold Bay' : 'Standard Freight Dock',
+              truck: `${s.external_reference || s.tracking_number} (${s.carrier_code || 'Carrier'})`,
+              temp: tempStr,
+              status: isDelayed ? 'Emergency Triage Intercept' : (s.status || 'Active Transfer'),
+              consignmentRef: s.external_reference || s.tracking_number,
+              appointment: `${12 + idx}:00 - Door ${idx + 1}`,
+              shipmentData: s,
+            };
+          });
+          setDocks(generatedDocks);
+        } else {
+          setDocks([]);
+        }
+      } else {
+        setShipments([]);
+        setDocks([]);
       }
+    } catch (e) {
+      console.warn('Error loading dynamic warehouse data:', e);
+      setShipments([]);
+      setDocks([]);
+    } finally {
+      setLoading(false);
     }
+  };
+
+  useEffect(() => {
     loadWarehouseData();
   }, []);
+
+  // Unique list of facilities derived purely from database records
+  const availableFacilities = useMemo(() => {
+    const set = new Set();
+    shipments.forEach((s) => {
+      if (s.origin_city) set.add(s.origin_city.trim());
+      if (s.destination_city) set.add(s.destination_city.trim());
+    });
+    return Array.from(set).sort();
+  }, [shipments]);
+
+  // Filter shipments for the selected facility
+  const facilityShipments = useMemo(() => {
+    if (!selectedFacility) return shipments;
+    return shipments.filter(
+      (s) => s.origin_city === selectedFacility || s.destination_city === selectedFacility
+    );
+  }, [shipments, selectedFacility]);
+
+  // Derived readiness ledger items purely from PostgreSQL shipments
+  const readinessItems = useMemo(() => {
+    const list = facilityShipments.length > 0 ? facilityShipments : shipments;
+    return list.slice(0, 6).map((s) => {
+      const meta = s.raw_metadata || {};
+      const tempVal = meta.temperature_celsius;
+      const targetStr = tempVal !== undefined ? (tempVal < 0 ? '-20.0°C' : '+4.0°C') : 'Ambient';
+      const actualStr = tempVal !== undefined ? `${tempVal}°C` : 'Ambient';
+      const isPassed = (s.status || '').toUpperCase() !== 'DELAYED' && (tempVal === undefined || tempVal <= -18 || (tempVal > 0 && tempVal <= 8));
+
+      return {
+        ref: s.external_reference || s.tracking_number || `SHP-${s.id?.substring(0, 6)}`,
+        cargo: s.cargo_description || `${s.transport_mode || 'Intermodal'} Freight Load`,
+        target: targetStr,
+        actual: actualStr,
+        arrival: s.status === 'DELIVERED' ? 'Arrived (Complete)' : 'Inbound to Gate',
+        loading: s.status === 'IN_TRANSIT' ? 'In Transit / Staged' : s.status || 'Staging',
+        departure: s.estimated_delivery ? new Date(s.estimated_delivery).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Scheduled',
+        status: isPassed ? 'Passed' : 'Action Needed',
+      };
+    });
+  }, [facilityShipments, shipments]);
+
+  // Dynamic capacity calculations
+  const inboundCount = useMemo(() => {
+    if (!selectedFacility) return shipments.length;
+    return shipments.filter((s) => s.destination_city === selectedFacility).length;
+  }, [shipments, selectedFacility]);
+
+  const outboundCount = useMemo(() => {
+    if (!selectedFacility) return 0;
+    return shipments.filter((s) => s.origin_city === selectedFacility).length;
+  }, [shipments, selectedFacility]);
+
+  const activeBaysCount = docks.filter((d) => d.truck && d.truck !== 'Empty').length;
 
   const handleOpenReschedule = (dock) => {
     setSelectedDock(dock);
@@ -122,10 +186,10 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
       )
     );
 
-    // Record in history audit log
+    // Record in dynamic history audit log
     const newEntry = {
-      id: `ACT-${Date.now().toString().slice(-3)}`,
-      timestamp: 'Just now',
+      id: `ACT-${Date.now().toString().slice(-4)}`,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       type: 'Reschedule',
       consignment: selectedDock.truck !== 'Empty' ? selectedDock.truck : 'Reserved Inbound',
       dock: `Door #${selectedDock.id}`,
@@ -147,8 +211,8 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
     if (!verifyingItem) return;
 
     const newEntry = {
-      id: `ACT-${Date.now().toString().slice(-3)}`,
-      timestamp: 'Just now',
+      id: `ACT-${Date.now().toString().slice(-4)}`,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       type: 'Readiness Verification',
       consignment: verifyingItem.ref,
       dock: 'Inspection Bay',
@@ -161,71 +225,99 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
     setVerifyModalOpen(false);
   };
 
+  const facilityDisplayName = selectedFacility
+    ? `${selectedFacility} Logistics Hub`
+    : 'No Facility Records in Database';
+
   return (
     <div style={{ padding: '20px 24px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 20 }}>
-      {/* Banner */}
-      <div style={{ background: '#FFFFFF', padding: '18px 24px', borderRadius: 12, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      {/* Dynamic Facility Header & Switcher */}
+      <div style={{ background: '#FFFFFF', padding: '18px 24px', borderRadius: 12, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-              Dallas Central Logistics Hub (WH-DAL-01)
+              {facilityDisplayName}
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
-              Facility Active
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: selectedFacility ? '#EEF2FF' : '#F1F5F9', color: selectedFacility ? '#18217E' : '#64748B', border: '1px solid #C7D2FE' }}>
+              {selectedFacility ? 'Facility Active' : 'No Data'}
             </span>
           </div>
           <p style={{ margin: '5px 0 0', fontSize: 12.5, color: '#64748B' }}>
-            Facility capacity, dock doors, arrival/loading/departure milestones, shipment loading readiness, and activity history.
+            Live facility capacity, dock doors, arrival/loading/departure milestones, shipment loading readiness, and activity history.
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {availableFacilities.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <MapPin size={14} color="#18217E" />
+              <select
+                value={selectedFacility}
+                onChange={(e) => setSelectedFacility(e.target.value)}
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#0F172A',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {availableFacilities.map((city) => (
+                  <option key={city} value={city}>
+                    {city} Hub
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <button
-            onClick={() => setVerifyModalOpen(true)}
+            onClick={loadWarehouseData}
             style={{
-              padding: '8px 16px',
+              padding: '7px 12px',
               borderRadius: 8,
-              background: '#18217E',
-              color: '#FFFFFF',
-              border: 'none',
+              background: '#F8FAFC',
+              color: '#334155',
+              border: '1px solid #CBD5E1',
               fontSize: 12,
-              fontWeight: 700,
+              fontWeight: 600,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: 6,
-              boxShadow: '0 1px 2px rgba(24, 33, 126, 0.15)',
+              gap: 5,
             }}
+            title="Refresh database records"
           >
-            <CheckCircle2 size={15} />
-            <span>Verify Shipment Readiness</span>
+            <RefreshCw size={14} className={loading ? 'spin' : ''} />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {/* Sub-Tabs Navigation (Strictly: Dashboard, Warehouse Readiness, Dock Scheduling, Activity History) */}
-      <div style={{ display: 'flex', gap: 8, background: '#FFFFFF', padding: '6px 10px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+      {/* Warehouse Navigation Tabs */}
+      <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #E2E8F0' }}>
         {[
-          { id: 'overview', label: 'Dashboard' },
-          { id: 'readiness', label: 'Warehouse Readiness' },
-          { id: 'docks', label: 'Dock Scheduling' },
-          { id: 'history', label: 'Activity History' },
-          // { id: 'picking', label: 'Picking & Pallet Staging' }, // Commented out per SEM spec
-          // { id: 'diverted', label: 'Diverted Freight Intake' }, // Commented out per SEM spec
+          { id: 'overview', label: 'Facility Dashboard & Capacity' },
+          { id: 'readiness', label: `Loading Readiness Ledger (${readinessItems.length})` },
+          { id: 'docks', label: `Dock Door Operations (${docks.length})` },
+          { id: 'history', label: `Facility Activity History (${historyList.length})` },
         ].map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
             style={{
-              padding: '6px 16px',
-              borderRadius: 6,
-              border: 'none',
-              fontSize: 12,
+              padding: '8px 16px',
+              fontSize: 12.5,
               fontWeight: 700,
+              borderRadius: '6px 6px 0 0',
+              border: 'none',
               cursor: 'pointer',
-              background: tab === t.id ? '#18217E' : 'transparent',
-              color: tab === t.id ? '#FFFFFF' : '#64748B',
-              transition: 'all 0.15s ease',
+              background: tab === t.id ? '#FFFFFF' : 'transparent',
+              color: tab === t.id ? '#18217E' : '#64748B',
+              borderBottom: tab === t.id ? '3px solid #18217E' : '3px solid transparent',
             }}
           >
             {t.label}
@@ -239,57 +331,77 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
             <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Facility Capacity</span>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>84.2% Occupied</div>
-              <span style={{ fontSize: 11, color: '#94A3B8' }}>2,450 / 3,000 pallet slots</span>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                {shipments.length > 0 ? `${Math.min(100, Math.round((facilityShipments.length / shipments.length) * 100))}% Load Factor` : '0% Occupied'}
+              </div>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>
+                {facilityShipments.length > 0 ? `${facilityShipments.length} active shipments handled` : 'No shipment load data in database'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#059669', textTransform: 'uppercase' }}>Active Dock Doors</span>
               <div style={{ fontSize: 22, fontWeight: 800, color: '#059669', marginTop: 4 }}>
-                {docks.filter((d) => d.truck !== 'Empty').length} / {docks.length} Bays Active
+                {activeBaysCount} / {docks.length || 0} Doors Active
               </div>
-              <span style={{ fontSize: 11, color: '#94A3B8' }}>Turnaround: 38 mins avg</span>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>
+                {docks.length > 0 ? 'Assigned to active consignments' : 'No active dock door records'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#2563EB', textTransform: 'uppercase' }}>Inbound Freight Today</span>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>18 Trailers</div>
-              <span style={{ fontSize: 11, color: '#94A3B8' }}>14 completed • 4 pending gate</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#2563EB', textTransform: 'uppercase' }}>Inbound Consignments</span>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+                {inboundCount} Loads
+              </div>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>
+                {inboundCount > 0 ? 'Routed to this facility' : 'No inbound records in database'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#7C3AED', textTransform: 'uppercase' }}>Outbound Dispatches</span>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>12 Trailers</div>
-              <span style={{ fontSize: 11, color: '#94A3B8' }}>100% cold-chain compliant</span>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+                {outboundCount} Loads
+              </div>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>
+                {outboundCount > 0 ? 'Dispatched from origin facility' : 'No outbound records in database'}
+              </span>
             </div>
           </div>
 
           {/* Quick summary of bays */}
           <div style={{ background: '#FFFFFF', padding: '18px 22px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
             <h3 style={{ margin: '0 0 12px 0', fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
-              Dock Door Status &amp; Bay Operations (Doors 1–8)
+              Dock Door Status &amp; Bay Operations
             </h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
-              {docks.map((d) => (
-                <div key={d.id} style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <strong>Door #{d.id}</strong>
-                    <span style={{ fontSize: 10.5, fontWeight: 700, color: d.truck !== 'Empty' ? '#18217E' : '#166534' }}>
-                      {d.truck !== 'Empty' ? 'Occupied' : 'Available'}
-                    </span>
+            {docks.length === 0 ? (
+              <div style={{ padding: '36px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                No dock door operations or bay assignments available in database.
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                {docks.map((d) => (
+                  <div key={d.id} style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                      <strong>Door #{d.id}</strong>
+                      <span style={{ fontSize: 10.5, fontWeight: 700, color: d.truck !== 'Empty' ? '#18217E' : '#166534' }}>
+                        {d.truck !== 'Empty' ? 'Occupied' : 'Available'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>{d.type}</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {d.truck}
+                    </div>
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>{d.type}</div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {d.truck}
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* TAB 2: WAREHOUSE READINESS (Arrival, loading, departure milestones; verify shipment loading readiness) */}
+      {/* TAB 2: WAREHOUSE READINESS (Arrival, loading, departure milestones) */}
       {tab === 'readiness' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ background: '#FFFFFF', padding: '18px 22px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
@@ -298,131 +410,139 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
               <span>Milestone Monitoring &amp; Loading Readiness Ledger</span>
             </h3>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
-              {[
-                { ref: 'BRG-2843', cargo: 'Cryo-Vaccine Biopharma', target: '-20.0°C', actual: '-21.4°C', arrival: '11:15 AM (Done)', loading: 'In Progress (85%)', departure: 'Planned 14:30', status: 'Passed' },
-                { ref: 'BRG-1092', cargo: 'Fresh Chilled Produce', target: '+3.0°C', actual: '+3.1°C', arrival: '12:00 PM (Done)', loading: 'Ready for Staging', departure: 'Planned 15:00', status: 'Passed' },
-                { ref: 'BRG-4401', cargo: 'Specialty Enzyme Payload', target: '-15.0°C', actual: '-12.0°C', arrival: '12:45 PM (Done)', loading: 'Pre-Cool Required', departure: 'Planned 16:15', status: 'Action Needed' },
-              ].map((item, idx) => (
-                <div key={idx} style={{ background: '#F8FAFC', padding: '16px', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 12, fontWeight: 800, color: '#18217E' }}>{item.ref}</span>
-                      <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: item.status === 'Passed' ? '#DCFCE7' : '#FEF3C7', color: item.status === 'Passed' ? '#15803D' : '#B45309' }}>
-                        {item.status}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 4 }}>{item.cargo}</div>
+            {readinessItems.length === 0 ? (
+              <div style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                No shipment loading readiness records available in database.
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+                {readinessItems.map((item, idx) => (
+                  <div key={idx} style={{ background: '#F8FAFC', padding: '16px', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 12, fontWeight: 800, color: '#18217E' }}>{item.ref}</span>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: item.status === 'Passed' ? '#DCFCE7' : '#FEF3C7', color: item.status === 'Passed' ? '#15803D' : '#B45309' }}>
+                          {item.status}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 4 }}>{item.cargo}</div>
 
-                    <div style={{ marginTop: 10, fontSize: 12, color: '#475569', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <div>&bull; Arrival Milestone: <strong>{item.arrival}</strong></div>
-                      <div>&bull; Loading Milestone: <strong>{item.loading}</strong></div>
-                      <div>&bull; Departure Milestone: <strong>{item.departure}</strong></div>
-                      <div>&bull; Temp Core: <strong>{item.actual}</strong> (Spec: {item.target})</div>
+                      <div style={{ marginTop: 10, fontSize: 12, color: '#475569', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div>&bull; Arrival Milestone: <strong>{item.arrival}</strong></div>
+                        <div>&bull; Loading Milestone: <strong>{item.loading}</strong></div>
+                        <div>&bull; Departure Milestone: <strong>{item.departure}</strong></div>
+                        <div>&bull; Temp Core: <strong>{item.actual}</strong> (Spec: {item.target})</div>
+                      </div>
                     </div>
+
+                    <button
+                      onClick={() => handleOpenVerify(item)}
+                      style={{
+                        marginTop: 14,
+                        padding: '7px 12px',
+                        borderRadius: 6,
+                        background: '#18217E',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Verify Loading Readiness &amp; Seals
+                    </button>
                   </div>
-
-                  <button
-                    onClick={() => handleOpenVerify(item)}
-                    style={{
-                      marginTop: 14,
-                      padding: '7px 12px',
-                      borderRadius: 6,
-                      background: '#18217E',
-                      color: '#FFFFFF',
-                      border: 'none',
-                      fontSize: 11.5,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Verify Loading Readiness &amp; Seals
-                  </button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* TAB 3: DOCK SCHEDULING (Availability, utilization, reschedule dock appointments) */}
+      {/* TAB 3: DOCK SCHEDULING (Availability, utilization, reschedule controls) */}
       {tab === 'docks' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FFFFFF', padding: '14px 20px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
-                Dock Door Schedule &amp; Bay Utilization (Doors 1–8)
+                Dock Door Schedule &amp; Bay Operations ({docks.length} Doors)
               </h3>
               <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
                 Real-time appointment schedule, occupied tractors, and reschedule controls.
               </p>
             </div>
             <div style={{ fontSize: 12, color: '#166534', fontWeight: 700 }}>
-              Utilization Rate: 62.5% Optimal
+              {docks.length > 0 ? `${activeBaysCount} Active / ${docks.length} Total Bays` : '0 Doors Active'}
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-            {docks.map((d) => {
-              const isOccupied = d.truck !== 'Empty';
-              return (
-                <div
-                  key={d.id}
-                  className="panel"
-                  style={{
-                    borderTop: `4px solid ${isOccupied ? '#18217E' : '#10B981'}`,
-                    padding: '16px 18px',
-                    background: '#FFFFFF',
-                    borderRadius: 10,
-                    border: '1px solid #E2E8F0',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                      <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>Door #{d.id}</span>
-                      <span style={{ fontSize: 10.5, fontWeight: 700, color: isOccupied ? '#18217E' : '#166534', background: isOccupied ? '#EEF2FF' : '#EAF7EE', padding: '2px 8px', borderRadius: 4 }}>
-                        {isOccupied ? 'Occupied' : 'Available'}
-                      </span>
-                    </div>
-
-                    <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 6 }}>{d.type}</div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {d.truck}
-                    </div>
-
-                    <div style={{ fontSize: 11.5, color: '#1E40AF', background: '#EFF6FF', padding: '4px 8px', borderRadius: 4, marginBottom: 10 }}>
-                      <Calendar size={12} style={{ display: 'inline', marginRight: 4 }} />
-                      <span>Appt: <strong>{d.appointment || 'Open'}</strong></span>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => handleOpenReschedule(d)}
+          {docks.length === 0 ? (
+            <div style={{ background: '#FFFFFF', padding: '40px 16px', borderRadius: 10, border: '1px solid #E2E8F0', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+              No dock door operations available in database.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
+              {docks.map((d) => {
+                const isOccupied = d.truck !== 'Empty';
+                return (
+                  <div
+                    key={d.id}
+                    className="panel"
                     style={{
-                      padding: '6px 12px',
-                      borderRadius: 6,
-                      border: '1px solid #CBD5E1',
+                      borderTop: `4px solid ${isOccupied ? '#18217E' : '#10B981'}`,
+                      padding: '16px 18px',
                       background: '#FFFFFF',
-                      fontSize: 11.5,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      color: '#18217E',
-                      width: '100%',
+                      borderRadius: 10,
+                      border: '1px solid #E2E8F0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
                     }}
                   >
-                    Reschedule Appointment
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                        <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>Door #{d.id}</span>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, color: isOccupied ? '#18217E' : '#166534', background: isOccupied ? '#EEF2FF' : '#EAF7EE', padding: '2px 8px', borderRadius: 4 }}>
+                          {isOccupied ? 'Occupied' : 'Available'}
+                        </span>
+                      </div>
+
+                      <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 6 }}>{d.type}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {d.truck}
+                      </div>
+
+                      <div style={{ fontSize: 11.5, color: '#1E40AF', background: '#EFF6FF', padding: '4px 8px', borderRadius: 4, marginBottom: 10 }}>
+                        <Calendar size={12} style={{ display: 'inline', marginRight: 4 }} />
+                        <span>Appt: <strong>{d.appointment || 'Open'}</strong></span>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => handleOpenReschedule(d)}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 6,
+                        border: '1px solid #CBD5E1',
+                        background: '#FFFFFF',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        color: '#18217E',
+                        width: '100%',
+                      }}
+                    >
+                      Reschedule Appointment
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
-      {/* TAB 4: ACTIVITY HISTORY (Readiness status changes, Dock assignment history, Arrival/loading/departure audit log) */}
+      {/* TAB 4: ACTIVITY HISTORY */}
       {tab === 'history' && (
         <div style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
           <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -432,7 +552,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                 <span>Facility Activity History &amp; Audit Log</span>
               </h3>
               <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
-                Chronological ledger of readiness status changes, dock assignments, and arrival/loading/departure milestone verifications.
+                Chronological ledger of readiness status changes, dock assignments, and milestone verifications.
               </p>
             </div>
           </div>
@@ -451,23 +571,31 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                 </tr>
               </thead>
               <tbody>
-                {historyList.map((h) => (
-                  <tr key={h.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#18217E' }}>
-                      {h.id}
+                {historyList.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ padding: '36px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                      No facility activity history records found in database.
                     </td>
-                    <td style={{ padding: '12px 16px', color: '#64748B' }}>{h.timestamp}</td>
-                    <td style={{ padding: '12px 16px' }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#EEF2FF', color: '#18217E' }}>
-                        {h.type}
-                      </span>
-                    </td>
-                    <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>{h.consignment}</td>
-                    <td style={{ padding: '12px 16px', color: '#334155' }}>{h.dock}</td>
-                    <td style={{ padding: '12px 16px', color: '#475569' }}>{h.actor}</td>
-                    <td style={{ padding: '12px 16px', color: '#334155', maxWidth: 300 }}>{h.details}</td>
                   </tr>
-                ))}
+                ) : (
+                  historyList.map((h) => (
+                    <tr key={h.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#18217E' }}>
+                        {h.id}
+                      </td>
+                      <td style={{ padding: '12px 16px', color: '#64748B' }}>{h.timestamp}</td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#EEF2FF', color: '#18217E' }}>
+                          {h.type}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>{h.consignment}</td>
+                      <td style={{ padding: '12px 16px', color: '#334155' }}>{h.dock}</td>
+                      <td style={{ padding: '12px 16px', color: '#475569' }}>{h.actor}</td>
+                      <td style={{ padding: '12px 16px', color: '#334155', maxWidth: 300 }}>{h.details}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -479,43 +607,43 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
         <Modal
           isOpen={rescheduleModalOpen}
           onClose={() => setRescheduleModalOpen(false)}
-          title={`Reschedule Dock #${selectedDock.id} Appointment`}
-          maxWidth={460}
+          title={`Reschedule Appointment: Door #${selectedDock.id}`}
         >
           <form onSubmit={handleRescheduleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ background: '#F8FAFC', padding: '10px 14px', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12 }}>
-              <div>Current Assignment: <strong>{selectedDock.truck}</strong></div>
-              <div style={{ marginTop: 2 }}>Current Slot: <strong>{selectedDock.appointment}</strong></div>
-            </div>
-
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                New Appointment Window *
+                Current Bay Assignment
               </label>
-              <select
-                value={rescheduleForm.new_time}
-                onChange={(e) => setRescheduleForm({ ...rescheduleForm, new_time: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-              >
-                <option value="15:00">15:00 CST</option>
-                <option value="16:00">16:00 CST</option>
-                <option value="16:30">16:30 CST</option>
-                <option value="17:00">17:00 CST</option>
-                <option value="18:00">18:00 CST</option>
-                <option value="19:30">19:30 CST</option>
-              </select>
+              <div style={{ padding: '8px 12px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12, fontWeight: 600, color: '#0F172A' }}>
+                {selectedDock.truck} &bull; {selectedDock.type}
+              </div>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Reason for Rescheduling
+                New Appointment Time
               </label>
               <input
                 type="text"
+                value={rescheduleForm.new_time}
+                onChange={(e) => setRescheduleForm({ ...rescheduleForm, new_time: e.target.value })}
+                placeholder="e.g. 17:30"
+                style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 13 }}
                 required
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Reschedule Reason
+              </label>
+              <textarea
                 value={rescheduleForm.reason}
                 onChange={(e) => setRescheduleForm({ ...rescheduleForm, reason: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                placeholder="Operational justification for slot amendment..."
+                rows={3}
+                style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                required
               />
             </div>
 
@@ -523,13 +651,13 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
               <button
                 type="button"
                 onClick={() => setRescheduleModalOpen(false)}
-                style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}
+                style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#18217E', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Confirm Reschedule
               </button>
@@ -538,52 +666,52 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
         </Modal>
       )}
 
-      {/* MODAL: Verify Loading Readiness */}
-      {verifyModalOpen && (
+      {/* MODAL: Verify Shipment Loading Readiness */}
+      {verifyModalOpen && verifyingItem && (
         <Modal
           isOpen={verifyModalOpen}
           onClose={() => setVerifyModalOpen(false)}
-          title="Verify Consignment Loading Readiness"
-          maxWidth={500}
+          title={`Verify Loading Readiness: ${verifyingItem.ref}`}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
-              Confirm milestone completion, tamper-evident security seal integrity, and thermal pre-conditioning before trailer loading.
-            </p>
-
-            <div style={{ background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckSquare size={16} color="#15803D" />
-                <span>Arrival Milestone Logged &amp; Verified</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckSquare size={16} color="#15803D" />
-                <span>Pre-Cooling Target Reached (-20°C Reefer Spec)</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckSquare size={16} color="#15803D" />
-                <span>Security Seal Verified (#SL-88412 Intact)</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckSquare size={16} color="#15803D" />
-                <span>Hazmat / Biopharma Compliance Signed Off</span>
+            <div style={{ padding: '12px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#18217E' }}>Consignment: {verifyingItem.ref}</div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>{verifyingItem.cargo}</div>
+              <div style={{ fontSize: 11.5, color: '#475569' }}>
+                Temp Target: <strong>{verifyingItem.target}</strong> &bull; Core Reading: <strong style={{ color: verifyingItem.status === 'Passed' ? '#166534' : '#DC2626' }}>{verifyingItem.actual}</strong>
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155' }}>
+                <input type="checkbox" defaultChecked />
+                <span>Pre-cooling cycle verified and data logger attached</span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155' }}>
+                <input type="checkbox" defaultChecked />
+                <span>Anti-tamper cargo seals intact &amp; barcode matched</span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155' }}>
+                <input type="checkbox" defaultChecked />
+                <span>Driver credentials and reefer compressor authorized</span>
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
               <button
                 type="button"
                 onClick={() => setVerifyModalOpen(false)}
-                style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}
+                style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmReadiness}
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#10B981', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#166534', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
               >
-                Authorize &amp; Sign Readiness
+                <CheckCircle2 size={14} />
+                <span>Certify &amp; Release for Loading</span>
               </button>
             </div>
           </div>

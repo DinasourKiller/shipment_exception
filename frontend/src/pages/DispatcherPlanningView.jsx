@@ -27,15 +27,15 @@ export default function DispatcherPlanningView({ onNavigate }) {
   // Form parameters
   const [tenderParams, setTenderParams] = useState({
     carrierId: 'CAR-01',
-    carrierName: 'Bridges Global Logistics',
-    equipmentType: 'Reefer Unit (Pre-cooled to -25°C)',
-    reliefVehicle: 'Tractor BG-12 / Reefer RF-04',
-    assignedDriver: 'Norman Reedus (CDL-8849-TX)',
-    spotRate: 1850,
-    detourMiles: 48,
-    transitDelayHours: 1.5,
-    rendezvousHub: 'Dallas Central Logistics Hub (WH-DAL-01)',
-    dispatchNotes: 'Emergency cold-chain transfer required due to primary reefer compressor malfunction.',
+    carrierName: '',
+    equipmentType: 'Refrigerated Standby Unit',
+    reliefVehicle: '',
+    assignedDriver: '',
+    spotRate: 1500,
+    detourMiles: 25,
+    transitDelayHours: 1.0,
+    rendezvousHub: '',
+    dispatchNotes: 'Automated mitigation plan formulated from live telemetry deviation.',
   });
 
   // Load real active exceptions from backend
@@ -64,7 +64,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
       score: '96% Feasibility',
       costDelta: '+$1,850',
       etaImpact: '+1.5 Hours',
-      desc: 'Rendezvous at Dallas Hub and cross-dock freight onto pre-cooled relief unit.',
+      desc: 'Rendezvous at designated facility and cross-dock freight onto pre-cooled relief unit.',
       recommended: true,
     },
     {

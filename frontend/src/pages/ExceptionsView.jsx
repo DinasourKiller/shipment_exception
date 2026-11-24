@@ -53,11 +53,11 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
 
   // Report Disruption form state
   const [reportForm, setReportForm] = useState({
-    shipment_ref: 'BRG-2843',
+    shipment_ref: '',
     exception_type: 'MECHANICAL_BREAKDOWN',
     severity: 'HIGH',
-    title: 'Tractor Refrigeration Compressor Stall',
-    description: 'Compressor belt slipped on Interstate I-35 corridor. Auxiliary unit engaged but cargo temp rising.',
+    title: '',
+    description: '',
   });
 
   useEffect(() => {

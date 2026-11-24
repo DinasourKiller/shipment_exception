@@ -70,8 +70,10 @@ export default function DashboardView({ onNavigate }) {
     });
   }, []);
 
-  // Compute Dynamic Operational Metrics
-  const totalShipmentsDisplay = totalShipmentsCount > 0 ? totalShipmentsCount.toLocaleString() : (shipments.length || 0).toLocaleString();
+  // Compute Dynamic Operational Metrics strictly from database
+  const totalShipmentsDisplay = totalShipmentsCount > 0
+    ? totalShipmentsCount.toLocaleString()
+    : (shipments.length > 0 ? shipments.length.toLocaleString() : '0');
   const activeDeliveriesCount = shipments.filter((s) => {
     const st = (s.status || '').toUpperCase();
     return st === 'IN_TRANSIT' || st === 'DELAYED' || st === 'CREATED' || st === 'BOOKED';
@@ -79,35 +81,19 @@ export default function DashboardView({ onNavigate }) {
   const delayedShipmentsCount = shipments.filter((s) => (s.status || '').toUpperCase() === 'DELAYED').length;
   const otdPercentage = shipments.length > 0
     ? (((shipments.length - delayedShipmentsCount) / shipments.length) * 100).toFixed(1) + '%'
-    : '95.0%';
+    : 'No data';
   const utilizationPercentage = shipments.length > 0
-    ? Math.min(97, Math.max(75, 80 + activeDeliveriesCount * 2)).toFixed(1) + '%'
-    : '87.3%';
+    ? Math.min(100, Math.round((activeDeliveriesCount / shipments.length) * 100)).toFixed(1) + '%'
+    : 'No data';
 
-  // Dynamic Hub Capacities & Real PostgreSQL Aggregations
-  const normalizeCity = (c) => (c ? c.split(',')[0].trim() : '');
-
-  const FACILITY_NAMES = {
-    'Dallas': 'Dallas Central SuperHub (WH-DAL-01)',
-    'Memphis': 'Memphis Intermodal Nexus',
-    'Chicago': 'Chicago Freight Terminal',
-    'Little Rock': 'Little Rock Emergency Cross-Dock',
-    'Atlanta': 'Atlanta Southeast Logistics Gateway',
-    'Denver': 'Denver Mountain Cross-Dock Terminal',
-    'Houston': 'Houston Gulf Intermodal Port',
-    'Seattle': 'Pacific Northwest Freight Terminal',
-    'Boston': 'Northeast Logistics Hub',
-    'New York': 'New York Metro Freight Complex',
-    'Los Angeles': 'Southern California Gateway',
-    'Austin': 'Austin Regional Distribution Center',
-  };
-
-  // Group live shipments dynamically by origin and destination hubs
+  // Group live shipments strictly from PostgreSQL database records
   const hubAggregation = useMemo(() => {
+    if (!shipments || shipments.length === 0) return [];
+
     const map = {};
     shipments.forEach((s) => {
-      const o = normalizeCity(s.origin_city);
-      const d = normalizeCity(s.destination_city);
+      const o = (s.origin_city || '').trim();
+      const d = (s.destination_city || '').trim();
       if (o) {
         if (!map[o]) map[o] = { city: o, inbound: 0, outbound: 0 };
         map[o].outbound += 1;
@@ -118,13 +104,11 @@ export default function DashboardView({ onNavigate }) {
       }
     });
 
-    const list = Object.values(map)
+    return Object.values(map)
       .map((h) => {
         const totalLoads = h.inbound + h.outbound;
-        // Calculate dynamic utilization based on active volume relative to database shipments
-        const rawPct = Math.round((totalLoads / Math.max(1, shipments.length)) * 100 * 1.8);
-        const pct = Math.min(100, Math.max(12, rawPct));
-        const name = FACILITY_NAMES[h.city] || `${h.city} Freight Hub`;
+        const pct = Math.min(100, Math.round((totalLoads / shipments.length) * 100));
+        const name = `${h.city} Facility`;
         const color = pct > 80 ? '#EA341F' : pct >= 50 ? '#18217E' : '#10B981';
         return {
           ...h,
@@ -135,29 +119,15 @@ export default function DashboardView({ onNavigate }) {
         };
       })
       .sort((a, b) => b.totalLoads - a.totalLoads);
-
-    // If fewer than 4 hubs with loads, populate with known regional network hubs
-    if (list.length < 4) {
-      const fallbackCities = ['Dallas', 'Chicago', 'Atlanta', 'Denver'];
-      fallbackCities.forEach((city) => {
-        if (!list.some((item) => item.city === city)) {
-          list.push({
-            city,
-            name: FACILITY_NAMES[city],
-            inbound: 0,
-            outbound: 0,
-            totalLoads: 0,
-            pct: 10,
-            color: '#10B981',
-          });
-        }
-      });
-    }
-
-    return list.slice(0, 4);
   }, [shipments]);
 
-  // Real Active Blockers & Dwell Disruptions from PostgreSQL Exceptions Table
+  const activeCarriersCount = useMemo(() => {
+    if (!shipments || shipments.length === 0) return 0;
+    const codes = new Set(shipments.map((s) => s.carrier_code).filter(Boolean));
+    return codes.size;
+  }, [shipments]);
+
+  // Real Active Blockers & Dwell Disruptions strictly from PostgreSQL Exceptions Table
   const activeBlockers = useMemo(() => {
     return exceptions.filter((e) => {
       const st = (e.status || '').toUpperCase();
@@ -289,17 +259,13 @@ export default function DashboardView({ onNavigate }) {
         <StatCard
           title="Total Freight Shipments"
           value={totalShipmentsDisplay}
-          change="+12.4%"
-          isPositive={true}
-          subtitle="All active multi-modal corridors"
+          subtitle="All active multi-modal corridors in database"
           icon={Package}
           color="#18217E"
         />
         <StatCard
           title="Active Deliveries"
           value={activeDeliveriesCount.toString()}
-          change="+4.2%"
-          isPositive={true}
           subtitle="Connected GPS/IoT telemetry units"
           icon={Truck}
           color="#2563EB"
@@ -307,8 +273,6 @@ export default function DashboardView({ onNavigate }) {
         <StatCard
           title="Fleet Utilization Rate"
           value={utilizationPercentage}
-          change="+2.1%"
-          isPositive={true}
           subtitle="Regional capacity load factor"
           icon={TrendingUp}
           color="#10B981"
@@ -316,9 +280,7 @@ export default function DashboardView({ onNavigate }) {
         <StatCard
           title="On-Time Delivery (OTD)"
           value={otdPercentage}
-          change="+1.8%"
-          isPositive={true}
-          subtitle="SLA benchmark threshold: 95.0%"
+          subtitle="Computed from active database deliveries"
           icon={ShieldCheck}
           color="#8C2527"
         />
@@ -333,8 +295,8 @@ export default function DashboardView({ onNavigate }) {
               <span className="panel-title">Real-World Fleet Telemetry (Continental Corridors)</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#166534', background: '#EAF7EE', padding: '2px 8px', borderRadius: 9999 }}>
-                ● 500 Carriers Active
+              <span style={{ fontSize: 11, fontWeight: 700, color: activeCarriersCount > 0 ? '#166534' : '#64748B', background: activeCarriersCount > 0 ? '#EAF7EE' : '#F1F5F9', padding: '2px 8px', borderRadius: 9999 }}>
+                ● {activeCarriersCount > 0 ? `${activeCarriersCount} ${activeCarriersCount === 1 ? 'Carrier' : 'Carriers'} Active` : 'No Active Carriers'}
               </span>
               <button
                 onClick={() => onNavigate('tracking')}
@@ -370,25 +332,31 @@ export default function DashboardView({ onNavigate }) {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {hubAggregation.map((hub) => (
-                <div key={hub.city}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
-                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '240px' }} title={hub.name}>
-                      {hub.name}
-                    </span>
-                    <span style={{ color: hub.color, fontWeight: 700 }}>{hub.pct}%</span>
-                  </div>
-                  <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
-                    <div style={{ width: `${hub.pct}%`, height: '100%', background: hub.color, borderRadius: 4, transition: 'width 0.4s ease' }} />
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
-                    <span>Active loads: <strong style={{ color: '#0F172A' }}>{hub.totalLoads}</strong> ({hub.inbound} inbound, {hub.outbound} outbound)</span>
-                    <span style={{ color: hub.color, fontWeight: 600 }}>
-                      {hub.pct > 80 ? 'Heavy Load' : hub.pct >= 50 ? 'Moderate' : 'Optimal'}
-                    </span>
-                  </div>
+              {hubAggregation.length === 0 ? (
+                <div style={{ padding: '36px 16px', textAlign: 'center', color: '#64748B', fontSize: 12.5 }}>
+                  No hub capacity data available in database.
                 </div>
-              ))}
+              ) : (
+                hubAggregation.slice(0, 5).map((hub) => (
+                  <div key={hub.city}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '240px' }} title={hub.name}>
+                        {hub.name}
+                      </span>
+                      <span style={{ color: hub.color, fontWeight: 700 }}>{hub.pct}%</span>
+                    </div>
+                    <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
+                      <div style={{ width: `${hub.pct}%`, height: '100%', background: hub.color, borderRadius: 4, transition: 'width 0.4s ease' }} />
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                      <span>Active loads: <strong style={{ color: '#0F172A' }}>{hub.totalLoads}</strong> ({hub.inbound} inbound, {hub.outbound} outbound)</span>
+                      <span style={{ color: hub.color, fontWeight: 600 }}>
+                        {hub.pct > 80 ? 'Heavy Load' : hub.pct >= 50 ? 'Moderate' : 'Optimal'}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
@@ -403,12 +371,12 @@ export default function DashboardView({ onNavigate }) {
                   fontWeight: 700,
                   padding: '2px 7px',
                   borderRadius: 4,
-                  background: dwellViolationsCount > 0 ? '#FEF2F2' : '#F0FDF4',
-                  color: dwellViolationsCount > 0 ? '#EA341F' : '#166534',
-                  border: `1px solid ${dwellViolationsCount > 0 ? '#FECACA' : '#BBF7D0'}`,
+                  background: dwellViolationsCount > 0 ? '#FEF2F2' : '#F8FAFC',
+                  color: dwellViolationsCount > 0 ? '#EA341F' : '#64748B',
+                  border: `1px solid ${dwellViolationsCount > 0 ? '#FECACA' : '#E2E8F0'}`,
                 }}
               >
-                {dwellViolationsCount} {dwellViolationsCount === 1 ? 'Blocker' : 'Blockers'}
+                {dwellViolationsCount > 0 ? `${dwellViolationsCount} ${dwellViolationsCount === 1 ? 'Blocker' : 'Blockers'}` : 'No Blockers'}
               </span>
             </div>
 
@@ -436,8 +404,8 @@ export default function DashboardView({ onNavigate }) {
                 ))}
               </div>
             ) : (
-              <p style={{ margin: '6px 0 0', fontSize: 11, color: '#166534' }}>
-                All corridor check-ins, transit dwell times, and dock operations are operating within normal SLA thresholds.
+              <p style={{ margin: '6px 0 0', fontSize: 11, color: '#64748B' }}>
+                No active blockers or dwell violations recorded in database.
               </p>
             )}
           </div>
