@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
+import Modal from '../components/common/Modal';
 import {
   Users,
   ShieldCheck,
@@ -15,9 +16,21 @@ import {
   ArrowDown,
   Clock,
   Calendar,
+  UserPlus,
+  Mail,
+  Info,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
+
+const FALLBACK_NON_CARRIER_ROLES = [
+  { id: '610d0a33-7a94-4c3a-a2a7-3c8da6cff89d', name: 'Control Tower Analyst' },
+  { id: '2bafa245-de76-4e5d-8fdd-90f2ba451c45', name: 'Dispatcher / Planner' },
+  { id: '2d44e48e-e92b-4e9f-afa1-9df1a224465e', name: 'Operations Manager' },
+  { id: '66890443-e4e4-4748-a138-071ae5abaa4a', name: 'Warehouse Supervisor' },
+  { id: '1a368236-1701-4018-99b7-e0470f69f403', name: 'Customer Service' },
+  { id: '281ae2bf-b3ed-4d0a-8eea-90ae00adec61', name: 'System Administrator' },
+];
 
 export default function UsersView() {
   const { showToast } = useToast();
@@ -28,6 +41,17 @@ export default function UsersView() {
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (newest first) | 'asc' (oldest first)
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  // Invite Enterprise User Modal State
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [availableRoles, setAvailableRoles] = useState(FALLBACK_NON_CARRIER_ROLES);
+  const [inviteForm, setInviteForm] = useState({
+    full_name: '',
+    email: '',
+    password: 'UserTemp2026!#',
+    role_id: FALLBACK_NON_CARRIER_ROLES[0].id,
+  });
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -79,8 +103,33 @@ export default function UsersView() {
     }
   };
 
+  // Fetch roles from backend, strictly filtering out Carrier (which has its separate section in Carrier Management)
+  const fetchRoles = async () => {
+    try {
+      const res = await api.getRoles();
+      if (res.ok && res.data) {
+        const rolesList = res.data.data || res.data.items || res.data || [];
+        // Strictly exclude Carrier role per specification:
+        // "All users are going to created from here except Carrier, it has it's separate section."
+        const nonCarrier = rolesList.filter(
+          (r) => !r.name.toLowerCase().includes('carrier')
+        );
+        if (nonCarrier.length > 0) {
+          setAvailableRoles(nonCarrier);
+          setInviteForm((prev) => ({
+            ...prev,
+            role_id: nonCarrier[0].id,
+          }));
+        }
+      }
+    } catch (e) {
+      console.warn('Error fetching roles, using non-carrier fallback:', e);
+    }
+  };
+
   useEffect(() => {
     fetchUsers();
+    fetchRoles();
   }, []);
 
   const toggleStatus = async (id, currentStatus) => {
@@ -155,6 +204,57 @@ export default function UsersView() {
     );
   };
 
+  // Handle Enterprise User Form Submit
+  const handleInviteSubmit = async (e) => {
+    e.preventDefault();
+    if (!inviteForm.full_name.trim() || !inviteForm.email.trim()) {
+      showToast('Please provide full name and work email', 'warning');
+      return;
+    }
+
+    if (inviteForm.password.length < 8) {
+      showToast('Password must be at least 8 characters', 'warning');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const selectedRoleObj = availableRoles.find((r) => r.id === inviteForm.role_id) || availableRoles[0];
+      const payload = {
+        email: inviteForm.email.trim().toLowerCase(),
+        full_name: inviteForm.full_name.trim(),
+        password: inviteForm.password,
+        role_ids: inviteForm.role_id ? [inviteForm.role_id] : [],
+        is_active: true,
+        is_verified: true,
+      };
+
+      const res = await api.createUser(payload);
+      if (res.ok) {
+        showToast(
+          `Enterprise user "${payload.full_name}" created successfully with role ${selectedRoleObj?.name || 'Assigned'}!`,
+          'success'
+        );
+        setInviteModalOpen(false);
+        setInviteForm({
+          full_name: '',
+          email: '',
+          password: 'UserTemp2026!#',
+          role_id: availableRoles[0]?.id || '',
+        });
+        await fetchUsers();
+      } else {
+        const errorMsg = res.error?.message || res.data?.message || 'Failed to create user in database';
+        showToast(errorMsg, 'error');
+      }
+    } catch (err) {
+      console.error('Error creating user:', err);
+      showToast('An unexpected error occurred while creating the user account', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div style={{ padding: '20px 24px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 20 }}>
       {/* Banner */}
@@ -188,7 +288,7 @@ export default function UsersView() {
             <span>Refresh</span>
           </button>
           <button
-            onClick={() => showToast('Invite enterprise user modal opened', 'info')}
+            onClick={() => setInviteModalOpen(true)}
             style={{
               padding: '8px 16px',
               borderRadius: 8,
@@ -201,10 +301,11 @@ export default function UsersView() {
               display: 'flex',
               alignItems: 'center',
               gap: 6,
+              boxShadow: '0 1px 2px rgba(24, 33, 126, 0.15)',
             }}
           >
             <Plus size={15} />
-            <span>Invite Enterprise User</span>
+            <span>+ Invite Enterprise User</span>
           </button>
         </div>
       </div>
@@ -384,6 +485,136 @@ export default function UsersView() {
           </div>
         )}
       </div>
+
+      {/* MODAL: Invite / Create Enterprise User (Excluding Carrier role) */}
+      {inviteModalOpen && (
+        <Modal
+          isOpen={inviteModalOpen}
+          onClose={() => setInviteModalOpen(false)}
+          title="Invite & Create Enterprise User Account"
+          maxWidth={520}
+        >
+          <form onSubmit={handleInviteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
+              Provision an enterprise user into PostgreSQL with assigned RBAC permissions and security governance.
+            </p>
+
+            {/* Note banner explaining Carrier separation */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#F0FDF4', padding: '10px 14px', borderRadius: 8, border: '1px solid #BBF7D0', fontSize: 12, color: '#166534' }}>
+              <Info size={16} color="#166534" style={{ flexShrink: 0 }} />
+              <span>
+                <strong>Carrier Notice:</strong> Carrier partner logins are created and maintained separately in the <strong>Carrier Management</strong> section.
+              </span>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Full Name *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Elena Rostova"
+                value={inviteForm.full_name}
+                onChange={(e) => setInviteForm({ ...inviteForm, full_name: e.target.value })}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Work Corporate Email Address *
+              </label>
+              <input
+                type="email"
+                required
+                placeholder="e.g. elena.rostova@controltower.corp"
+                value={inviteForm.email}
+                onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Assigned RBAC Role *
+              </label>
+              <select
+                required
+                value={inviteForm.role_id}
+                onChange={(e) => setInviteForm({ ...inviteForm, role_id: e.target.value })}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, background: '#FFFFFF' }}
+              >
+                {availableRoles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <span style={{ display: 'block', fontSize: 11, color: '#64748B', marginTop: 4 }}>
+                Grants operational scopes according to role-specific SEM governance.
+              </span>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Initial Temporary Password *
+              </label>
+              <input
+                type="text"
+                required
+                value={inviteForm.password}
+                onChange={(e) => setInviteForm({ ...inviteForm, password: e.target.value })}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, fontFamily: 'monospace' }}
+              />
+              <span style={{ display: 'block', fontSize: 11, color: '#64748B', marginTop: 4 }}>
+                Minimum 8 characters. User will be prompted to reset upon initial sign-in.
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+              <button
+                type="button"
+                onClick={() => setInviteModalOpen(false)}
+                disabled={submitting}
+                style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer', color: '#475569' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                style={{
+                  padding: '8px 20px',
+                  borderRadius: 6,
+                  background: '#18217E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: submitting ? 'not-allowed' : 'pointer',
+                  opacity: submitting ? 0.7 : 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                {submitting ? (
+                  <>
+                    <RefreshCw size={13} className="animate-spin" />
+                    <span>Creating Account...</span>
+                  </>
+                ) : (
+                  <>
+                    <UserPlus size={14} />
+                    <span>Create Enterprise Account</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }
