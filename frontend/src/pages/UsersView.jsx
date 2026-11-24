@@ -305,7 +305,7 @@ export default function UsersView() {
             }}
           >
             <Plus size={15} />
-            <span>+ Invite Enterprise User</span>
+            <span>Invite Enterprise User</span>
           </button>
         </div>
       </div>

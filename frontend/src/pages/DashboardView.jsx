@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import StatCard from '../components/common/StatCard';
 import StatusBadge from '../components/common/StatusBadge';
 import LiveMap from '../components/common/LiveMap';
@@ -84,21 +84,91 @@ export default function DashboardView({ onNavigate }) {
     ? Math.min(97, Math.max(75, 80 + activeDeliveriesCount * 2)).toFixed(1) + '%'
     : '87.3%';
 
-  // Dynamic Hub Capacities & Corridor Dwell calculations
-  const dallasShipments = shipments.filter((s) => s.origin_city === 'Dallas' || s.destination_city === 'Dallas').length;
-  const memphisShipments = shipments.filter((s) => s.origin_city === 'Memphis' || s.destination_city === 'Memphis').length;
-  const chicagoShipments = shipments.filter((s) => s.origin_city === 'Chicago' || s.destination_city === 'Chicago').length;
-  const littleRockShipments = shipments.filter((s) => s.origin_city === 'Little Rock' || s.destination_city === 'Little Rock').length;
+  // Dynamic Hub Capacities & Real PostgreSQL Aggregations
+  const normalizeCity = (c) => (c ? c.split(',')[0].trim() : '');
 
-  const dallasPct = shipments.length > 0 ? Math.min(100, Math.max(10, dallasShipments * 35)) : 0;
-  const memphisPct = shipments.length > 0 ? Math.min(100, Math.max(10, memphisShipments * 45)) : 0;
-  const chicagoPct = shipments.length > 0 ? Math.min(100, Math.max(10, chicagoShipments * 35)) : 0;
-  const littleRockPct = shipments.length > 0 ? Math.min(100, Math.max(10, littleRockShipments * 25)) : 0;
+  const FACILITY_NAMES = {
+    'Dallas': 'Dallas Central SuperHub (WH-DAL-01)',
+    'Memphis': 'Memphis Intermodal Nexus',
+    'Chicago': 'Chicago Freight Terminal',
+    'Little Rock': 'Little Rock Emergency Cross-Dock',
+    'Atlanta': 'Atlanta Southeast Logistics Gateway',
+    'Denver': 'Denver Mountain Cross-Dock Terminal',
+    'Houston': 'Houston Gulf Intermodal Port',
+    'Seattle': 'Pacific Northwest Freight Terminal',
+    'Boston': 'Northeast Logistics Hub',
+    'New York': 'New York Metro Freight Complex',
+    'Los Angeles': 'Southern California Gateway',
+    'Austin': 'Austin Regional Distribution Center',
+  };
 
-  const dwellViolationsCount = exceptions.filter((e) => {
-    const t = (e.exception_type || '').toUpperCase();
-    return t.includes('DWELL') || t.includes('DELAY') || t.includes('DEVIATION');
-  }).length;
+  // Group live shipments dynamically by origin and destination hubs
+  const hubAggregation = useMemo(() => {
+    const map = {};
+    shipments.forEach((s) => {
+      const o = normalizeCity(s.origin_city);
+      const d = normalizeCity(s.destination_city);
+      if (o) {
+        if (!map[o]) map[o] = { city: o, inbound: 0, outbound: 0 };
+        map[o].outbound += 1;
+      }
+      if (d) {
+        if (!map[d]) map[d] = { city: d, inbound: 0, outbound: 0 };
+        map[d].inbound += 1;
+      }
+    });
+
+    const list = Object.values(map)
+      .map((h) => {
+        const totalLoads = h.inbound + h.outbound;
+        // Calculate dynamic utilization based on active volume relative to database shipments
+        const rawPct = Math.round((totalLoads / Math.max(1, shipments.length)) * 100 * 1.8);
+        const pct = Math.min(100, Math.max(12, rawPct));
+        const name = FACILITY_NAMES[h.city] || `${h.city} Freight Hub`;
+        const color = pct > 80 ? '#EA341F' : pct >= 50 ? '#18217E' : '#10B981';
+        return {
+          ...h,
+          name,
+          totalLoads,
+          pct,
+          color,
+        };
+      })
+      .sort((a, b) => b.totalLoads - a.totalLoads);
+
+    // If fewer than 4 hubs with loads, populate with known regional network hubs
+    if (list.length < 4) {
+      const fallbackCities = ['Dallas', 'Chicago', 'Atlanta', 'Denver'];
+      fallbackCities.forEach((city) => {
+        if (!list.some((item) => item.city === city)) {
+          list.push({
+            city,
+            name: FACILITY_NAMES[city],
+            inbound: 0,
+            outbound: 0,
+            totalLoads: 0,
+            pct: 10,
+            color: '#10B981',
+          });
+        }
+      });
+    }
+
+    return list.slice(0, 4);
+  }, [shipments]);
+
+  // Real Active Blockers & Dwell Disruptions from PostgreSQL Exceptions Table
+  const activeBlockers = useMemo(() => {
+    return exceptions.filter((e) => {
+      const st = (e.status || '').toUpperCase();
+      const sev = (e.severity || '').toUpperCase();
+      const t = (e.exception_type || '').toUpperCase();
+      const isUnresolved = st !== 'RESOLVED' && st !== 'CLOSED';
+      return isUnresolved && (sev === 'CRITICAL' || sev === 'HIGH' || t.includes('DWELL') || t.includes('DELAY') || t.includes('CORRIDOR'));
+    });
+  }, [exceptions]);
+
+  const dwellViolationsCount = activeBlockers.length;
 
   // Highest severity open incident
   const activeIncident = exceptions.find((e) => {
@@ -110,7 +180,7 @@ export default function DashboardView({ onNavigate }) {
   return (
     <div style={{ padding: '20px 24px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 24 }}>
       {/* Dynamic Incident Banner */}
-      {activeIncident ? (
+      {/* {activeIncident ? (
         <div
           style={{
             background: 'linear-gradient(90deg, #FDE8E6 0%, #FEF2F2 100%)',
@@ -212,7 +282,7 @@ export default function DashboardView({ onNavigate }) {
             Review Shipments Ledger
           </button>
         </div>
-      )}
+      )} */}
 
       {/* Top 4 Dynamic KPI Metrics Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
@@ -290,81 +360,94 @@ export default function DashboardView({ onNavigate }) {
         {/* Hub Capacity & Active Blockers */}
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>
-            <div className="panel-header">
+            <div className="panel-header" style={{ marginBottom: 14 }}>
               <div className="panel-title-wrap">
                 <span className="panel-title">Hub Capacity &amp; Dock Utilization</span>
               </div>
+              <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: '#EEF2FF', color: '#18217E' }}>
+                PostgreSQL Live
+              </span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
-                  <span>Dallas Central SuperHub (WH-DAL-01)</span>
-                  <span style={{ color: '#18217E', fontWeight: 700 }}>{dallasPct}%</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {hubAggregation.map((hub) => (
+                <div key={hub.city}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '240px' }} title={hub.name}>
+                      {hub.name}
+                    </span>
+                    <span style={{ color: hub.color, fontWeight: 700 }}>{hub.pct}%</span>
+                  </div>
+                  <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
+                    <div style={{ width: `${hub.pct}%`, height: '100%', background: hub.color, borderRadius: 4, transition: 'width 0.4s ease' }} />
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                    <span>Active loads: <strong style={{ color: '#0F172A' }}>{hub.totalLoads}</strong> ({hub.inbound} inbound, {hub.outbound} outbound)</span>
+                    <span style={{ color: hub.color, fontWeight: 600 }}>
+                      {hub.pct > 80 ? 'Heavy Load' : hub.pct >= 50 ? 'Moderate' : 'Optimal'}
+                    </span>
+                  </div>
                 </div>
-                <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: `${dallasPct}%`, height: '100%', background: '#18217E', borderRadius: 4 }} />
-                </div>
-                <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>Active dynamic loads: {dallasShipments} consigned</div>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
-                  <span>Memphis Intermodal Nexus</span>
-                  <span style={{ color: memphisPct > 80 ? '#EA341F' : '#18217E', fontWeight: 700 }}>{memphisPct}%</span>
-                </div>
-                <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: `${memphisPct}%`, height: '100%', background: memphisPct > 80 ? '#EA341F' : '#18217E', borderRadius: 4 }} />
-                </div>
-                <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>Active dynamic loads: {memphisShipments} consigned</div>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
-                  <span>Chicago Freight Terminal</span>
-                  <span style={{ color: '#10B981', fontWeight: 700 }}>{chicagoPct}%</span>
-                </div>
-                <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: `${chicagoPct}%`, height: '100%', background: '#10B981', borderRadius: 4 }} />
-                </div>
-                <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>Active dynamic loads: {chicagoShipments} consigned</div>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
-                  <span>Little Rock Emergency Cross-Dock</span>
-                  <span style={{ color: '#10B981', fontWeight: 700 }}>{littleRockPct}%</span>
-                </div>
-                <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: `${littleRockPct}%`, height: '100%', background: '#10B981', borderRadius: 4 }} />
-                </div>
-                <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>Active dynamic loads: {littleRockShipments} consigned</div>
-              </div>
+              ))}
             </div>
           </div>
 
-          <div style={{ marginTop: 20, paddingTop: 14, borderTop: '1px solid #F1F5F9' }}>
+          <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #F1F5F9' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
-                Active Dwell Violations
+                Active Blockers &amp; Dwell Violations
               </span>
-              <span style={{ fontSize: 11, fontWeight: 700, color: dwellViolationsCount > 0 ? '#EA341F' : '#166534' }}>
-                {dwellViolationsCount} Corridors
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: '2px 7px',
+                  borderRadius: 4,
+                  background: dwellViolationsCount > 0 ? '#FEF2F2' : '#F0FDF4',
+                  color: dwellViolationsCount > 0 ? '#EA341F' : '#166534',
+                  border: `1px solid ${dwellViolationsCount > 0 ? '#FECACA' : '#BBF7D0'}`,
+                }}
+              >
+                {dwellViolationsCount} {dwellViolationsCount === 1 ? 'Blocker' : 'Blockers'}
               </span>
             </div>
-            <p style={{ margin: '4px 0 0', fontSize: 11, color: '#64748B' }}>
-              {dwellViolationsCount > 0
-                ? `${dwellViolationsCount} active exception(s) detected in database exceeding SLA thresholds.`
-                : 'All corridor check-ins and dwell times within normal parameters.'}
-            </p>
+
+            {dwellViolationsCount > 0 ? (
+              <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {activeBlockers.slice(0, 2).map((b) => (
+                  <div
+                    key={b.id}
+                    style={{
+                      background: '#FFF5F5',
+                      border: '1px solid #FED7D7',
+                      borderRadius: 6,
+                      padding: '6px 10px',
+                      fontSize: 11,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span style={{ color: '#9B2C2C', fontWeight: 600 }}>
+                      {b.shipment_ref || b.tracking_number || b.id.slice(0, 8)}: {b.exception_type}
+                    </span>
+                    <span style={{ color: '#E53E3E', fontWeight: 700 }}>{b.severity}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p style={{ margin: '6px 0 0', fontSize: 11, color: '#166534' }}>
+                All corridor check-ins, transit dwell times, and dock operations are operating within normal SLA thresholds.
+              </p>
+            )}
           </div>
         </div>
       </div>
 
       {/* Bottom Section: Active Exceptions & Recent In-Flight Freight */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+      <div>
         {/* Open Exception Triage Feed */}
-        <div className="panel">
+        {/* <div className="panel">
           <div className="panel-header">
             <div className="panel-title-wrap">
               <span className="panel-title">Active Exception Triage Queue</span>
@@ -441,7 +524,7 @@ export default function DashboardView({ onNavigate }) {
               ))
             )}
           </div>
-        </div>
+        </div> */}
 
         {/* Recent Freight Activity */}
         <div className="panel">
