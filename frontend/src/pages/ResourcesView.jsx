@@ -114,8 +114,12 @@ const INITIAL_RESOURCES = [
   },
 ];
 
-export default function ResourcesView({ onNavigate }) {
+export default function ResourcesView({ onNavigate, currentView }) {
   const { showToast } = useToast();
+
+  const isVehicleMode = currentView === 'carrier_vehicles';
+  const isDriverMode = currentView === 'carrier_drivers';
+
   const [resources, setResources] = useState(() => {
     try {
       const saved = localStorage.getItem('BRIDGES_RESOURCES_DATA');
@@ -126,10 +130,22 @@ export default function ResourcesView({ onNavigate }) {
   });
 
   const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [typeFilter, setTypeFilter] = useState(() => {
+    if (isVehicleMode) return 'Vehicle';
+    if (isDriverMode) return 'Driver';
+    return 'ALL';
+  });
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(6);
+
+  useEffect(() => {
+    if (isVehicleMode) {
+      setTypeFilter('Vehicle');
+    } else if (isDriverMode) {
+      setTypeFilter('Driver');
+    }
+  }, [currentView, isVehicleMode, isDriverMode]);
 
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -248,14 +264,22 @@ export default function ResourcesView({ onNavigate }) {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-              Resource Overview &amp; Fleet Asset Register
+              {isVehicleMode
+                ? 'Vehicle Management & Fleet Telematics'
+                : isDriverMode
+                ? 'Driver Management & Certified Roster'
+                : 'Resource Overview & Fleet Asset Register'}
             </h1>
             <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
-              Multi-Modal Registry
+              {isVehicleMode ? 'Fleet Units' : isDriverMode ? 'Commercial Drivers' : 'Multi-Modal Registry'}
             </span>
           </div>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748B' }}>
-            Monitor and assign multi-modal fleet vehicles, certified transport drivers, telematics transceivers, and maintenance states.
+            {isVehicleMode
+              ? 'Tractors, reefer temperature units, maintenance inspections, and current corridor allocations.'
+              : isDriverMode
+              ? 'Certified commercial drivers, CDL licenses, Hazmat/Cryo credentials, and active dispatch roster.'
+              : 'Monitor and assign multi-modal fleet vehicles, certified transport drivers, telematics transceivers, and maintenance states.'}
           </p>
         </div>
 
@@ -277,7 +301,7 @@ export default function ResourcesView({ onNavigate }) {
           }}
         >
           <Plus size={15} />
-          <span>Add Resource</span>
+          <span>{isVehicleMode ? 'Add Vehicle' : isDriverMode ? 'Add Driver' : 'Add Resource'}</span>
         </button>
       </div>
 
@@ -343,18 +367,24 @@ export default function ResourcesView({ onNavigate }) {
 
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {/* Resource Type Filter */}
-          <select
-            value={typeFilter}
-            onChange={(e) => {
-              setTypeFilter(e.target.value);
-              setPage(1);
-            }}
-            style={{ height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, background: '#F8FAFC', fontWeight: 600, outline: 'none' }}
-          >
-            <option value="ALL">All Asset Types</option>
-            <option value="Vehicle">Vehicles Only</option>
-            <option value="Driver">Drivers Only</option>
-          </select>
+          {!isVehicleMode && !isDriverMode ? (
+            <select
+              value={typeFilter}
+              onChange={(e) => {
+                setTypeFilter(e.target.value);
+                setPage(1);
+              }}
+              style={{ height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, background: '#F8FAFC', fontWeight: 600, outline: 'none' }}
+            >
+              <option value="ALL">All Asset Types</option>
+              <option value="Vehicle">Vehicles Only</option>
+              <option value="Driver">Drivers Only</option>
+            </select>
+          ) : (
+            <span style={{ fontSize: 11.5, fontWeight: 700, padding: '6px 12px', background: '#F1F5F9', color: '#18217E', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              Scope: {isVehicleMode ? 'Fleet Vehicles' : 'Transport Drivers'}
+            </span>
+          )}
 
           {/* Status Filter */}
           <select

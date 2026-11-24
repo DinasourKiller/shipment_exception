@@ -150,103 +150,85 @@ export default function Header({ currentView, onNavigate }) {
 
       // 3.2 Control Tower Analyst
       case 'analyst_dashboard':
-        return 'Control Tower Dashboard';
+        return 'Dashboard';
       case 'analyst_shipments':
-        return 'In-Flight Freight & Telemetry Shipments';
+        return 'Shipments';
       case 'analyst_queue':
-        return 'Exception Queue & SLA Breach Triage';
-      case 'analyst_investigation':
-        return 'Forensic Investigation Workspace';
-      case 'analyst_war_room':
-        return 'War Room Crisis Response';
+        return 'Exception Queue';
       case 'analyst_recoveries':
-        return 'Recovery Requests & Expedited Tenders';
-      case 'analyst_onboarding':
-        return 'Shipment Onboarding & Manifest Ingestion';
-      case 'analyst_events':
-        return 'Telemetry & Raw Events Log';
+        return 'Recovery Requests';
       case 'analyst_history':
-        return 'Historical Exception Resolution Archive';
+        return 'Exception History';
 
       // 3.3 Dispatcher / Transport Planner
       case 'dispatcher_dashboard':
-        return 'Dispatcher Dashboard';
+        return 'Dashboard';
       case 'dispatcher_queue':
-        return 'Triage Queue & Route Deviations';
+        return 'Triage Queue';
       case 'dispatcher_planning':
-        return 'Corridor Planning & Highway Routing';
+        return 'Planning & Routing';
       case 'dispatcher_recoveries':
-        return 'Carrier Recovery Operations & Spot Bidding';
+        return 'Carrier Recovery Ops';
       case 'dispatcher_tracking':
-        return 'Live Fleet Tracking & Traffic Corridors';
+        return 'Live Fleet Tracking';
       case 'dispatcher_carriers':
-        return 'Regional Carrier Capacity Directory';
-      case 'dispatcher_approvals':
-        return 'Diversion Approvals & Charter Authorizations';
-      case 'dispatcher_escalations':
-        return 'Emergency Escalations & War Room';
+        return 'Carrier Capacity';
 
       // 3.4 Carrier Operations User
       case 'carrier_dashboard':
-        return 'Carrier Dashboard (CAR-01 Tenant)';
+        return 'Dashboard';
       case 'carrier_requests':
-        return 'Inbound Recovery Tenders & Quotes';
+        return 'Assignment Requests';
       case 'carrier_shipments':
-        return 'Assigned Freight & Bill-of-Lading';
+        return 'My Shipments';
       case 'carrier_vehicles':
-        return 'Vehicles, Trailers & Driver Roster';
+        return 'Vehicle Management';
+      case 'carrier_drivers':
+        return 'Driver Management';
       case 'carrier_execution':
-        return 'Dispatch Execution & Pre-Trip Checklist';
+        return 'Shipment Execution';
       case 'carrier_disruptions':
-        return 'Report Transit Disruption';
-      case 'carrier_delivery':
-        return 'Delivery Confirmation & Digital ePOD';
+        return 'Disruption Reporting';
+      case 'carrier_history':
+        return 'Activity History';
 
-      // 3.5 Warehouse Supervisor
+      // 3.5 Warehouse Operations
       case 'warehouse_dashboard':
-        return 'Dallas Central Logistics Hub (WH-DAL-01)';
-      case 'warehouse_shipments':
-        return 'Inbound & Outbound Dock Visits';
+        return 'Dashboard';
       case 'warehouse_readiness':
-        return 'Shipment Readiness & Cold-Chain Pre-Checks';
+        return 'Warehouse Readiness';
       case 'warehouse_docks':
-        return 'Dock Scheduling & Bay Allocation (Doors 1–8)';
-      case 'warehouse_picking':
-        return 'Picking, Staging & Pallet Queues';
-      case 'warehouse_loading':
-        return 'Trailer Loading & Security Gate Handover';
-      case 'warehouse_diverted':
-        return 'Diverted Freight Intake & Cross-Dock';
+        return 'Dock Scheduling';
+      case 'warehouse_history':
+        return 'Activity History';
 
       // 3.6 Customer Service
       case 'cs_dashboard':
-        return 'Customer Service Account Risk Dashboard';
+        return 'Dashboard';
       case 'cs_shipments':
-        return 'Monitored Client Accounts';
-      case 'cs_shipment_detail':
-        return 'Customer-Facing Sanitized Consignment Detail';
+        return 'Shipment Search';
       case 'cs_queue':
-        return 'Customer Service Triage Queue';
-      case 'cs_compose':
-        return 'Compose Proactive Customer Advisory';
+        return 'Communication Queue';
+      case 'cs_history':
+        return 'Communication History';
       case 'cs_ai_assistant':
-        return 'CS AI Copilot (Customer-Safe Intelligence)';
-      case 'cs_escalations':
-        return 'Escalate VIP Demands to Operations';
+        return 'AI Support';
 
       // 3.7 Customer / Enterprise Shipper
       case 'customer_home':
-        return 'Enterprise Shipper Executive Portal';
+        return 'Dashboard';
       case 'customer_track':
-        return 'Track Shipment & Verified Milestones';
-      case 'customer_shipment_detail':
-        return 'Consignment Manifest & Thermal Compliance';
+        return 'Track Shipment';
       case 'customer_notifications':
-        return 'Notifications & Milestone Alerts';
+        return 'Notifications & Updates';
+      case 'customer_support':
+        return 'Contact Support';
       case 'cust_queries':
-        return 'Support Queries & Ticket Status';
+        return 'My Support Queries';
+      case 'customer_history':
+        return 'Delivery History';
       case 'cust_ai_assistant':
-        return '24/7 Logistics Assistant Copilot';
+        return 'AI Self-Service Assistant';
 
       // Fallback
       case 'shipments':

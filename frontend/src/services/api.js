@@ -171,6 +171,13 @@ class ApiService {
     return this.request(`/shipments${q ? '?' + q : ''}`);
   }
 
+  async createShipment(payload) {
+    return this.request('/shipments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async getShipment(id) {
     return this.request(`/shipments/${id}`);
   }

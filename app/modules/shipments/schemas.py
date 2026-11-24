@@ -127,6 +127,26 @@ class ShipmentStatusUpdateRequest(BaseModel):
     actual_delivery: Optional[datetime] = None
 
 
+class ManualShipmentCreateRequest(BaseModel):
+    """Payload to create a shipment manually when TMS is offline."""
+
+    order_number: str = Field(..., min_length=2, max_length=100)
+    tracking_number: Optional[str] = None
+    carrier_code: str = Field(..., min_length=2, max_length=50)
+    carrier_name: str = Field(..., min_length=2, max_length=150)
+    origin_city: str = Field(..., min_length=2, max_length=100)
+    origin_country: str = Field(default="USA", max_length=100)
+    destination_city: str = Field(..., min_length=2, max_length=100)
+    destination_country: str = Field(default="USA", max_length=100)
+    shipper_name: str = Field(default="Enterprise Shipper")
+    consignee_name: str = Field(default="Enterprise Consignee")
+    total_packages: int = Field(default=1, ge=1)
+    total_weight_kg: float = Field(default=100.0, ge=0.0)
+    cargo_description: str = Field(default="Standard Freight Cargo")
+    estimated_delivery: Optional[datetime] = None
+    transport_mode: str = Field(default="ROAD")
+
+
 class ShipmentSyncResponse(BaseModel):
     """Result of an on-demand or batch sync from Mendix."""
 

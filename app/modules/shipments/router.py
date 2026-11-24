@@ -18,6 +18,7 @@ from app.integrations.mendix.client import MendixClient
 from app.modules.shipments.models import Shipment
 from app.modules.shipments.repository import ShipmentRepository
 from app.modules.shipments.schemas import (
+    ManualShipmentCreateRequest,
     ShipmentDetailResponse,
     ShipmentListResponse,
     ShipmentStatusUpdateRequest,
@@ -108,6 +109,27 @@ async def get_shipment_by_id(
     return ApiResponse(
         success=True,
         data=ShipmentDetailResponse.model_validate(shipment),
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "",
+    response_model=ApiResponse[ShipmentDetailResponse],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permissions("shipments:write"))],
+    summary="Create shipment manually when TMS is offline (fallback mechanism)",
+)
+async def create_manual_shipment(
+    payload: ManualShipmentCreateRequest,
+    service: ShipmentService = Depends(get_shipment_service),
+) -> ApiResponse[ShipmentDetailResponse]:
+    """Manually creates a shipment when external TMS integration is unavailable."""
+    shipment = await service.create_manual_shipment(payload)
+    return ApiResponse(
+        success=True,
+        data=ShipmentDetailResponse.model_validate(shipment),
+        message=f"Manual shipment '{shipment.tracking_number}' created successfully (TMS Fallback Mode)",
         correlation_id=get_correlation_id(),
     )
 

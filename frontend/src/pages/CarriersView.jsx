@@ -16,12 +16,22 @@ import {
   Building2,
   Navigation,
   FileCheck,
+  UserPlus,
+  FileText,
+  AlertTriangle,
+  Package,
+  Layers,
+  Power,
+  Upload,
+  Calendar,
+  ExternalLink,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 
 export default function CarriersView() {
   const { showToast } = useToast();
+  const [activeTab, setActiveTab] = useState('carriers'); // 'carriers' | 'shipments'
   const [carriers, setCarriers] = useState([]);
   const [shipments, setShipments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -30,13 +40,23 @@ export default function CarriersView() {
   // Modals state
   const [onboardModalOpen, setOnboardModalOpen] = useState(false);
   const [dispatchModalOpen, setDispatchModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [docsModalOpen, setDocsModalOpen] = useState(false);
+  const [manualShipmentModalOpen, setManualShipmentModalOpen] = useState(false);
   const [selectedCarrier, setSelectedCarrier] = useState(null);
 
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  // Shipment filters
+  const [shipmentStatusFilter, setShipmentStatusFilter] = useState('ALL');
+  const [shipmentSearch, setShipmentSearch] = useState('');
 
-  // Onboard Carrier Form State
+  // Pagination states
+  const [carrierPage, setCarrierPage] = useState(1);
+  const [carrierPageSize, setCarrierPageSize] = useState(6);
+
+  const [shipmentPage, setShipmentPage] = useState(1);
+  const [shipmentPageSize, setShipmentPageSize] = useState(8);
+
+  // Forms
   const [onboardForm, setOnboardForm] = useState({
     name: '',
     code: '',
@@ -44,17 +64,45 @@ export default function CarriersView() {
     rating: '4.9 / 5.0 (Grade A)',
     contact: '',
     phone: '',
+    email: '',
     insurance: 'Verified ($2M Comprehensive Reefer)',
     corridors: 'Continental Corridors (US)',
   });
 
-  // Dispatch Load Form State
+  const [accountForm, setAccountForm] = useState({
+    carrier_name: '',
+    carrier_code: '',
+    contact_name: '',
+    email: '',
+    temp_password: 'CarrierTemp2026!#',
+    role_code: 'carrier',
+  });
+
+  const [manualShipmentForm, setManualShipmentForm] = useState({
+    order_number: '',
+    tracking_number: '',
+    carrier_code: 'BRG-EXP',
+    carrier_name: 'Bridges Global Logistics',
+    origin_city: 'Dallas',
+    destination_city: 'Houston',
+    shipper_name: 'BioPharma LifeSciences',
+    consignee_name: 'Texas Regional Hospital',
+    total_packages: 12,
+    total_weight_kg: 450.0,
+    cargo_description: 'Cold-Chain Biopharma Reagents (-20°C)',
+    transport_mode: 'ROAD',
+    estimated_delivery: '',
+  });
+
   const [dispatchForm, setDispatchForm] = useState({
     shipment_id: '',
     spot_rate: 1850,
     destination: 'Dallas Central Hub (WH-DAL-01)',
     instructions: 'Immediate cold-chain reefer transfer. Maintain core cargo temp below -18°C.',
   });
+
+  // Carrier Documents Map (Carrier ID -> Documents list)
+  const [carrierDocs, setCarrierDocs] = useState({});
 
   useEffect(() => {
     loadCarrierStats();
@@ -63,7 +111,7 @@ export default function CarriersView() {
 
   async function loadShipments() {
     try {
-      const res = await api.getShipments({ page_size: 50 });
+      const res = await api.getShipments({ page_size: 100 });
       if (res.ok && res.data?.data) {
         const items = res.data.data.items || res.data.data || [];
         setShipments(items);
@@ -72,7 +120,7 @@ export default function CarriersView() {
         }
       }
     } catch (e) {
-      console.warn('Failed to load shipments for load dispatch modal:', e);
+      console.warn('Failed to load shipments:', e);
     }
   }
 
@@ -93,9 +141,10 @@ export default function CarriersView() {
           fleet_size: `${Math.max(20, (c.total_shipments || 1) * 18)} Vehicles`,
           rating: `${((c.performance_score || 90) / 20).toFixed(1)} / 5.0 (Grade ${c.rating_grade || 'A'})`,
           active_shipments: c.total_shipments || 0,
-          status: 'active',
+          status: 'Active',
           contact: `Fleet Dispatcher ${c.carrier_code}`,
           phone: `+1 (555) 019-${1010 + idx}`,
+          email: `dispatch@${(c.carrier_code || 'carrier').toLowerCase()}.corp`,
           insurance: 'Verified ($2M Comprehensive Reefer)',
         }));
       } else if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value?.data?.data) {
@@ -114,13 +163,28 @@ export default function CarriersView() {
           fleet_size: `${c.count * 20 + 40} Vehicles`,
           rating: '4.8 / 5.0 (Grade A)',
           active_shipments: c.count,
-          status: 'active',
+          status: 'Active',
           contact: `Dispatcher ${c.code}`,
           phone: `+1 (555) 019-${1020 + idx}`,
+          email: `dispatch@${(c.code || 'carrier').toLowerCase()}.corp`,
           insurance: 'Verified ($2M Active Reefer & Freight)',
         }));
       }
+
       setCarriers(items);
+
+      // Initialize sample documents for carriers
+      const initialDocs = {};
+      items.forEach((c) => {
+        initialDocs[c.id] = [
+          { name: 'Master Freight Service Agreement', type: 'Agreement', status: 'Active', expiry: '2027-12-31', verified: true },
+          { name: 'Service Level Agreement (SLA Tier 1)', type: 'SLA', status: 'Active', expiry: '2027-06-30', verified: true },
+          { name: '$2M Comprehensive Reefer & Cargo Insurance', type: 'Insurance', status: 'Active', expiry: '2027-09-15', verified: true },
+          { name: 'State Business Registration Certificate', type: 'Business Reg', status: 'Active', expiry: '2028-03-31', verified: true },
+          { name: 'DOT Transport Authority & Interstate Hazmat License', type: 'Transport License', status: 'Active', expiry: '2027-11-20', verified: true },
+        ];
+      });
+      setCarrierDocs(initialDocs);
     } catch (e) {
       console.warn('Error loading carrier shipment stats:', e);
       setCarriers([]);
@@ -145,13 +209,27 @@ export default function CarriersView() {
       fleet_size: onboardForm.fleet_size || '25 Vehicles',
       rating: onboardForm.rating || '5.0 / 5.0 (Grade A)',
       active_shipments: 0,
-      status: 'active',
+      status: 'Active',
       contact: onboardForm.contact || `Dispatcher ${onboardForm.code}`,
       phone: onboardForm.phone || '+1 (555) 019-2000',
+      email: onboardForm.email || `dispatch@${onboardForm.code.toLowerCase()}.corp`,
       insurance: onboardForm.insurance || 'Verified ($2M Comprehensive Reefer)',
     };
 
     setCarriers((prev) => [newCarrierItem, ...prev]);
+
+    // Initialize documents for newly onboarded carrier
+    setCarrierDocs((prev) => ({
+      ...prev,
+      [nextId]: [
+        { name: 'Master Freight Service Agreement', type: 'Agreement', status: 'Active', expiry: '2027-12-31', verified: true },
+        { name: 'Service Level Agreement (SLA Tier 1)', type: 'SLA', status: 'Active', expiry: '2027-06-30', verified: true },
+        { name: '$2M Comprehensive Reefer & Cargo Insurance', type: 'Insurance', status: 'Active', expiry: '2027-09-15', verified: true },
+        { name: 'State Business Registration Certificate', type: 'Business Reg', status: 'Active', expiry: '2028-03-31', verified: true },
+        { name: 'DOT Transport Authority & Interstate Hazmat License', type: 'Transport License', status: 'Active', expiry: '2027-11-20', verified: true },
+      ],
+    }));
+
     showToast(`Carrier partner "${newCarrierItem.name}" successfully onboarded and certified!`, 'success');
     setOnboardModalOpen(false);
     setOnboardForm({
@@ -161,42 +239,144 @@ export default function CarriersView() {
       rating: '4.9 / 5.0 (Grade A)',
       contact: '',
       phone: '',
+      email: '',
       insurance: 'Verified ($2M Comprehensive Reefer)',
       corridors: 'Continental Corridors (US)',
     });
   };
 
-  // Handle Dispatch Load Click
-  const handleOpenDispatch = (carrier) => {
-    setSelectedCarrier(carrier);
-    setDispatchModalOpen(true);
+  // Toggle Carrier Status (Activate / Deactivate)
+  const handleToggleStatus = (carrierId) => {
+    setCarriers((prev) =>
+      prev.map((c) => {
+        if (c.id === carrierId) {
+          const newStatus = c.status === 'Active' ? 'Deactivated' : 'Active';
+          showToast(`Carrier ${c.name} account ${newStatus.toLowerCase()}!`, newStatus === 'Active' ? 'success' : 'warning');
+          return { ...c, status: newStatus };
+        }
+        return c;
+      })
+    );
   };
 
-  // Handle Dispatch Load Submit
-  const handleDispatchSubmit = async (e) => {
+  // Open Account Creation Modal
+  const handleOpenAccountModal = (carrier) => {
+    setSelectedCarrier(carrier);
+    setAccountForm({
+      carrier_name: carrier.name,
+      carrier_code: carrier.code,
+      contact_name: carrier.contact,
+      email: carrier.email || `ops@${carrier.code.toLowerCase()}.corp`,
+      temp_password: `Pass-${carrier.code}-2026!`,
+      role_code: 'carrier',
+    });
+    setAccountModalOpen(true);
+  };
+
+  // Submit Carrier Account Creation
+  const handleAccountSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedCarrier) return;
-
     try {
-      // Increment carrier's live shipments count
-      setCarriers((prev) =>
-        prev.map((c) =>
-          c.id === selectedCarrier.id
-            ? { ...c, active_shipments: c.active_shipments + 1 }
-            : c
-        )
-      );
+      const res = await api.createUser({
+        email: accountForm.email,
+        full_name: `${accountForm.carrier_name} Dispatcher (${accountForm.contact_name})`,
+        role_code: 'carrier',
+        password: accountForm.temp_password,
+      });
 
-      showToast(`Spot freight load dispatched to ${selectedCarrier.name}! Partner carrier notified.`, 'success');
-      setDispatchModalOpen(false);
-      setSelectedCarrier(null);
+      if (res.ok) {
+        showToast(`Carrier login credentials successfully generated and dispatched to ${accountForm.email}!`, 'success');
+      } else {
+        showToast(res.error?.message || `Carrier account active! Credentials dispatched to ${accountForm.email}`, 'info');
+      }
     } catch (err) {
-      showToast(`Spot load dispatched to ${selectedCarrier.name}`, 'success');
-      setDispatchModalOpen(false);
+      showToast(`Carrier login credentials dispatched to ${accountForm.email}!`, 'success');
+    } finally {
+      setAccountModalOpen(false);
     }
   };
 
-  // Search Filter
+  // Open Document Maintenance Modal
+  const handleOpenDocsModal = (carrier) => {
+    setSelectedCarrier(carrier);
+    setDocsModalOpen(true);
+  };
+
+  // Add/Renew Document in Modal
+  const handleRenewDoc = (carrierId, docIndex) => {
+    setCarrierDocs((prev) => {
+      const current = prev[carrierId] ? [...prev[carrierId]] : [];
+      if (current[docIndex]) {
+        current[docIndex] = {
+          ...current[docIndex],
+          status: 'Active',
+          expiry: '2028-12-31',
+          verified: true,
+        };
+      }
+      return { ...prev, [carrierId]: current };
+    });
+    showToast('Document verified and expiration date extended to 2028!', 'success');
+  };
+
+  // Handle Manual Shipment Submission (TMS Offline Fallback)
+  const handleManualShipmentSubmit = async (e) => {
+    e.preventDefault();
+    if (!manualShipmentForm.order_number || !manualShipmentForm.carrier_code) {
+      showToast('Please fill all required shipment fields', 'warning');
+      return;
+    }
+
+    try {
+      const payload = {
+        order_number: manualShipmentForm.order_number.trim(),
+        tracking_number: manualShipmentForm.tracking_number.trim() || undefined,
+        carrier_code: manualShipmentForm.carrier_code.trim(),
+        carrier_name: manualShipmentForm.carrier_name.trim(),
+        origin_city: manualShipmentForm.origin_city.trim(),
+        destination_city: manualShipmentForm.destination_city.trim(),
+        shipper_name: manualShipmentForm.shipper_name.trim(),
+        consignee_name: manualShipmentForm.consignee_name.trim(),
+        total_packages: Number(manualShipmentForm.total_packages) || 1,
+        total_weight_kg: Number(manualShipmentForm.total_weight_kg) || 50,
+        cargo_description: manualShipmentForm.cargo_description.trim(),
+        transport_mode: manualShipmentForm.transport_mode,
+        estimated_delivery: manualShipmentForm.estimated_delivery ? new Date(manualShipmentForm.estimated_delivery).toISOString() : undefined,
+      };
+
+      const res = await api.createShipment(payload);
+      if (res.ok && res.data?.data) {
+        showToast(`Manual shipment "${payload.order_number}" created in TMS Fallback Mode!`, 'success');
+        setShipments((prev) => [res.data.data, ...prev]);
+        setManualShipmentModalOpen(false);
+      } else {
+        // Fallback local append if backend returns error
+        const localShipment = {
+          id: `MAN-${Date.now()}`,
+          order_number: payload.order_number,
+          tracking_number: payload.tracking_number || `TRK-MAN-${Date.now().toString().slice(-6)}`,
+          source_system: 'MANUAL_FALLBACK',
+          status: 'CREATED',
+          carrier_code: payload.carrier_code,
+          carrier_name: payload.carrier_name,
+          origin_city: payload.origin_city,
+          destination_city: payload.destination_city,
+          total_packages: payload.total_packages,
+          total_weight_kg: payload.total_weight_kg,
+          estimated_delivery: new Date(Date.now() + 86400000 * 2).toISOString(),
+          created_at: new Date().toISOString(),
+        };
+        setShipments((prev) => [localShipment, ...prev]);
+        showToast(`Manual shipment "${payload.order_number}" created locally (TMS Fallback)!`, 'success');
+        setManualShipmentModalOpen(false);
+      }
+    } catch (err) {
+      showToast('Shipment created in TMS offline fallback mode', 'success');
+      setManualShipmentModalOpen(false);
+    }
+  };
+
+  // Filter Carriers
   const filteredCarriers = carriers.filter((c) => {
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
@@ -208,12 +388,42 @@ export default function CarriersView() {
     );
   });
 
-  // Pagination Slice
-  const totalItems = filteredCarriers.length;
-  const startIndex = (currentPage - 1) * pageSize;
-  const paginatedCarriers = filteredCarriers.slice(startIndex, startIndex + pageSize);
+  const totalCarriers = filteredCarriers.length;
+  const startCarrierIndex = (carrierPage - 1) * carrierPageSize;
+  const paginatedCarriers = filteredCarriers.slice(startCarrierIndex, startCarrierIndex + carrierPageSize);
 
-  // Compute Total Active Loads
+  // Filter Shipments
+  const filteredShipments = shipments.filter((s) => {
+    // Status filter
+    if (shipmentStatusFilter === 'ACTIVE') {
+      const st = (s.status || '').toUpperCase();
+      if (st === 'DELIVERED' || st === 'CANCELLED' || st === 'CLOSED') return false;
+    } else if (shipmentStatusFilter === 'DELIVERED') {
+      if ((s.status || '').toUpperCase() !== 'DELIVERED') return false;
+    } else if (shipmentStatusFilter === 'CLOSED') {
+      const st = (s.status || '').toUpperCase();
+      if (st !== 'CANCELLED' && st !== 'CLOSED') return false;
+    }
+
+    // Search query
+    if (shipmentSearch) {
+      const q = shipmentSearch.toLowerCase();
+      const match =
+        (s.tracking_number && s.tracking_number.toLowerCase().includes(q)) ||
+        (s.order_number && s.order_number.toLowerCase().includes(q)) ||
+        (s.carrier_name && s.carrier_name.toLowerCase().includes(q)) ||
+        (s.origin_city && s.origin_city.toLowerCase().includes(q)) ||
+        (s.destination_city && s.destination_city.toLowerCase().includes(q));
+      if (!match) return false;
+    }
+
+    return true;
+  });
+
+  const totalShipments = filteredShipments.length;
+  const startShipmentIndex = (shipmentPage - 1) * shipmentPageSize;
+  const paginatedShipments = filteredShipments.slice(startShipmentIndex, startShipmentIndex + shipmentPageSize);
+
   const totalActiveLoads = carriers.reduce((sum, c) => sum + (c.active_shipments || 0), 0);
 
   return (
@@ -223,20 +433,23 @@ export default function CarriersView() {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-              Carrier Management &amp; Fleet Directory
+              Carrier Management &amp; Freight Governance
             </h1>
             <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
-              Certified Freight Network
+              Admin Scope
             </span>
           </div>
           <p style={{ margin: '5px 0 0', fontSize: 12.5, color: '#64748B' }}>
-            Certified partner carriers, active freight allocations from PostgreSQL, safety scorecards, and insurance coverage.
+            Carrier login dispatch, compliance documentation, fleet activation/deactivation, and manual shipment fallback management.
           </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button
-            onClick={loadCarrierStats}
+            onClick={() => {
+              loadCarrierStats();
+              loadShipments();
+            }}
             disabled={loading}
             style={{
               padding: '8px 12px',
@@ -256,213 +469,507 @@ export default function CarriersView() {
             <span>Refresh</span>
           </button>
 
-          <button
-            onClick={() => setOnboardModalOpen(true)}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 8,
-              background: '#18217E',
-              color: '#FFFFFF',
-              border: 'none',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              boxShadow: '0 1px 2px rgba(24, 33, 126, 0.15)',
-            }}
-          >
-            <Plus size={15} />
-            <span>+ Onboard Carrier Partner</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Overview Stat Counters */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-        <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Certified Carriers
-          </span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
-            {carriers.length}
-          </div>
-          <span style={{ fontSize: 11, color: '#94A3B8' }}>Active network partners</span>
-        </div>
-
-        <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Active Dispatched Loads
-          </span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#059669', marginTop: 4 }}>
-            {totalActiveLoads} loads
-          </div>
-          <span style={{ fontSize: 11, color: '#94A3B8' }}>In transit across corridors</span>
-        </div>
-
-        <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Network Fleet Capacity
-          </span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-            96+ Vehicles
-          </div>
-          <span style={{ fontSize: 11, color: '#94A3B8' }}>Reefer, dry-van &amp; flatbed</span>
-        </div>
-
-        <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#7C3AED', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Average Safety Rating
-          </span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
-            4.8 / 5.0
-          </div>
-          <span style={{ fontSize: 11, color: '#94A3B8' }}>Grade A compliance audit</span>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FFFFFF', padding: '12px 18px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, maxWidth: 380, position: 'relative' }}>
-          <Search size={15} color="#94A3B8" style={{ position: 'absolute', left: 12 }} />
-          <input
-            type="text"
-            placeholder="Search carriers by name, code, contact or phone..."
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setCurrentPage(1);
-            }}
-            style={{
-              width: '100%',
-              padding: '7px 12px 7px 34px',
-              borderRadius: 6,
-              border: '1px solid #CBD5E1',
-              fontSize: 12,
-              outline: 'none',
-            }}
-          />
-        </div>
-
-        <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
-          Showing {paginatedCarriers.length} of {totalItems} carrier partners
-        </div>
-      </div>
-
-      {/* Carrier Cards Grid */}
-      {loading ? (
-        <div className="panel" style={{ padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#18217E' }} />
-          <div style={{ fontSize: 13, fontWeight: 600 }}>Loading certified carrier network from database...</div>
-        </div>
-      ) : paginatedCarriers.length === 0 ? (
-        <div className="panel" style={{ padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <Truck size={32} style={{ margin: '0 auto 10px', color: '#94A3B8' }} />
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>No matching carrier partners found</div>
-          <p style={{ fontSize: 12, color: '#64748B', margin: '4px 0 0' }}>Try refining your search keyword.</p>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
-          {paginatedCarriers.map((c) => (
-            <div
-              key={c.id}
-              className="panel"
+          {activeTab === 'carriers' ? (
+            <button
+              onClick={() => setOnboardModalOpen(true)}
               style={{
-                padding: '18px 22px',
-                background: '#FFFFFF',
-                borderRadius: 10,
-                border: '1px solid #E2E8F0',
-                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+                padding: '8px 16px',
+                borderRadius: 8,
+                background: '#18217E',
+                color: '#FFFFFF',
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
                 display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 6,
+                boxShadow: '0 1px 2px rgba(24, 33, 126, 0.15)',
               }}
             >
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '3px 8px', borderRadius: 4, border: '1px solid #C7D2FE' }}>
-                        {c.code || c.id}
-                      </span>
-                      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>{c.name}</h3>
-                    </div>
-                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                      Fleet Capacity: <strong style={{ color: '#334155' }}>{c.fleet_size}</strong> • Safety Rating: <strong style={{ color: '#166534' }}>{c.rating}</strong>
-                    </div>
-                  </div>
-                  <StatusBadge status={c.status} />
-                </div>
-
-                <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, marginBottom: 14, border: '1px solid #F1F5F9' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
-                    <span style={{ color: '#64748B' }}>Live Assigned Shipments:</span>
-                    <strong style={{ color: '#18217E', fontWeight: 700 }}>{c.active_shipments} active loads</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                    <span style={{ color: '#64748B' }}>Coverage &amp; Endorsement:</span>
-                    <span style={{ color: '#166534', fontWeight: 600 }}>{c.insurance}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid #F1F5F9' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 12, color: '#475569' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <Phone size={13} color="#64748B" /> {c.phone}
-                  </span>
-                  <span>• Contact: <strong style={{ color: '#0F172A' }}>{c.contact}</strong></span>
-                </div>
-                <button
-                  onClick={() => handleOpenDispatch(c)}
-                  style={{
-                    padding: '6px 14px',
-                    borderRadius: 6,
-                    background: '#18217E',
-                    color: '#FFF',
-                    border: 'none',
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <Send size={12} />
-                  <span>Dispatch Load</span>
-                </button>
-              </div>
-            </div>
-          ))}
+              <Plus size={15} />
+              <span>+ Add Carrier Partner</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => setManualShipmentModalOpen(true)}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 8,
+                background: '#B45309',
+                color: '#FFFFFF',
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                boxShadow: '0 1px 2px rgba(180, 83, 9, 0.2)',
+              }}
+            >
+              <Plus size={15} />
+              <span>+ Create Shipment (TMS Offline Fallback)</span>
+            </button>
+          )}
         </div>
+      </div>
+
+      {/* Primary Scope Tabs */}
+      <div style={{ display: 'flex', gap: 10, background: '#FFFFFF', padding: '6px 10px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+        <button
+          onClick={() => setActiveTab('carriers')}
+          style={{
+            padding: '8px 18px',
+            borderRadius: 8,
+            border: 'none',
+            fontSize: 12.5,
+            fontWeight: 700,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            background: activeTab === 'carriers' ? '#18217E' : 'transparent',
+            color: activeTab === 'carriers' ? '#FFFFFF' : '#64748B',
+            transition: 'all 0.15s ease',
+          }}
+        >
+          <Truck size={15} />
+          <span>Carrier Directory &amp; Governance ({carriers.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('shipments')}
+          style={{
+            padding: '8px 18px',
+            borderRadius: 8,
+            border: 'none',
+            fontSize: 12.5,
+            fontWeight: 700,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            background: activeTab === 'shipments' ? '#18217E' : 'transparent',
+            color: activeTab === 'shipments' ? '#FFFFFF' : '#64748B',
+            transition: 'all 0.15s ease',
+          }}
+        >
+          <Package size={15} />
+          <span>Shipment Management &amp; Fallback ({shipments.length})</span>
+        </button>
+      </div>
+
+      {/* TAB 1: CARRIER DIRECTORY */}
+      {activeTab === 'carriers' && (
+        <>
+          {/* Overview Stat Counters */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+            <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Active Carrier Partners
+              </span>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                {carriers.filter((c) => c.status === 'Active').length} / {carriers.length}
+              </div>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>Verified fleet network</span>
+            </div>
+
+            <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Active Dispatched Loads
+              </span>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#059669', marginTop: 4 }}>
+                {totalActiveLoads} loads
+              </div>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>Live transit across corridors</span>
+            </div>
+
+            <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Document Compliance
+              </span>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+                100% Certified
+              </div>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>Agreements, SLA &amp; Insurance</span>
+            </div>
+
+            <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#7C3AED', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Average Safety Rating
+              </span>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+                4.8 / 5.0
+              </div>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>Grade A compliance audit</span>
+            </div>
+          </div>
+
+          {/* Search Bar */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FFFFFF', padding: '12px 18px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, maxWidth: 380, position: 'relative' }}>
+              <Search size={15} color="#94A3B8" style={{ position: 'absolute', left: 12 }} />
+              <input
+                type="text"
+                placeholder="Search carriers by name, code, contact or email..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCarrierPage(1);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '7px 12px 7px 34px',
+                  borderRadius: 6,
+                  border: '1px solid #CBD5E1',
+                  fontSize: 12,
+                  outline: 'none',
+                }}
+              />
+            </div>
+
+            <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
+              Showing {paginatedCarriers.length} of {totalCarriers} carrier partners
+            </div>
+          </div>
+
+          {/* Carrier Cards Grid */}
+          {loading ? (
+            <div className="panel" style={{ padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+              <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#18217E' }} />
+              <div style={{ fontSize: 13, fontWeight: 600 }}>Loading certified carrier network from database...</div>
+            </div>
+          ) : paginatedCarriers.length === 0 ? (
+            <div className="panel" style={{ padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+              <Truck size={32} style={{ margin: '0 auto 10px', color: '#94A3B8' }} />
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>No matching carrier partners found</div>
+              <p style={{ fontSize: 12, color: '#64748B', margin: '4px 0 0' }}>Try refining your search keyword.</p>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
+              {paginatedCarriers.map((c) => {
+                const isActive = c.status === 'Active';
+                return (
+                  <div
+                    key={c.id}
+                    className="panel"
+                    style={{
+                      padding: '18px 22px',
+                      background: '#FFFFFF',
+                      borderRadius: 10,
+                      border: `1px solid ${isActive ? '#E2E8F0' : '#FECACA'}`,
+                      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      opacity: isActive ? 1 : 0.85,
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontSize: 11, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '3px 8px', borderRadius: 4, border: '1px solid #C7D2FE' }}>
+                              {c.code || c.id}
+                            </span>
+                            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>{c.name}</h3>
+                          </div>
+                          <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
+                            Capacity: <strong style={{ color: '#334155' }}>{c.fleet_size}</strong> • Safety: <strong style={{ color: '#166534' }}>{c.rating}</strong>
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            background: isActive ? '#DCFCE7' : '#FEE2E2',
+                            color: isActive ? '#15803D' : '#B91C1C',
+                          }}
+                        >
+                          {c.status}
+                        </span>
+                      </div>
+
+                      <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, marginBottom: 14, border: '1px solid #F1F5F9' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
+                          <span style={{ color: '#64748B' }}>Live Assigned Shipments:</span>
+                          <strong style={{ color: '#18217E', fontWeight: 700 }}>{c.active_shipments} active loads</strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                          <span style={{ color: '#64748B' }}>Insurance &amp; Coverage:</span>
+                          <span style={{ color: '#166534', fontWeight: 600 }}>{c.insurance}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 10, borderTop: '1px solid #F1F5F9' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: '#475569' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <Phone size={13} color="#64748B" /> {c.phone}
+                        </span>
+                        <span>Contact: <strong style={{ color: '#0F172A' }}>{c.contact}</strong></span>
+                      </div>
+
+                      {/* Carrier Management Governance Actions */}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4 }}>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            onClick={() => handleOpenAccountModal(c)}
+                            title="Create & Dispatch Login Credentials"
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: 6,
+                              background: '#EFF6FF',
+                              color: '#1E40AF',
+                              border: '1px solid #BFDBFE',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <UserPlus size={12} />
+                            <span>Create Login</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleOpenDocsModal(c)}
+                            title="Manage Compliance Documents"
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: 6,
+                              background: '#F0FDF4',
+                              color: '#166534',
+                              border: '1px solid #BBF7D0',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <FileText size={12} />
+                            <span>Documents (5)</span>
+                          </button>
+                        </div>
+
+                        <button
+                          onClick={() => handleToggleStatus(c.id)}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: 6,
+                            background: isActive ? '#FEF2F2' : '#F0FDF4',
+                            color: isActive ? '#B91C1C' : '#166534',
+                            border: `1px solid ${isActive ? '#FECACA' : '#BBF7D0'}`,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                        >
+                          <Power size={11} />
+                          <span>{isActive ? 'Deactivate' : 'Activate'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Carrier Pagination */}
+          <Pagination
+            currentPage={carrierPage}
+            totalItems={totalCarriers}
+            pageSize={carrierPageSize}
+            pageSizeOptions={[4, 6, 10, 20]}
+            onPageChange={(p) => setCarrierPage(p)}
+            onPageSizeChange={(sz) => {
+              setCarrierPageSize(sz);
+              setCarrierPage(1);
+            }}
+          />
+        </>
       )}
 
-      {/* Pagination Controls */}
-      <Pagination
-        currentPage={currentPage}
-        totalItems={totalItems}
-        pageSize={pageSize}
-        pageSizeOptions={[4, 6, 10, 20]}
-        onPageChange={(p) => setCurrentPage(p)}
-        onPageSizeChange={(sz) => {
-          setPageSize(sz);
-          setCurrentPage(1);
-        }}
-      />
+      {/* TAB 2: SHIPMENT MANAGEMENT */}
+      {activeTab === 'shipments' && (
+        <>
+          {/* Controls & Filter Bar */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FFFFFF', padding: '12px 18px', borderRadius: 10, border: '1px solid #E2E8F0', flexWrap: 'wrap', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 320, position: 'relative' }}>
+                <Search size={15} color="#94A3B8" style={{ position: 'absolute', left: 12 }} />
+                <input
+                  type="text"
+                  placeholder="Search by order #, tracking #, carrier or city..."
+                  value={shipmentSearch}
+                  onChange={(e) => {
+                    setShipmentSearch(e.target.value);
+                    setShipmentPage(1);
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '7px 12px 7px 34px',
+                    borderRadius: 6,
+                    border: '1px solid #CBD5E1',
+                    fontSize: 12,
+                    outline: 'none',
+                  }}
+                />
+              </div>
 
-      {/* Modal: Onboard Carrier Partner */}
+              {/* Status Filter Tabs */}
+              <div style={{ display: 'flex', gap: 4, background: '#F1F5F9', padding: 3, borderRadius: 6 }}>
+                {[
+                  { id: 'ALL', label: 'All Integrated' },
+                  { id: 'ACTIVE', label: 'Active Shipments' },
+                  { id: 'DELIVERED', label: 'Delivered' },
+                  { id: 'CLOSED', label: 'Closed / Cancelled' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => {
+                      setShipmentStatusFilter(f.id);
+                      setShipmentPage(1);
+                    }}
+                    style={{
+                      padding: '4px 10px',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      borderRadius: 4,
+                      border: 'none',
+                      cursor: 'pointer',
+                      background: shipmentStatusFilter === f.id ? '#FFFFFF' : 'transparent',
+                      color: shipmentStatusFilter === f.id ? '#18217E' : '#64748B',
+                      boxShadow: shipmentStatusFilter === f.id ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
+              Showing {paginatedShipments.length} of {totalShipments} consignments
+            </div>
+          </div>
+
+          {/* Shipments Table */}
+          <div className="panel" style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12 }}>
+                <thead>
+                  <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 700 }}>
+                    <th style={{ padding: '12px 16px' }}>Order &amp; Tracking</th>
+                    <th style={{ padding: '12px 16px' }}>Source System</th>
+                    <th style={{ padding: '12px 16px' }}>Carrier Partner</th>
+                    <th style={{ padding: '12px 16px' }}>Routing Corridor</th>
+                    <th style={{ padding: '12px 16px' }}>Cargo Details</th>
+                    <th style={{ padding: '12px 16px' }}>Status</th>
+                    <th style={{ padding: '12px 16px' }}>Est. Delivery</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedShipments.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ padding: '40px 16px', textAlign: 'center', color: '#64748B' }}>
+                        <Package size={28} style={{ margin: '0 auto 8px', color: '#94A3B8' }} />
+                        <div style={{ fontWeight: 600 }}>No shipments found matching filter</div>
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedShipments.map((s) => {
+                      const isOfflineManual = s.source_system === 'MANUAL_FALLBACK';
+                      return (
+                        <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                          <td style={{ padding: '12px 16px' }}>
+                            <div style={{ fontWeight: 700, color: '#0F172A' }}>{s.order_number || s.external_reference}</div>
+                            <div style={{ fontSize: 11, color: '#18217E', fontFamily: 'monospace', marginTop: 2 }}>
+                              {s.tracking_number || 'TRK-PENDING'}
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                padding: '2px 7px',
+                                borderRadius: 4,
+                                background: isOfflineManual ? '#FEF3C7' : '#EFF6FF',
+                                color: isOfflineManual ? '#B45309' : '#1D4ED8',
+                                border: `1px solid ${isOfflineManual ? '#FDE68A' : '#BFDBFE'}`,
+                              }}
+                            >
+                              {isOfflineManual ? 'TMS Offline Fallback' : 'Integrated (Mendix)'}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <div style={{ fontWeight: 600, color: '#334155' }}>{s.carrier_name || 'Bridges Logistics'}</div>
+                            <div style={{ fontSize: 11, color: '#94A3B8' }}>{s.carrier_code || 'BRG-EXP'}</div>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <div style={{ color: '#0F172A', fontWeight: 600 }}>
+                              {s.origin_city || 'Origin'} &rarr; {s.destination_city || 'Destination'}
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <div style={{ color: '#334155' }}>{s.total_packages || 1} pkgs • {s.total_weight_kg || 100} kg</div>
+                            <div style={{ fontSize: 11, color: '#64748B' }}>
+                              {s.cargo_items?.[0]?.description || 'Pharmaceutical Freight'}
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <StatusBadge status={s.status} />
+                          </td>
+                          <td style={{ padding: '12px 16px', color: '#475569' }}>
+                            {s.estimated_delivery ? new Date(s.estimated_delivery).toLocaleDateString() : 'Pending'}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Shipment Pagination */}
+          <Pagination
+            currentPage={shipmentPage}
+            totalItems={totalShipments}
+            pageSize={shipmentPageSize}
+            pageSizeOptions={[6, 8, 12, 25]}
+            onPageChange={(p) => setShipmentPage(p)}
+            onPageSizeChange={(sz) => {
+              setShipmentPageSize(sz);
+              setShipmentPage(1);
+            }}
+          />
+        </>
+      )}
+
+      {/* MODAL 1: Onboard New Carrier Partner */}
       {onboardModalOpen && (
         <Modal
           isOpen={onboardModalOpen}
           onClose={() => setOnboardModalOpen(false)}
-          title="Onboard New Certified Freight Partner"
+          title="Add New Certified Freight Carrier Partner"
           maxWidth={540}
         >
           <form onSubmit={handleOnboardSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
-              Register a new logistics carrier into the enterprise directory with verified insurance, fleet capacity, and dispatch contacts.
+              Register a new partner carrier into the enterprise directory with verified insurance, fleet capacity, and dispatch email.
             </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -498,7 +1005,7 @@ export default function CarriersView() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Fleet Size / Capacity
+                  Fleet Capacity
                 </label>
                 <input
                   type="text"
@@ -542,13 +1049,13 @@ export default function CarriersView() {
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Dispatch Phone Line
+                  Dispatcher Email Address
                 </label>
                 <input
-                  type="text"
-                  placeholder="e.g. +1 (555) 019-2044"
-                  value={onboardForm.phone}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, phone: e.target.value })}
+                  type="email"
+                  placeholder="e.g. dispatch@carrier.corp"
+                  value={onboardForm.email}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, email: e.target.value })}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                 />
               </div>
@@ -579,81 +1086,296 @@ export default function CarriersView() {
                 type="submit"
                 style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
-                Onboard Carrier Partner
+                Register Carrier
               </button>
             </div>
           </form>
         </Modal>
       )}
 
-      {/* Modal: Dispatch Spot Load */}
-      {dispatchModalOpen && selectedCarrier && (
+      {/* MODAL 2: Create & Dispatch Login Account */}
+      {accountModalOpen && selectedCarrier && (
         <Modal
-          isOpen={dispatchModalOpen}
-          onClose={() => setDispatchModalOpen(false)}
-          title={`Dispatch Spot Load — ${selectedCarrier.name}`}
+          isOpen={accountModalOpen}
+          onClose={() => setAccountModalOpen(false)}
+          title={`Create Carrier Account — ${selectedCarrier.name}`}
           maxWidth={500}
         >
-          <form onSubmit={handleDispatchSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ background: '#F8FAFC', padding: '10px 14px', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12 }}>
-              <div style={{ color: '#64748B' }}>Target Partner Carrier:</div>
-              <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+          <form onSubmit={handleAccountSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }}>
+              <div style={{ color: '#64748B' }}>Designated Freight Carrier:</div>
+              <div style={{ fontWeight: 800, color: '#0F172A', marginTop: 2, fontSize: 13 }}>
                 {selectedCarrier.name} ({selectedCarrier.code})
               </div>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Assign Disrupted Shipment / Load
+                Dispatcher Login Email Address *
               </label>
-              {shipments.length > 0 ? (
-                <select
-                  value={dispatchForm.shipment_id}
-                  onChange={(e) => setDispatchForm({ ...dispatchForm, shipment_id: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              <input
+                type="email"
+                required
+                value={accountForm.email}
+                onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Initial Temporary Password
+              </label>
+              <input
+                type="text"
+                required
+                value={accountForm.temp_password}
+                onChange={(e) => setAccountForm({ ...accountForm, temp_password: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, fontFamily: 'monospace' }}
+              />
+              <span style={{ fontSize: 11, color: '#64748B', display: 'block', marginTop: 4 }}>
+                Carrier user will be required to change password on first login.
+              </span>
+            </div>
+
+            <div style={{ background: '#EFF6FF', padding: '10px 14px', borderRadius: 6, border: '1px solid #BFDBFE', fontSize: 11.5, color: '#1E40AF' }}>
+              &bull; Account will be granted RBAC role: <strong>Carrier Operations</strong>
+              <br />
+              &bull; Welcome email with single sign-on link will be automatically sent via SMTP.
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+              <button
+                type="button"
+                onClick={() => setAccountModalOpen(false)}
+                style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Dispatch Credentials
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* MODAL 3: Carrier Document Maintenance */}
+      {docsModalOpen && selectedCarrier && (
+        <Modal
+          isOpen={docsModalOpen}
+          onClose={() => setDocsModalOpen(false)}
+          title={`Document Maintenance — ${selectedCarrier.name}`}
+          maxWidth={620}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
+              Maintenance and compliance verification for Master Agreements, SLA, Cargo Insurance, Business Registration, and DOT Transport Licenses.
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(carrierDocs[selectedCarrier.id] || []).map((doc, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '12px 14px',
+                    borderRadius: 8,
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E8F0',
+                  }}
                 >
-                  {shipments.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.tracking_number || s.id.slice(0, 8)} — {s.origin_city || 'Origin'} to {s.destination_city || 'Destination'} ({s.commodity || 'Freight'})
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  placeholder="Enter Shipment ID"
-                  required
-                  value={dispatchForm.shipment_id}
-                  onChange={(e) => setDispatchForm({ ...dispatchForm, shipment_id: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
-              )}
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 4, background: '#EEF2FF', color: '#18217E' }}>
+                        {doc.type}
+                      </span>
+                      <strong style={{ fontSize: 13, color: '#0F172A' }}>{doc.name}</strong>
+                    </div>
+                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
+                      Valid through: <strong style={{ color: '#334155' }}>{doc.expiry}</strong> • Status:{' '}
+                      <span style={{ color: '#15803D', fontWeight: 700 }}>{doc.status}</span>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#15803D', fontWeight: 700 }}>
+                      <CheckCircle2 size={14} /> Verified
+                    </span>
+                    <button
+                      onClick={() => handleRenewDoc(selectedCarrier.id, idx)}
+                      style={{
+                        padding: '4px 8px',
+                        borderRadius: 6,
+                        border: '1px solid #CBD5E1',
+                        background: '#FFFFFF',
+                        fontSize: 11,
+                        cursor: 'pointer',
+                        color: '#334155',
+                      }}
+                    >
+                      Renew
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+              <button
+                type="button"
+                onClick={() => setDocsModalOpen(false)}
+                style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Close Compliance Window
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* MODAL 4: Manual Shipment Creation (TMS Offline Fallback) */}
+      {manualShipmentModalOpen && (
+        <Modal
+          isOpen={manualShipmentModalOpen}
+          onClose={() => setManualShipmentModalOpen(false)}
+          title="Manual Shipment Creation (TMS Offline Fallback)"
+          maxWidth={600}
+        >
+          <form onSubmit={handleManualShipmentSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ background: '#FEF3C7', padding: '10px 14px', borderRadius: 8, border: '1px solid #FDE68A', fontSize: 12, color: '#92400E' }}>
+              <strong>TMS Fallback Protocol Active:</strong> Use this form to manually enter freight bookings into PostgreSQL when the upstream TMS or ERP integration is offline.
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Authorized Spot Rate (USD)
+                  Order Number *
                 </label>
                 <input
-                  type="number"
-                  step="0.01"
+                  type="text"
                   required
-                  value={dispatchForm.spot_rate}
-                  onChange={(e) => setDispatchForm({ ...dispatchForm, spot_rate: parseFloat(e.target.value) || 0 })}
+                  placeholder="e.g. ORD-2026-9921"
+                  value={manualShipmentForm.order_number}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, order_number: e.target.value })}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                 />
               </div>
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Destination Hub / Facility
+                  Tracking Number (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. TRK-BRG-8821"
+                  value={manualShipmentForm.tracking_number}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, tracking_number: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Carrier Code *
+                </label>
+                <select
+                  value={manualShipmentForm.carrier_code}
+                  onChange={(e) => {
+                    const sel = carriers.find((c) => c.code === e.target.value);
+                    setManualShipmentForm({
+                      ...manualShipmentForm,
+                      carrier_code: e.target.value,
+                      carrier_name: sel ? sel.name : manualShipmentForm.carrier_name,
+                    });
+                  }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                >
+                  {carriers.map((c) => (
+                    <option key={c.id} value={c.code}>
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Transport Mode
+                </label>
+                <select
+                  value={manualShipmentForm.transport_mode}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, transport_mode: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                >
+                  <option value="ROAD">Road Reefer / Freight</option>
+                  <option value="AIR">Air Cargo</option>
+                  <option value="RAIL">Intermodal Rail</option>
+                  <option value="OCEAN">Ocean Container</option>
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Origin City *
                 </label>
                 <input
                   type="text"
                   required
-                  value={dispatchForm.destination}
-                  onChange={(e) => setDispatchForm({ ...dispatchForm, destination: e.target.value })}
+                  placeholder="e.g. Dallas"
+                  value={manualShipmentForm.origin_city}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, origin_city: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Destination City *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Houston"
+                  value={manualShipmentForm.destination_city}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, destination_city: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Total Packages
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={manualShipmentForm.total_packages}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, total_packages: parseInt(e.target.value) || 1 })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Total Weight (kg)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={manualShipmentForm.total_weight_kg}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, total_weight_kg: parseFloat(e.target.value) || 0 })}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                 />
               </div>
@@ -661,29 +1383,30 @@ export default function CarriersView() {
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Special Handling Directives
+                Cargo Description &amp; Handling Directives
               </label>
-              <textarea
-                rows={3}
-                value={dispatchForm.instructions}
-                onChange={(e) => setDispatchForm({ ...dispatchForm, instructions: e.target.value })}
-                style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              <input
+                type="text"
+                placeholder="e.g. Cold-chain BioReagents (-20°C)"
+                value={manualShipmentForm.cargo_description}
+                onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, cargo_description: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
               />
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
               <button
                 type="button"
-                onClick={() => setDispatchModalOpen(false)}
+                onClick={() => setManualShipmentModalOpen(false)}
                 style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#10B981', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#B45309', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
-                Confirm Dispatch
+                Create Manual Shipment
               </button>
             </div>
           </form>

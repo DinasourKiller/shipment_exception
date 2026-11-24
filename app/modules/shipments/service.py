@@ -8,15 +8,23 @@ Orchestrates business logic for Shipment Management:
 
 import math
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional, Set, Tuple
 
 from app.core.exceptions import EntityNotFoundException, ValidationException
 from app.core.logging import get_logger
-from app.integrations.base.canonical import CanonicalShipmentStatus
+from app.integrations.base.canonical import (
+    CanonicalAddress,
+    CanonicalLineItem,
+    CanonicalParty,
+    CanonicalShipment,
+    CanonicalShipmentStatus,
+    CanonicalTransportMode,
+)
 from app.integrations.mendix.client import MendixClient
 from app.modules.shipments.models import Shipment
 from app.modules.shipments.repository import ShipmentRepository
+from app.modules.shipments.schemas import ManualShipmentCreateRequest
 
 logger = get_logger("control_tower.shipments.service")
 
@@ -166,3 +174,53 @@ class ShipmentService:
             f"Shipment {shipment_id} transitioned from {shipment.status} to {target_status}"
         )
         return updated
+
+    async def create_manual_shipment(self, payload: ManualShipmentCreateRequest) -> Shipment:
+        """Creates a shipment record manually when TMS is offline (fallback mechanism)."""
+        ref_id = f"MAN-{uuid.uuid4().hex[:8].upper()}"
+        tracking = payload.tracking_number or f"TRK-{uuid.uuid4().hex[:8].upper()}"
+        est_deliv = payload.estimated_delivery or (datetime.now(timezone.utc) + timedelta(days=2))
+
+        # Mode parsing
+        mode_val = CanonicalTransportMode.ROAD
+        try:
+            mode_val = CanonicalTransportMode(payload.transport_mode.upper())
+        except Exception:
+            mode_val = CanonicalTransportMode.ROAD
+
+        canonical = CanonicalShipment(
+            external_reference=ref_id,
+            order_number=payload.order_number,
+            tracking_number=tracking,
+            source_system="MANUAL_FALLBACK",
+            status=CanonicalShipmentStatus.CREATED,
+            transport_mode=mode_val,
+            shipper=CanonicalParty(
+                name=payload.shipper_name,
+                address=CanonicalAddress(city=payload.origin_city, country_code="US"),
+            ),
+            consignee=CanonicalParty(
+                name=payload.consignee_name,
+                address=CanonicalAddress(city=payload.destination_city, country_code="US"),
+            ),
+            origin=CanonicalAddress(city=payload.origin_city, country_code="US"),
+            destination=CanonicalAddress(city=payload.destination_city, country_code="US"),
+            carrier_code=payload.carrier_code,
+            carrier_name=payload.carrier_name,
+            total_packages=payload.total_packages,
+            total_weight_kg=payload.total_weight_kg,
+            estimated_delivery=est_deliv,
+            line_items=[
+                CanonicalLineItem(
+                    sku=f"SKU-{uuid.uuid4().hex[:6].upper()}",
+                    description=payload.cargo_description,
+                    quantity=payload.total_packages,
+                    weight_kg=payload.total_weight_kg,
+                )
+            ],
+            raw_metadata={"manual_fallback": True, "created_offline": True},
+        )
+
+        shipment = await self.repo.upsert_canonical_shipment(canonical)
+        logger.info(f"Manual shipment created successfully: {shipment.id} (Ref: {ref_id})")
+        return shipment

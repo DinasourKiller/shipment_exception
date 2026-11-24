@@ -73,101 +73,107 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
 
   const exceptionsBadge = openExceptionsCount !== null && openExceptionsCount > 0 ? String(openExceptionsCount) : null;
 
-  // Define role-specific navigation menus strictly conforming to Document 2.4.0 Section 3
+  // Define role-specific navigation menus strictly conforming to SEM Specification
   const getNavItems = () => {
     const r = (role || '').toLowerCase();
 
-    // 3.2 Control Tower Analyst
+    // 1. Control Tower Analyst (Dashboard, Shipments, Exception Queue, Recovery Requests, Exception History)
     if (r.includes('analyst') || r.includes('control tower')) {
       return [
-        { id: 'analyst_dashboard', label: 'Control Tower Dashboard', icon: LayoutDashboard },
+        { id: 'analyst_dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'analyst_shipments', label: 'Shipments', icon: Package },
         { id: 'analyst_queue', label: 'Exception Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-        { id: 'analyst_investigation', label: 'Investigation Workspace', icon: Search },
-        { id: 'analyst_war_room', label: 'War Room', icon: Flame, badge: 'LIVE', badgeColor: '#EA341F' },
+        // { id: 'analyst_investigation', label: 'Investigation Workspace', icon: Search }, // Commented out per SEM spec
+        // { id: 'analyst_war_room', label: 'War Room', icon: Flame, badge: 'LIVE', badgeColor: '#EA341F' }, // Commented out per SEM spec
         { id: 'analyst_recoveries', label: 'Recovery Requests', icon: RefreshCw },
-        { id: 'analyst_onboarding', label: 'Shipment Onboarding', icon: Plus },
-        { id: 'analyst_events', label: 'Telemetry & Events Log', icon: Activity },
+        // { id: 'analyst_onboarding', label: 'Shipment Onboarding', icon: Plus }, // Commented out per SEM spec
+        // { id: 'analyst_events', label: 'Telemetry & Events Log', icon: Activity }, // Commented out per SEM spec
         { id: 'analyst_history', label: 'Exception History', icon: Clock },
       ];
     }
 
-    // 3.3 Dispatcher / Transport Planner
+    // 2. Dispatcher / Transport Planner
     if (r.includes('dispatcher') || r.includes('planner')) {
       return [
-        { id: 'dispatcher_dashboard', label: 'Dispatcher Dashboard', icon: LayoutDashboard },
+        { id: 'dispatcher_dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'dispatcher_queue', label: 'Triage Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#B45309' },
         { id: 'dispatcher_planning', label: 'Planning & Routing', icon: Navigation },
         { id: 'dispatcher_recoveries', label: 'Carrier Recovery Ops', icon: RefreshCw },
         { id: 'dispatcher_tracking', label: 'Live Fleet Tracking', icon: MapPin },
         { id: 'dispatcher_carriers', label: 'Carrier Capacity', icon: Truck },
-        { id: 'dispatcher_approvals', label: 'Approvals & Escalations', icon: CheckCircle },
-        { id: 'dispatcher_escalations', label: 'Emergency Escalations', icon: Flame },
+        // { id: 'dispatcher_approvals', label: 'Approvals & Escalations', icon: CheckCircle }, // Commented out per SEM spec
+        // { id: 'dispatcher_escalations', label: 'Emergency Escalations', icon: Flame }, // Commented out per SEM spec
       ];
     }
 
-    // 3.4 Carrier Operations User
+    // 3. Carrier (Dashboard, Assignment Requests, My Shipments, Vehicle Management, Driver Management, Shipment Execution, Disruption Reporting, Activity History)
     if (r.includes('carrier')) {
       return [
-        { id: 'carrier_dashboard', label: 'Carrier Dashboard', icon: LayoutDashboard },
-        { id: 'carrier_requests', label: 'Recovery Requests', icon: RefreshCw, badge: '1 Action', badgeColor: '#10B981' },
-        { id: 'carrier_shipments', label: 'Active Shipments', icon: Package },
-        { id: 'carrier_vehicles', label: 'Vehicles & Drivers', icon: Truck },
-        { id: 'carrier_execution', label: 'Dispatch Execution', icon: Navigation },
-        { id: 'carrier_disruptions', label: 'Report Disruption', icon: AlertOctagon },
-        { id: 'carrier_delivery', label: 'Delivery Confirmation', icon: CheckCircle },
+        { id: 'carrier_dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'carrier_requests', label: 'Assignment Requests', icon: RefreshCw, badge: '1 Action', badgeColor: '#10B981' },
+        { id: 'carrier_shipments', label: 'My Shipments', icon: Package },
+        { id: 'carrier_vehicles', label: 'Vehicle Management', icon: Truck },
+        { id: 'carrier_drivers', label: 'Driver Management', icon: Users },
+        { id: 'carrier_execution', label: 'Shipment Execution', icon: Navigation },
+        { id: 'carrier_disruptions', label: 'Disruption Reporting', icon: AlertOctagon },
+        { id: 'carrier_history', label: 'Activity History', icon: Clock },
+        // { id: 'carrier_delivery', label: 'Delivery Confirmation', icon: CheckCircle }, // Commented out per SEM spec (handled inside Shipment Execution)
       ];
     }
 
-    // 3.5 Warehouse Supervisor
+    // 4. Warehouse (Dashboard, Warehouse Readiness, Dock Scheduling, Activity History)
     if (r.includes('warehouse')) {
       return [
-        { id: 'warehouse_dashboard', label: 'Warehouse Dashboard', icon: Home },
-        { id: 'warehouse_shipments', label: 'Inbound & Outbound', icon: Package },
-        { id: 'warehouse_readiness', label: 'Shipment Readiness', icon: Thermometer },
-        { id: 'warehouse_docks', label: 'Dock Scheduling & Bays', icon: Truck },
-        { id: 'warehouse_picking', label: 'Picking & Staging', icon: Layers },
-        { id: 'warehouse_loading', label: 'Loading & Handover', icon: CheckCircle },
-        { id: 'warehouse_diverted', label: 'Diverted Freight', icon: AlertTriangle },
+        { id: 'warehouse_dashboard', label: 'Dashboard', icon: Home },
+        // { id: 'warehouse_shipments', label: 'Inbound & Outbound', icon: Package }, // Commented out per SEM spec
+        { id: 'warehouse_readiness', label: 'Warehouse Readiness', icon: Thermometer },
+        { id: 'warehouse_docks', label: 'Dock Scheduling', icon: Truck },
+        // { id: 'warehouse_picking', label: 'Picking & Staging', icon: Layers }, // Commented out per SEM spec
+        // { id: 'warehouse_loading', label: 'Loading & Handover', icon: CheckCircle }, // Commented out per SEM spec
+        // { id: 'warehouse_diverted', label: 'Diverted Freight', icon: AlertTriangle }, // Commented out per SEM spec
+        { id: 'warehouse_history', label: 'Activity History', icon: Clock },
       ];
     }
 
-    // 3.6 Customer Service
+    // 5. Customer Service (Dashboard, Shipment Search, Communication Queue, Communication History, AI Support)
     if (r.includes('customer service') || r.includes('cs') || r.includes('support')) {
       return [
-        { id: 'cs_dashboard', label: 'CS Dashboard', icon: LayoutDashboard },
-        { id: 'cs_shipments', label: 'Monitored Shipments', icon: Package },
-        { id: 'cs_shipment_detail', label: 'Customer-Facing Detail', icon: FileText },
-        { id: 'cs_queue', label: 'Customer Service Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-        { id: 'cs_compose', label: 'Compose Communication', icon: Mail },
-        { id: 'cs_ai_assistant', label: 'CS AI Copilot', icon: Bot },
-        { id: 'cs_escalations', label: 'Escalate to Operations', icon: Flame },
+        { id: 'cs_dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'cs_shipments', label: 'Shipment Search', icon: Search },
+        // { id: 'cs_shipment_detail', label: 'Customer-Facing Detail', icon: FileText }, // Commented out per SEM spec
+        { id: 'cs_queue', label: 'Communication Queue', icon: Mail, badge: exceptionsBadge, badgeColor: '#EA341F' },
+        // { id: 'cs_compose', label: 'Compose Communication', icon: Mail }, // Commented out per SEM spec
+        { id: 'cs_history', label: 'Communication History', icon: Clock },
+        { id: 'cs_ai_assistant', label: 'AI Support', icon: Bot },
+        // { id: 'cs_escalations', label: 'Escalate to Operations', icon: Flame }, // Commented out per SEM spec
       ];
     }
 
-    // 3.7 Customer / Enterprise Shipper
+    // 6. Customer / Enterprise Shipper (Dashboard, Track Shipment, Notifications & Updates, Contact Support, My Support Queries, Delivery History, AI Self-Service Assistant)
     if (r.includes('customer') || r.includes('shipper')) {
       return [
-        { id: 'customer_home', label: 'Customer Home', icon: Home },
+        { id: 'customer_home', label: 'Dashboard', icon: Home },
         { id: 'customer_track', label: 'Track Shipment', icon: Search },
-        { id: 'customer_shipment_detail', label: 'Shipment Detail', icon: Package },
-        { id: 'customer_notifications', label: 'Notifications', icon: Bell },
-        { id: 'cust_queries', label: 'Support Queries', icon: FileText },
-        { id: 'cust_ai_assistant', label: 'Customer AI Assistant', icon: Bot },
+        // { id: 'customer_shipment_detail', label: 'Shipment Detail', icon: Package }, // Commented out per SEM spec
+        { id: 'customer_notifications', label: 'Notifications & Updates', icon: Bell },
+        { id: 'customer_support', label: 'Contact Support', icon: Mail },
+        { id: 'cust_queries', label: 'My Support Queries', icon: FileText },
+        { id: 'customer_history', label: 'Delivery History', icon: CheckCircle },
+        { id: 'cust_ai_assistant', label: 'AI Self-Service Assistant', icon: Bot },
       ];
     }
 
-    // 3.1 Administrator (Default Governance Scope)
+    // 7. Admin role (Dashboard, User and access, Carrier Management, Analytics and report, Exception History, SLA & Rules, Audit Log)
     return [
       { id: 'dashboard', label: 'Dashboard', icon: Home },
       { id: 'users', label: 'User & Access', icon: Users },
       { id: 'carriers', label: 'Carrier Management', icon: Truck },
-      { id: 'resources', label: 'Resource Overview', icon: Layers },
+      // { id: 'resources', label: 'Resource Overview', icon: Layers }, // Commented out per SEM spec
       { id: 'analytics', label: 'Analytics & Reports', icon: TrendingUp },
-      { id: 'exceptions', label: 'Exception History', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-      { id: 'sla_rules', label: 'SLA & Rules', icon: Clock },
-      { id: 'notifications_config', label: 'Notification Templates', icon: Mail },
-      { id: 'ai_config', label: 'AI & Approvals', icon: Bot },
+      { id: 'exceptions', label: 'Exception History', icon: Clock, badge: exceptionsBadge, badgeColor: '#EA341F' },
+      { id: 'sla_rules', label: 'SLA & Rules', icon: ShieldCheck },
+      // { id: 'notifications_config', label: 'Notification Templates', icon: Mail }, // Commented out per SEM spec
+      // { id: 'ai_config', label: 'AI & Approvals', icon: Bot }, // Commented out per SEM spec
       { id: 'audit', label: 'Audit Log', icon: FileText },
     ];
   };

@@ -101,7 +101,6 @@ function AppContent() {
       case 'analyst_shipments':
       case 'carrier_shipments':
       case 'warehouse_shipments':
-      case 'cs_shipments':
         return <ShipmentsView onNavigate={setCurrentView} currentView={currentView} />;
       case 'analyst_onboarding':
         return <ShipmentsView onNavigate={setCurrentView} currentView={currentView} openOnboarding={true} />;
@@ -110,7 +109,6 @@ function AppContent() {
       case 'exceptions':
       case 'analyst_queue':
       case 'dispatcher_queue':
-      case 'cs_queue':
       case 'warehouse_diverted':
         return <ExceptionsView onNavigate={setCurrentView} currentView={currentView} />;
       case 'analyst_history':
@@ -188,6 +186,7 @@ function AppContent() {
 
       // 13. Audit Trail & IoT Telemetry Events
       case 'audit':
+      case 'carrier_history':
         return <AuditView onNavigate={setCurrentView} currentView={currentView} mode="audit" />;
       case 'analyst_events':
         return <TrackingEventsView onNavigate={setCurrentView} currentView={currentView} />;
@@ -201,19 +200,24 @@ function AppContent() {
       case 'warehouse_dashboard':
       case 'warehouse_readiness':
       case 'warehouse_docks':
-      case 'warehouse_picking':
-        return <WarehouseView onNavigate={setCurrentView} currentView={currentView} activeTab={currentView.replace('warehouse_', '')} />;
+      case 'warehouse_history':
+        return <WarehouseView onNavigate={setCurrentView} currentView={currentView} activeTab={currentView === 'warehouse_history' ? 'history' : currentView.replace('warehouse_', '')} />;
 
       // 16. Customer Portal, Communications & Copilots
       case 'customer_home':
       case 'customer_track':
       case 'customer_shipment_detail':
       case 'customer_notifications':
+      case 'customer_support':
       case 'cust_queries':
       case 'cust_ai_assistant':
+      case 'customer_history':
       case 'cs_dashboard':
+      case 'cs_shipments':
+      case 'cs_queue':
       case 'cs_shipment_detail':
       case 'cs_compose':
+      case 'cs_history':
       case 'cs_ai_assistant':
       case 'ai_copilot':
         return <CustomerPortalView onNavigate={setCurrentView} currentView={currentView} activeTab={currentView} />;
