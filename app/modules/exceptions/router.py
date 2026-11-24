@@ -68,7 +68,7 @@ async def create_exception(
 )
 async def list_exceptions(
     page: int = Query(1, ge=1, description="Page number"),
-    page_size: int = Query(20, ge=1, le=100, description="Items per page"),
+    page_size: int = Query(20, ge=1, le=500, description="Items per page"),
     shipment_id: Optional[uuid.UUID] = Query(None, description="Filter by shipment UUID"),
     status: Optional[str] = Query(None, description="Filter by lifecycle status"),
     severity: Optional[str] = Query(None, description="Filter by impact severity"),

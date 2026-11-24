@@ -51,7 +51,7 @@ def get_shipment_service(
 )
 async def list_shipments(
     page: int = Query(1, ge=1, description="Page number"),
-    page_size: int = Query(20, ge=1, le=100, description="Page size"),
+    page_size: int = Query(20, ge=1, le=500, description="Page size"),
     status: Optional[str] = Query(None, description="Filter by status (CREATED, BOOKED, IN_TRANSIT, etc.)"),
     carrier_code: Optional[str] = Query(None, description="Filter by carrier code"),
     transport_mode: Optional[str] = Query(None, description="Filter by mode (ROAD, AIR, OCEAN, RAIL)"),

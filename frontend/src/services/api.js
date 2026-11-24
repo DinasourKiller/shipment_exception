@@ -48,8 +48,11 @@ class ApiService {
         headers,
       });
 
-      if (response.status === 401) {
-        this.setToken(null);
+      if (response.status === 401 && !endpoint.includes('/auth/login')) {
+        // Only clear token if an existing session token was rejected
+        if (this.token && !options._skipTokenClear) {
+          this.setToken(null);
+        }
       }
 
       const contentType = response.headers.get('content-type') || '';
@@ -534,7 +537,7 @@ class ApiService {
 
     if (!this.token) {
       try {
-        await this.login('admin@gmail.com', '1');
+        await this.login('admin@controltower.corp', 'Password123!');
       } catch (e) {
         console.warn('Could not auto-login for WebSocket:', e);
       }
