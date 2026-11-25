@@ -23,15 +23,6 @@ import {
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 
-const FALLBACK_NON_CARRIER_ROLES = [
-  { id: '610d0a33-7a94-4c3a-a2a7-3c8da6cff89d', name: 'Control Tower Analyst' },
-  { id: '2bafa245-de76-4e5d-8fdd-90f2ba451c45', name: 'Dispatcher / Planner' },
-  { id: '2d44e48e-e92b-4e9f-afa1-9df1a224465e', name: 'Operations Manager' },
-  { id: '66890443-e4e4-4748-a138-071ae5abaa4a', name: 'Warehouse Supervisor' },
-  { id: '1a368236-1701-4018-99b7-e0470f69f403', name: 'Customer Service' },
-  { id: '281ae2bf-b3ed-4d0a-8eea-90ae00adec61', name: 'System Administrator' },
-];
-
 export default function UsersView() {
   const { showToast } = useToast();
   const [userList, setUserList] = useState([]);
@@ -45,12 +36,12 @@ export default function UsersView() {
   // Invite Enterprise User Modal State
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [availableRoles, setAvailableRoles] = useState(FALLBACK_NON_CARRIER_ROLES);
+  const [availableRoles, setAvailableRoles] = useState([]);
   const [inviteForm, setInviteForm] = useState({
     full_name: '',
     email: '',
-    password: 'UserTemp2026!#',
-    role_id: FALLBACK_NON_CARRIER_ROLES[0].id,
+    password: '',
+    role_id: '',
   });
 
   const fetchUsers = async () => {
@@ -59,15 +50,7 @@ export default function UsersView() {
       const res = await api.getUsers({ page_size: 100 });
       if (res.ok && res.data) {
         const rawItems = res.data.items || res.data.data?.items || res.data.data || [];
-        const formatted = rawItems
-          .filter(
-            (u) =>
-              !u.email?.startsWith('dynamic_user_') &&
-              !u.email?.endsWith('@test.corp') &&
-              !u.email?.startsWith('testuser_') &&
-              !u.email?.startsWith('usermgr_')
-          )
-          .map((u) => {
+        const formatted = rawItems.map((u) => {
             const createdDate = u.created_at ? new Date(u.created_at) : new Date(0);
             return {
               id: u.id,

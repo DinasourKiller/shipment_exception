@@ -47,8 +47,10 @@ from app.modules.impact.router import router as impact_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.realtime.router import router as realtime_router
 from app.modules.recovery.router import router as recovery_router
+from app.modules.resources.router import router as resources_router
 from app.modules.roles.router import router as roles_router
 from app.modules.shipments.router import router as shipments_router
+from app.modules.sla.router import router as sla_router
 from app.modules.tracking.router import router as tracking_router
 from app.modules.users.router import router as users_router
 from app.modules.webhooks.router import router as webhooks_router
@@ -147,6 +149,14 @@ OPENAPI_TAGS = [
         "description": "Carrier proposals, dispatch orchestration, vehicle/driver allocation, and exception resolution.",
     },
     {
+        "name": "Fleet Resources",
+        "description": "Fleet vehicle and transport driver asset registry persisted in PostgreSQL.",
+    },
+    {
+        "name": "SLA & Rules Governance",
+        "description": "Service Level Agreement (SLA) thresholds, grace periods, and contractual penalty policies.",
+    },
+    {
         "name": "Notifications & Alerting",
         "description": "Multi-channel operational notifications, unread feeds, delivery preferences, and broadcasts.",
     },
@@ -188,23 +198,17 @@ SWAGGER_DESCRIPTION = """
 ### Enterprise Shipment Exception Control Tower API
 
 The Central Operations Platform for multi-modal logistics tracking, real-time exception detection, 
-SLA/financial impact assessment, and automated recovery orchestration.
+SLA/financial impact assessment, fleet resource governance, and automated recovery orchestration.
 
 ---
 
-### Demo User Accounts for Interactive Testing
-Authenticate via `POST /api/v1/auth/login` using any of the seeded enterprise accounts:
-
-| Role | Email | Password | Scope |
-|---|---|---|---|
-| **System Administrator** | `admin@controltower.corp` | `Password123!` | Full unrestricted access |
-| **Control Tower Analyst** | `analyst@controltower.corp` | `Password123!` | Shipments, Exceptions, Recovery |
-| **Dispatcher / Planner** | `dispatcher@controltower.corp` | `Password123!` | Shipments, Dispatch, Resource Allocation |
-| **Operations Manager** | `manager@controltower.corp` | `Password123!` | Management, Escalations, Approvals |
-| **Carrier** | `carrier@controltower.corp` | `Password123!` | Carrier Recovery Responses |
+### Authentication & Onboarding
+- **First-Time Initialization**: When no System Administrator exists in PostgreSQL, initialize the root account via `POST /api/v1/auth/initialize-admin`.
+- **Operator Login**: Authenticate via `POST /api/v1/auth/login` using credentials provisioned in **User & Access (RBAC Directory)** (`POST /api/v1/users`).
+- **Database-Driven State**: All operational endpoints (`Shipments`, `Exceptions`, `Fleet Resources`, `SLA Rules`, `Tracking Events`, `Analytics`, `Audit`) read and persist directly to PostgreSQL.
 
 #### How to Authorize in Swagger UI:
-1. Call `POST /api/v1/auth/login` with your desired role credentials.
+1. Call `POST /api/v1/auth/login` with your operator credentials.
 2. Copy the `access_token` from the response.
 3. Click the green **Authorize** button (top right of this page).
 4. Enter `Bearer <your_access_token>` in the dialog and click **Authorize**.
@@ -347,6 +351,16 @@ def create_application() -> FastAPI:
         tracking_router,
         prefix=f"{settings.API_V1_PREFIX}/tracking",
         tags=["Tracking & Milestones"],
+    )
+    app.include_router(
+        resources_router,
+        prefix=f"{settings.API_V1_PREFIX}/resources",
+        tags=["Fleet Resources"],
+    )
+    app.include_router(
+        sla_router,
+        prefix=f"{settings.API_V1_PREFIX}/sla-rules",
+        tags=["SLA & Rules Governance"],
     )
     app.include_router(
         exceptions_router,

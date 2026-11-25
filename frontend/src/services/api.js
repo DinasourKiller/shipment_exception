@@ -593,6 +593,62 @@ class ApiService {
   }
 
   // ==========================================================================
+  // 16B. FLEET RESOURCES & SLA RULES (PostgreSQL)
+  // ==========================================================================
+  async getResources(params = {}) {
+    const q = new URLSearchParams(params).toString();
+    return this.request(`/resources${q ? `?${q}` : ''}`);
+  }
+
+  async createResource(payload) {
+    return this.request('/resources', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateResource(id, payload) {
+    return this.request(`/resources/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteResource(id) {
+    return this.request(`/resources/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getSlaRules() {
+    return this.request('/sla-rules');
+  }
+
+  async createSlaRule(payload) {
+    return this.request('/sla-rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateSlaRule(id, payload) {
+    return this.request(`/sla-rules/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteSlaRule(id) {
+    return this.request(`/sla-rules/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getAllTrackingEvents(limit = 100) {
+    return this.request(`/tracking/events?limit=${limit}`);
+  }
+
+  // ==========================================================================
   // 17. BIDIRECTIONAL WEBSOCKET PUB/SUB STREAMING
   // ==========================================================================
   async connectWebSocket(onMessage, onStatusChange) {
@@ -604,15 +660,13 @@ class ApiService {
     }
 
     if (!this.token) {
-      this.token = localStorage.getItem('BRIDGES_ACCESS_TOKEN');
+      this.token =
+        localStorage.getItem('BRIDGES_ACCESS_TOKEN') ||
+        sessionStorage.getItem('BRIDGES_ACCESS_TOKEN');
     }
 
     if (!this.token) {
-      try {
-        await this.login('admin@controltower.corp', 'Password123!');
-      } catch (e) {
-        console.warn('Could not auto-login for WebSocket:', e);
-      }
+      return;
     }
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

@@ -23,14 +23,7 @@ import { useToast } from '../context/ToastContext';
 
 export default function TrackingEventsView({ onNavigate }) {
   const { showToast } = useToast();
-  const [events, setEvents] = useState(() => {
-    try {
-      const s = localStorage.getItem('BRIDGES_TELEMETRY_EVENTS');
-      return s ? JSON.parse(s) : [];
-    } catch (e) {
-      return [];
-    }
-  });
+  const [events, setEvents] = useState([]);
 
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
@@ -51,10 +44,27 @@ export default function TrackingEventsView({ onNavigate }) {
     details: 'Cold-chain thermal probe excursion logged by wireless telematic sensor.',
   });
 
-  // Load telemetry dynamically from PostgreSQL database if empty
+  // Load telemetry strictly from PostgreSQL (/tracking/events, falling back to /exceptions)
   useEffect(() => {
     async function loadTelemetry() {
       try {
+        const trkRes = await api.getAllTrackingEvents(100);
+        if (trkRes.ok && Array.isArray(trkRes.data?.data) && trkRes.data.data.length > 0) {
+          const mapped = trkRes.data.data.map((t, idx) => ({
+            id: t.id ? `EVT-${t.id.substring(0, 6)}` : `EVT-${1000 + idx}`,
+            shipmentId: t.shipment_id ? t.shipment_id.substring(0, 8) : 'N/A',
+            eventType: t.event_name || t.event_code || 'Tracking Event',
+            sourceSystem: t.source || 'CARRIER_API',
+            timestamp: t.event_timestamp || t.created_at || new Date().toISOString(),
+            reportedLocation: t.location_name || 'Transit Corridor',
+            details: t.notes || t.event_name || 'Recorded in PostgreSQL tracking_events.',
+            processingStatus: 'Processed',
+            rawPayload: t.raw_payload || t,
+          }));
+          setEvents(mapped);
+          return;
+        }
+
         const res = await api.getExceptions({ page: 1, page_size: 50 });
         if (res.ok && res.data) {
           const payload = res.data?.data || res.data;
@@ -72,24 +82,17 @@ export default function TrackingEventsView({ onNavigate }) {
               rawPayload: ex.metadata_payload || { severity: ex.severity, id: ex.id },
             }));
             setEvents(mapped);
+          } else {
+            setEvents([]);
           }
         }
       } catch (err) {
         console.warn('Error loading telemetry events:', err);
+        setEvents([]);
       }
     }
-    const saved = localStorage.getItem('BRIDGES_TELEMETRY_EVENTS');
-    if (!saved || saved === '[]') {
-      loadTelemetry();
-    }
+    loadTelemetry();
   }, []);
-
-  // Save state
-  useEffect(() => {
-    try {
-      localStorage.setItem('BRIDGES_TELEMETRY_EVENTS', JSON.stringify(events));
-    } catch (e) {}
-  }, [events]);
 
   // Connect to backend WebSocket / webhook stream if available
   useEffect(() => {

@@ -26,14 +26,8 @@ export default function ResourcesView({ onNavigate, currentView }) {
   const isVehicleMode = currentView === 'carrier_vehicles';
   const isDriverMode = currentView === 'carrier_drivers';
 
-  const [resources, setResources] = useState(() => {
-    try {
-      const saved = localStorage.getItem('BRIDGES_RESOURCES_DATA');
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-      return [];
-    }
-  });
+  const [resources, setResources] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState(() => {
@@ -58,35 +52,54 @@ export default function ResourcesView({ onNavigate, currentView }) {
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState({
     id: '',
+    dbId: null,
     type: 'Vehicle',
     category: 'Ground Unit',
     model: '',
     plateNumber: '',
     capacity: '',
-    carrierId: 'CAR-01',
-    carrierName: 'Bridges Global Logistics',
+    carrierId: '',
+    carrierName: '',
     status: 'Active',
-    currentLocation: 'Dallas Central Hub',
+    currentLocation: '',
   });
 
-  // Persist resources
-  useEffect(() => {
+  // Load fleet resources strictly from PostgreSQL
+  const loadResources = async () => {
+    setLoading(true);
     try {
-      localStorage.setItem('BRIDGES_RESOURCES_DATA', JSON.stringify(resources));
-    } catch (e) {}
-  }, [resources]);
-
-  // Sync with real backend carrier and shipment data if available
-  useEffect(() => {
-    async function syncBackendData() {
-      try {
-        const res = await api.getShipments({ page_size: 10 });
-        if (res.ok && res.data?.data) {
-          // Verify backend endpoint active
-        }
-      } catch (e) {}
+      const res = await api.getResources();
+      if (res.ok && res.data?.data) {
+        const items = Array.isArray(res.data.data) ? res.data.data : [];
+        setResources(
+          items.map((r) => ({
+            dbId: r.id,
+            id: r.resource_code,
+            type: r.type,
+            category: r.category,
+            model: r.model,
+            plateNumber: r.plate_number || '-',
+            carrierId: r.carrier_id || '-',
+            carrierName: r.carrier_name || '-',
+            capacity: r.capacity || '-',
+            status: r.status,
+            currentLocation: r.current_location || '-',
+            assignedDriver: r.assigned_driver || '-',
+          }))
+        );
+      } else {
+        setResources([]);
+      }
+    } catch (e) {
+      console.warn('Error loading resources from PostgreSQL:', e);
+      setResources([]);
+    } finally {
+      setLoading(false);
     }
-    syncBackendData();
+  };
+
+  useEffect(() => {
+    loadResources();
   }, []);
 
   // Filter & Search
@@ -118,49 +131,88 @@ export default function ResourcesView({ onNavigate, currentView }) {
     setEditingId(null);
     setFormData({
       id: `TRK-${Math.floor(100 + Math.random() * 900)}`,
+      dbId: null,
       type: 'Vehicle',
       category: 'Ground Unit',
       model: '',
       plateNumber: '',
-      capacity: '24.0T',
-      carrierId: 'CAR-01',
-      carrierName: 'Bridges Global Logistics',
+      capacity: '',
+      carrierId: '',
+      carrierName: '',
       status: 'Active',
-      currentLocation: 'Dallas Central Hub',
+      currentLocation: '',
     });
     setModalOpen(true);
   };
 
   const handleOpenEdit = (res) => {
-    setEditingId(res.id);
+    setEditingId(res.dbId || res.id);
     setFormData({ ...res });
     setModalOpen(true);
   };
 
-  const handleDelete = (id) => {
-    setResources((prev) => prev.filter((r) => r.id !== id));
-    showToast(`Fleet resource ${id} decommissioned.`, 'info');
+  const handleDelete = async (id) => {
+    const target = resources.find((r) => r.id === id || r.dbId === id);
+    if (!target?.dbId) return;
+    try {
+      const res = await api.deleteResource(target.dbId);
+      if (res.ok) {
+        setResources((prev) => prev.filter((r) => r.dbId !== target.dbId));
+        showToast(`Fleet resource ${target.id} removed from PostgreSQL.`, 'info');
+      } else {
+        showToast(res.data?.detail || 'Failed to delete fleet resource.', 'error');
+      }
+    } catch (e) {
+      showToast('Error deleting fleet resource.', 'error');
+    }
   };
 
-  const handleFormSubmit = (e) => {
+  const handleFormSubmit = async (e) => {
     e.preventDefault();
     if (!formData.id.trim() || !formData.model.trim()) {
       showToast('Please provide an identifier and description/name.', 'error');
       return;
     }
 
-    if (editingId) {
-      setResources((prev) => prev.map((r) => (r.id === editingId ? { ...formData } : r)));
-      showToast(`Fleet resource ${formData.id} updated successfully.`, 'success');
-    } else {
-      if (resources.some((r) => r.id.toLowerCase() === formData.id.toLowerCase())) {
-        showToast(`Resource ID ${formData.id} already exists.`, 'error');
-        return;
+    try {
+      if (editingId && formData.dbId) {
+        const res = await api.updateResource(formData.dbId, {
+          status: formData.status,
+          current_location: formData.currentLocation || null,
+          capacity: formData.capacity || null,
+          carrier_name: formData.carrierName || null,
+        });
+        if (res.ok) {
+          await loadResources();
+          showToast(`Fleet resource ${formData.id} updated in PostgreSQL.`, 'success');
+          setModalOpen(false);
+        } else {
+          showToast(res.data?.detail || 'Failed to update resource.', 'error');
+        }
+      } else {
+        const res = await api.createResource({
+          resource_code: formData.id.trim(),
+          type: formData.type,
+          category: formData.category,
+          model: formData.model.trim(),
+          plate_number: formData.plateNumber?.trim() || null,
+          carrier_id: formData.carrierId?.trim() || null,
+          carrier_name: formData.carrierName?.trim() || null,
+          capacity: formData.capacity?.trim() || null,
+          status: formData.status,
+          current_location: formData.currentLocation?.trim() || null,
+        });
+        if (res.ok) {
+          await loadResources();
+          showToast(`Fleet resource ${formData.id} registered in PostgreSQL.`, 'success');
+          setModalOpen(false);
+        } else {
+          showToast(res.data?.detail || 'Failed to register resource.', 'error');
+        }
       }
-      setResources((prev) => [formData, ...prev]);
-      showToast(`Fleet resource ${formData.id} registered into active registry.`, 'success');
+    } catch (err) {
+      showToast('Error saving fleet resource.', 'error');
     }
-    setModalOpen(false);
   };
 
   return (

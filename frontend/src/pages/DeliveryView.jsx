@@ -74,17 +74,13 @@ export default function DeliveryView() {
       const res = await api.generateDeliveryOTP(selectedShipmentId);
       if (res.ok && res.data?.data?.otp) {
         setOtpCode(res.data.data.otp);
+        setOtpGenerated(true);
+        showToast('Time-bound Delivery OTP generated & logged in database', 'success');
       } else {
-        const generated = Math.floor(100000 + Math.random() * 900000).toString();
-        setOtpCode(generated);
+        showToast(res.data?.error?.message || 'Failed to generate Delivery OTP from server', 'error');
       }
-      setOtpGenerated(true);
-      showToast('Time-bound Delivery OTP generated & logged in database', 'success');
     } catch (e) {
-      const fallbackOtp = '849201';
-      setOtpCode(fallbackOtp);
-      setOtpGenerated(true);
-      showToast(`OTP generated: ${fallbackOtp}`, 'info');
+      showToast('Error communicating with OTP service', 'error');
     }
   };
 

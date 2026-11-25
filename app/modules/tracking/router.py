@@ -5,8 +5,9 @@ milestone progress updates, and dynamic ETA recalculations.
 """
 
 import uuid
-from typing import Optional
+from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
@@ -14,6 +15,7 @@ from app.core.logging import get_correlation_id
 from app.core.permissions import require_permissions
 from app.database.connection import get_db_session
 from app.modules.shipments.repository import ShipmentRepository
+from app.modules.tracking.models import TrackingEvent
 from app.modules.tracking.repository import TrackingRepository
 from app.modules.tracking.schemas import (
     EtaRecalculationResponse,
@@ -26,6 +28,27 @@ from app.modules.tracking.schemas import (
 from app.modules.tracking.service import TrackingService
 
 router = APIRouter()
+
+
+@router.get(
+    "/events",
+    response_model=ApiResponse[List[TrackingEventResponse]],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_permissions("shipments:read"))],
+    summary="List recent tracking events across all shipments",
+    description="Retrieves recent GPS telemetry pings and carrier scan events from PostgreSQL.",
+)
+async def list_all_tracking_events(
+    limit: int = Query(100, ge=1, le=500, description="Max events to return"),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[List[TrackingEventResponse]]:
+    stmt = select(TrackingEvent).order_by(TrackingEvent.event_timestamp.desc()).limit(limit)
+    rows = (await session.execute(stmt)).scalars().all()
+    return ApiResponse(
+        success=True,
+        data=[TrackingEventResponse.model_validate(r) for r in rows],
+        correlation_id=get_correlation_id(),
+    )
 
 
 def get_tracking_service(

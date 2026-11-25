@@ -346,33 +346,14 @@ export default function CarriersView() {
 
       const res = await api.createShipment(payload);
       if (res.ok && res.data?.data) {
-        showToast(`Manual shipment "${payload.order_number}" created in TMS Fallback Mode!`, 'success');
+        showToast(`Shipment "${payload.order_number}" created in PostgreSQL!`, 'success');
         setShipments((prev) => [res.data.data, ...prev]);
         setManualShipmentModalOpen(false);
       } else {
-        // Fallback local append if backend returns error
-        const localShipment = {
-          id: `MAN-${Date.now()}`,
-          order_number: payload.order_number,
-          tracking_number: payload.tracking_number || `TRK-MAN-${Date.now().toString().slice(-6)}`,
-          source_system: 'MANUAL_FALLBACK',
-          status: 'CREATED',
-          carrier_code: payload.carrier_code,
-          carrier_name: payload.carrier_name,
-          origin_city: payload.origin_city,
-          destination_city: payload.destination_city,
-          total_packages: payload.total_packages,
-          total_weight_kg: payload.total_weight_kg,
-          estimated_delivery: new Date(Date.now() + 86400000 * 2).toISOString(),
-          created_at: new Date().toISOString(),
-        };
-        setShipments((prev) => [localShipment, ...prev]);
-        showToast(`Manual shipment "${payload.order_number}" created locally (TMS Fallback)!`, 'success');
-        setManualShipmentModalOpen(false);
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to create shipment in database', 'error');
       }
     } catch (err) {
-      showToast('Shipment created in TMS offline fallback mode', 'success');
-      setManualShipmentModalOpen(false);
+      showToast('Network error creating shipment in database', 'error');
     }
   };
 

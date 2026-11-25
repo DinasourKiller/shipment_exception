@@ -30,48 +30,6 @@ import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 
-const INITIAL_SLA_RULES = [
-  {
-    id: 'SLA-RULE-01',
-    name: 'Critical Cold-Chain Biopharma',
-    tier: 'Tier 1 Strategic',
-    modality: 'All',
-    pickupDeadlineHours: 1.0,
-    deliveryDeadlineHours: 12.0,
-    gracePeriodMinutes: 15,
-    delayPenaltyPerHour: 1200,
-    maxPenaltyCap: 25000,
-    targetCompliancePct: 99.5,
-    description: 'Strict temperature-controlled biologics requiring urgent dispatch within 1 hour.',
-  },
-  {
-    id: 'SLA-RULE-02',
-    name: 'Express Priority Next-Flight-Out',
-    tier: 'Tier 1 Strategic',
-    modality: 'Air',
-    pickupDeadlineHours: 2.0,
-    deliveryDeadlineHours: 8.0,
-    gracePeriodMinutes: 20,
-    delayPenaltyPerHour: 850,
-    maxPenaltyCap: 15000,
-    targetCompliancePct: 98.0,
-    description: 'Emergency manufacturing components and critical mission air express.',
-  },
-  {
-    id: 'SLA-RULE-03',
-    name: 'Standard Cross-Border Interstate Freight',
-    tier: 'Tier 2 Commercial',
-    modality: 'Ground',
-    pickupDeadlineHours: 4.0,
-    deliveryDeadlineHours: 48.0,
-    gracePeriodMinutes: 45,
-    delayPenaltyPerHour: 350,
-    maxPenaltyCap: 7500,
-    targetCompliancePct: 95.0,
-    description: 'Standard long-haul dry and ambient pallet shipments.',
-  },
-];
-
 const SMTP_PRESETS = [
   {
     name: 'SendGrid',
@@ -133,15 +91,41 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     }
   }, [initialTab]);
 
-  // SLA Rules State
-  const [slaRules, setSlaRules] = useState(() => {
+  // SLA Rules State (100% PostgreSQL-backed)
+  const [slaRules, setSlaRules] = useState([]);
+
+  const loadSlaRules = async () => {
     try {
-      const s = localStorage.getItem('BRIDGES_SLA_RULES');
-      return s ? JSON.parse(s) : INITIAL_SLA_RULES;
+      const res = await api.getSlaRules();
+      if (res.ok && Array.isArray(res.data?.data)) {
+        setSlaRules(
+          res.data.data.map((r) => ({
+            dbId: r.id,
+            id: r.rule_code,
+            name: r.name,
+            tier: r.tier,
+            modality: r.modality,
+            pickupDeadlineHours: r.pickup_deadline_hours,
+            deliveryDeadlineHours: r.delivery_deadline_hours,
+            gracePeriodMinutes: r.grace_period_minutes,
+            delayPenaltyPerHour: r.delay_penalty_per_hour,
+            maxPenaltyCap: r.max_penalty_cap,
+            targetCompliancePct: r.target_compliance_pct,
+            description: r.description || '',
+          }))
+        );
+      } else {
+        setSlaRules([]);
+      }
     } catch (e) {
-      return INITIAL_SLA_RULES;
+      console.warn('Could not load SLA rules:', e);
+      setSlaRules([]);
     }
-  });
+  };
+
+  useEffect(() => {
+    loadSlaRules();
+  }, []);
 
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
@@ -211,7 +195,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
   });
 
   const [testEmailModalOpen, setTestEmailModalOpen] = useState(false);
-  const [testRecipient, setTestRecipient] = useState(user?.email || 'admin@controltower.corp');
+  const [testRecipient, setTestRecipient] = useState(user?.email || '');
   const [testingEmail, setTestingEmail] = useState(false);
   const [testEmailResult, setTestEmailResult] = useState(null);
 
@@ -443,30 +427,70 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
   };
 
   const handleOpenEditSlaRule = (rule) => {
-    setEditingRule(rule.id);
+    setEditingRule(rule.dbId || rule.id);
     setRuleFormData({ ...rule });
     setRuleModalOpen(true);
   };
 
-  const handleDeleteSlaRule = (id) => {
-    setSlaRules((prev) => prev.filter((r) => r.id !== id));
-    showToast(`SLA Rule ${id} deleted.`, 'info');
+  const handleDeleteSlaRule = async (id) => {
+    const target = slaRules.find((r) => r.id === id || r.dbId === id);
+    if (!target?.dbId) return;
+    try {
+      const res = await api.deleteSlaRule(target.dbId);
+      if (res.ok) {
+        setSlaRules((prev) => prev.filter((r) => r.dbId !== target.dbId));
+        showToast(`SLA Rule ${target.id} deleted from PostgreSQL.`, 'info');
+      } else {
+        showToast(res.data?.detail || 'Failed to delete SLA rule.', 'error');
+      }
+    } catch (e) {
+      showToast('Error deleting SLA rule.', 'error');
+    }
   };
 
-  const handleSlaRuleSubmit = (e) => {
+  const handleSlaRuleSubmit = async (e) => {
     e.preventDefault();
     if (!ruleFormData.name.trim()) {
       showToast('Please enter an SLA rule name.', 'error');
       return;
     }
-    if (editingRule) {
-      setSlaRules((prev) => prev.map((r) => (r.id === editingRule ? { ...ruleFormData } : r)));
-      showToast(`SLA Rule ${ruleFormData.id} updated.`, 'success');
-    } else {
-      setSlaRules((prev) => [...prev, ruleFormData]);
-      showToast(`SLA Rule ${ruleFormData.id} created successfully.`, 'success');
+    const payload = {
+      rule_code: ruleFormData.id.trim(),
+      name: ruleFormData.name.trim(),
+      tier: ruleFormData.tier,
+      modality: ruleFormData.modality,
+      pickup_deadline_hours: Number(ruleFormData.pickupDeadlineHours) || 2.0,
+      delivery_deadline_hours: Number(ruleFormData.deliveryDeadlineHours) || 24.0,
+      grace_period_minutes: Number(ruleFormData.gracePeriodMinutes) || 30,
+      delay_penalty_per_hour: Number(ruleFormData.delayPenaltyPerHour) || 500,
+      max_penalty_cap: Number(ruleFormData.maxPenaltyCap) || 10000,
+      target_compliance_pct: Number(ruleFormData.targetCompliancePct) || 98.0,
+      description: ruleFormData.description || null,
+    };
+
+    try {
+      if (editingRule && ruleFormData.dbId) {
+        const res = await api.updateSlaRule(ruleFormData.dbId, payload);
+        if (res.ok) {
+          await loadSlaRules();
+          showToast(`SLA Rule ${ruleFormData.id} updated in PostgreSQL.`, 'success');
+          setRuleModalOpen(false);
+        } else {
+          showToast(res.data?.detail || 'Failed to update SLA rule.', 'error');
+        }
+      } else {
+        const res = await api.createSlaRule(payload);
+        if (res.ok) {
+          await loadSlaRules();
+          showToast(`SLA Rule ${ruleFormData.id} created in PostgreSQL.`, 'success');
+          setRuleModalOpen(false);
+        } else {
+          showToast(res.data?.detail || 'Failed to create SLA rule.', 'error');
+        }
+      }
+    } catch (err) {
+      showToast('Error saving SLA rule.', 'error');
     }
-    setRuleModalOpen(false);
   };
 
   // AI handler
@@ -562,42 +586,50 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   </tr>
                 </thead>
                 <tbody>
-                  {slaRules.map((r) => (
-                    <tr key={r.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '14px 16px' }}>
-                        <div style={{ fontWeight: 800, color: '#0F172A' }}>{r.name}</div>
-                        <span style={{ fontSize: 11, color: '#64748B' }}>{r.id} • {r.tier}</span>
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        <span style={{ padding: '3px 8px', borderRadius: 4, background: '#F1F5F9', fontWeight: 600, color: '#334155' }}>
-                          {r.modality}
-                        </span>
-                      </td>
-                      <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.pickupDeadlineHours}h</td>
-                      <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.deliveryDeadlineHours}h</td>
-                      <td style={{ padding: '14px 16px', color: '#059669', fontWeight: 600 }}>+{r.gracePeriodMinutes} mins</td>
-                      <td style={{ padding: '14px 16px', fontWeight: 700, color: '#DC2626' }}>${r.delayPenaltyPerHour}/hr</td>
-                      <td style={{ padding: '14px 16px', fontWeight: 700, color: '#18217E' }}>{r.targetCompliancePct}%</td>
-                      <td style={{ padding: '14px 16px', textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                          <button
-                            onClick={() => handleOpenEditSlaRule(r)}
-                            style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', color: '#0F172A' }}
-                            title="Edit Rule"
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteSlaRule(r.id)}
-                            style={{ padding: '4px 8px', borderRadius: 4, border: 'none', background: '#FEE2E2', color: '#DC2626', cursor: 'pointer' }}
-                            title="Delete Rule"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
+                  {slaRules.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                        No SLA policy rules configured in database. Click "+ Add SLA Rule" to create a policy.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    slaRules.map((r) => (
+                      <tr key={r.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                        <td style={{ padding: '14px 16px' }}>
+                          <div style={{ fontWeight: 800, color: '#0F172A' }}>{r.name}</div>
+                          <span style={{ fontSize: 11, color: '#64748B' }}>{r.id} • {r.tier}</span>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <span style={{ padding: '3px 8px', borderRadius: 4, background: '#F1F5F9', fontWeight: 600, color: '#334155' }}>
+                            {r.modality}
+                          </span>
+                        </td>
+                        <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.pickupDeadlineHours}h</td>
+                        <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.deliveryDeadlineHours}h</td>
+                        <td style={{ padding: '14px 16px', color: '#059669', fontWeight: 600 }}>+{r.gracePeriodMinutes} mins</td>
+                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#DC2626' }}>${r.delayPenaltyPerHour}/hr</td>
+                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#18217E' }}>{r.targetCompliancePct}%</td>
+                        <td style={{ padding: '14px 16px', textAlign: 'right' }}>
+                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                            <button
+                              onClick={() => handleOpenEditSlaRule(r)}
+                              style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', color: '#0F172A' }}
+                              title="Edit Rule"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteSlaRule(r.id)}
+                              style={{ padding: '4px 8px', borderRadius: 4, border: 'none', background: '#FEE2E2', color: '#DC2626', cursor: 'pointer' }}
+                              title="Delete Rule"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
