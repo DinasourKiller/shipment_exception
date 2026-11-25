@@ -273,57 +273,47 @@ export default function Login({ onLoginSuccess }) {
   return (
     <div
       style={{
-        width: '100vw',
-        height: '100vh',
+        width: '100%',
+        height: '100%',
         position: 'fixed',
-        inset: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
         backgroundColor: '#FFFFFF',
         fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '24px',
+        display: 'grid',
+        gridTemplateColumns: '1fr 1fr',
+        padding: '20px',
+        gap: '20px',
         boxSizing: 'border-box',
-        overflowY: 'auto',
+        overflow: 'hidden',
       }}
     >
-      {/* Centered Two-Column Split Container */}
+      {/* LEFT COLUMN: Clean Centered Authentication Form */}
       <div
         style={{
-          width: '100%',
-          maxWidth: '1120px',
-          minHeight: '620px',
-          maxHeight: '720px',
-          height: '90vh',
-          display: 'grid',
-          gridTemplateColumns: 'minmax(340px, 1fr) minmax(360px, 1.05fr)',
-          gap: '32px',
-          alignItems: 'stretch',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          height: '100%',
+          padding: '12px 24px',
+          overflowY: 'auto',
           boxSizing: 'border-box',
         }}
       >
-        {/* LEFT COLUMN: Clean Centered Authentication Form */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: '16px 24px',
-            overflowY: 'auto',
-          }}
-        >
-          <div style={{ width: '100%', maxWidth: '370px' }}>
-            {/* Brand Logo Mark */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '10px',
-                marginBottom: '22px',
-              }}
-            >
+        <div style={{ width: '100%', maxWidth: '370px' }}>
+          {/* Brand Logo Mark */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '10px',
+              marginBottom: '18px',
+            }}
+          >
               <div
                 style={{
                   width: '36px',
@@ -879,9 +869,11 @@ export default function Login({ onLoginSuccess }) {
         {/* RIGHT COLUMN: Soft-Tinted Visual Showcase Card (Matching Reference) */}
         <div
           style={{
+            height: '100%',
+            width: '100%',
             backgroundColor: '#F2F7F4',
-            borderRadius: '28px',
-            padding: '36px 32px',
+            borderRadius: '24px',
+            padding: '28px 32px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
@@ -1127,7 +1119,6 @@ export default function Login({ onLoginSuccess }) {
             </p>
           </div>
         </div>
-      </div>
 
       {/* Forgot Password Modal Dialog */}
       {showForgotModal && (
