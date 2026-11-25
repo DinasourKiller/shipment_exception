@@ -21,6 +21,7 @@ export default function DashboardView({ onNavigate }) {
   const [exceptions, setExceptions] = useState([]);
   const [totalExceptionsCount, setTotalExceptionsCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
 
   const loadData = async () => {
     try {
@@ -299,7 +300,7 @@ export default function DashboardView({ onNavigate }) {
                 ● {activeCarriersCount > 0 ? `${activeCarriersCount} ${activeCarriersCount === 1 ? 'Carrier' : 'Carriers'} Active` : 'No Active Carriers'}
               </span>
               <button
-                onClick={() => onNavigate('tracking')}
+                onClick={() => setIsMapExpanded(true)}
                 style={{
                   background: 'none',
                   border: 'none',
@@ -548,6 +549,79 @@ export default function DashboardView({ onNavigate }) {
           </div>
         </div>
       </div>
+
+      {/* Expanded Full-Screen Telemetry Map Modal */}
+      {isMapExpanded && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '24px',
+            boxSizing: 'border-box',
+          }}
+          onClick={() => setIsMapExpanded(false)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '1320px',
+              height: '88vh',
+              backgroundColor: '#FFFFFF',
+              borderRadius: '16px',
+              border: '1px solid #E2E8F0',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.3)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: '14px 20px',
+                borderBottom: '1px solid #E2E8F0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#F8FAFC',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 15, fontWeight: 800, color: '#0F172A' }}>
+                  Real-World Fleet Telemetry (Continental Corridors)
+                </span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: activeCarriersCount > 0 ? '#166534' : '#64748B', background: activeCarriersCount > 0 ? '#EAF7EE' : '#F1F5F9', padding: '2px 8px', borderRadius: 9999 }}>
+                  ● {activeCarriersCount > 0 ? `${activeCarriersCount} ${activeCarriersCount === 1 ? 'Carrier' : 'Carriers'} Active` : 'No Active Carriers'}
+                </span>
+              </div>
+              <button
+                onClick={() => setIsMapExpanded(false)}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#0F172A',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Close
+              </button>
+            </div>
+            <div style={{ flex: 1, minHeight: 0, padding: '16px' }}>
+              <LiveMap height="100%" interactive={true} dynamicShipments={shipments} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -154,6 +154,7 @@ function AppContent() {
 
       // 8. Corridors, Routing & Highway Tracking
       case 'geofences':
+      case 'tracking':
       case 'dispatcher_tracking':
         return <GeofencesView onNavigate={setCurrentView} currentView={currentView} />;
       case 'dispatcher_planning':
