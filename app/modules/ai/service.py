@@ -575,6 +575,27 @@ class AIService:
         from sqlalchemy import or_
         from app.modules.recovery.models import RecoveryPlan
 
+        q_clean = (payload.question or "").strip().lower().rstrip("!.?")
+        greetings = {"hi", "hello", "hey", "hii", "good morning", "good afternoon", "good evening", "yo"}
+        thanks_set = {"thanks", "thank you", "thx", "ty", "ok", "okay", "cool", "got it"}
+
+        if payload.mode == "chat" and q_clean in greetings:
+            ref_hint = f" for **{payload.shipment_ref}**" if payload.shipment_ref else ""
+            return CSAssistantResponse(
+                reply=f"Hi! How can I help you today? Ask me about shipment status, updated ETA, exceptions, or recovery updates{ref_hint}.",
+                suggested_response=None,
+                shipment_summary=None,
+                provider="assistant",
+            )
+
+        if payload.mode == "chat" and q_clean in thanks_set:
+            return CSAssistantResponse(
+                reply="You're welcome! Let me know if you need anything else with your shipments or customer updates.",
+                suggested_response=None,
+                shipment_summary=None,
+                provider="assistant",
+            )
+
         shipment: Optional[Shipment] = None
         if payload.shipment_ref:
             ref = payload.shipment_ref.strip()
@@ -624,14 +645,17 @@ class AIService:
         rec_lines = [f"- {r.plan_type} ({r.status}): {r.carrier_name}" for r in recoveries]
 
         prompt = (
-            f"You are a Customer Service AI Support Assistant for BRIDGES Shipment Exception Control Tower.\n"
+            f"You are a concise, friendly Customer Service AI Support Assistant for BRIDGES Control Tower.\n"
             f"Mode: {payload.mode} | Requested Tone: {payload.tone}\n"
             f"Live Database Context:\n{shipment_summary}\n"
             f"Exceptions:\n{chr(10).join(exc_lines) if exc_lines else 'None'}\n"
             f"Recovery Updates:\n{chr(10).join(rec_lines) if rec_lines else 'None'}\n\n"
             f"User Question / Instruction: {payload.question}\n\n"
-            f"Respond ONLY in JSON with keys: 'reply' (concise factual answer for the CS agent), "
-            f"'suggested_response' (ready-to-send customer message in {payload.tone} tone)."
+            f"Rules:\n"
+            f"- Answer ONLY what the user asked in 1-3 clear, friendly sentences.\n"
+            f"- Do not dump unrelated details unless asked.\n"
+            f"- Respond ONLY in JSON with keys: 'reply' (direct answer for the CS agent), "
+            f"'suggested_response' (ready-to-send customer message in {payload.tone} tone, or null if mode is chat and not asking to draft)."
         )
 
         raw_response = await self.ollama.generate(

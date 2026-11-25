@@ -252,9 +252,6 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           ...prev,
           { sender: 'ai', text: data.reply, provider: data.provider },
         ]);
-        if (data.suggested_response && !aiGenerator.generatedOutput) {
-          setAiGenerator((prev) => ({ ...prev, generatedOutput: data.suggested_response }));
-        }
       } else {
         setChatMessages((prev) => [
           ...prev,
