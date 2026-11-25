@@ -12,13 +12,44 @@ import {
   CheckCircle2,
   AlertCircle,
   KeyRound,
-  Check,
-  X,
   ShieldAlert,
   Sparkles,
+  Truck,
+  Activity,
+  ThermometerSnowflake,
 } from 'lucide-react';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const SHOWCASE_SLIDES = [
+  {
+    badge: 'Live Telemetry',
+    title: 'Corridor Exception Triage',
+    metricLabel: 'SLA Resolution',
+    metricPct: 94,
+    metricColor: '#10B981',
+    tag: 'Active Monitoring',
+    headline: 'Make exception triage faster and organized with BRIDGES',
+  },
+  {
+    badge: 'Cold-Chain Guard',
+    title: 'Thermal Excursion Shield',
+    metricLabel: 'Fleet Compliance',
+    metricPct: 98,
+    metricColor: '#0D5CE5',
+    tag: 'IoT Telemetry',
+    headline: 'Protect temperature-sensitive freight across every corridor',
+  },
+  {
+    badge: 'Automated Recovery',
+    title: 'Spot Carrier Dispatch',
+    metricLabel: 'On-Time Recovery',
+    metricPct: 91,
+    metricColor: '#6366F1',
+    tag: 'Control Tower',
+    headline: 'Coordinate carriers, warehouses, and SLAs in one workspace',
+  },
+];
 
 export default function Login({ onLoginSuccess }) {
   const { login, initializeAdmin } = useAuth();
@@ -27,10 +58,15 @@ export default function Login({ onLoginSuccess }) {
   const [systemStatus, setSystemStatus] = useState(null);
   const [checkingStatus, setCheckingStatus] = useState(true);
 
-  // Sign In state
-  const [loginEmail, setLoginEmail] = useState('');
+  // Sign In state (pre-fill remembered workstation email if enabled)
+  const [rememberMe, setRememberMe] = useState(() => {
+    return localStorage.getItem('BRIDGES_REMEMBER_WORKSTATION') !== 'false';
+  });
+  const [loginEmail, setLoginEmail] = useState(() => {
+    const shouldRemember = localStorage.getItem('BRIDGES_REMEMBER_WORKSTATION') !== 'false';
+    return shouldRemember ? localStorage.getItem('BRIDGES_REMEMBERED_EMAIL') || '' : '';
+  });
   const [loginPassword, setLoginPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
 
   // First-Time Master Admin Bootstrap state
@@ -39,6 +75,9 @@ export default function Login({ onLoginSuccess }) {
   const [adminPassword, setAdminPassword] = useState('');
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
   const [showAdminPassword, setShowAdminPassword] = useState(false);
+
+  // Showcase carousel slide state
+  const [activeSlide, setActiveSlide] = useState(0);
 
   // Field touch tracking for validation feedback
   const [touched, setTouched] = useState({
@@ -61,6 +100,14 @@ export default function Login({ onLoginSuccess }) {
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Auto-rotate showcase slide every 5s
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % SHOWCASE_SLIDES.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Check system status on initial application load
   useEffect(() => {
     let isMounted = true;
@@ -71,7 +118,6 @@ export default function Login({ onLoginSuccess }) {
         if (res.ok && res.data?.data) {
           if (isMounted) setSystemStatus(res.data.data);
         } else {
-          // Fallback assume initialized if endpoint is not available
           if (isMounted) setSystemStatus({ has_system_admin: true, total_system_admins: 1 });
         }
       } catch (err) {
@@ -95,6 +141,15 @@ export default function Login({ onLoginSuccess }) {
   const isAdminEmailValid = EMAIL_REGEX.test(adminEmail.trim());
   const isAdminPasswordValid = adminPassword.length >= 8;
   const doAdminPasswordsMatch = adminPassword === adminConfirmPassword && adminPassword.length > 0;
+
+  // Handle Remember checkbox toggle immediately in localStorage preference
+  const handleRememberChange = (checked) => {
+    setRememberMe(checked);
+    localStorage.setItem('BRIDGES_REMEMBER_WORKSTATION', checked ? 'true' : 'false');
+    if (!checked) {
+      localStorage.removeItem('BRIDGES_REMEMBERED_EMAIL');
+    }
+  };
 
   // Handle Standard Operator Sign In
   const handleLoginSubmit = async (e) => {
@@ -120,14 +175,14 @@ export default function Login({ onLoginSuccess }) {
 
     setLoading(true);
     try {
-      const res = await login(loginEmail, loginPassword);
+      const res = await login(loginEmail, loginPassword, rememberMe);
       if (!res.success) {
         setError(res.error || 'Authentication failed. Please verify credentials.');
         setLoading(false);
         return;
       }
 
-      setSuccessMsg('Authentication successful. Redirecting to operational workspace...');
+      setSuccessMsg('Authentication successful. Redirecting to workspace...');
       if (onLoginSuccess) {
         onLoginSuccess();
       }
@@ -178,7 +233,7 @@ export default function Login({ onLoginSuccess }) {
         return;
       }
 
-      setSuccessMsg('Master System Administrator successfully initialized! Launching Control Tower...');
+      setSuccessMsg('Master System Administrator initialized! Launching Control Tower...');
       if (onLoginSuccess) {
         onLoginSuccess();
       }
@@ -203,7 +258,7 @@ export default function Login({ onLoginSuccess }) {
       });
       setForgotMsg(
         res.data?.data?.message ||
-        'If an account exists with this email, password reset instructions have been dispatched.'
+          'If an account exists with this email, password reset instructions have been dispatched.'
       );
     } catch (e) {
       setForgotMsg('Password reset instructions dispatched to your corporate email.');
@@ -213,303 +268,302 @@ export default function Login({ onLoginSuccess }) {
   };
 
   const isFirstTimeSetup = systemStatus && !systemStatus.has_system_admin;
+  const slide = SHOWCASE_SLIDES[activeSlide];
 
   return (
     <div
       style={{
-        width: '100%',
-        height: '100%',
+        width: '100vw',
+        height: '100vh',
         position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
+        inset: 0,
+        backgroundColor: '#FFFFFF',
+        fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'flex-end',
-        backgroundColor: '#FFFFFF',
-        backgroundImage: "url('/assets/login-exception-tower-clean.jpg')",
-        backgroundRepeat: 'no-repeat',
-        backgroundPosition: 'left center',
-        backgroundSize: 'cover',
-        fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        overflow: 'hidden',
+        justifyContent: 'center',
+        padding: '24px',
         boxSizing: 'border-box',
-        paddingRight: 'max(36px, 6vw)',
+        overflowY: 'auto',
       }}
     >
-      {/* Background Ambient Overlay */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background: 'radial-gradient(ellipse at right top, rgba(13, 92, 229, 0.05), transparent 70%)',
-          pointerEvents: 'none',
-        }}
-      />
-
-      {/* Enterprise Authentication Card */}
+      {/* Centered Two-Column Split Container */}
       <div
         style={{
           width: '100%',
-          maxWidth: '420px',
-          maxHeight: '92vh',
-          overflowY: 'auto',
-          backgroundColor: 'rgba(255, 255, 255, 0.98)',
-          backdropFilter: 'blur(24px)',
-          borderRadius: '16px',
-          border: isFirstTimeSetup ? '1.5px solid #F59E0B' : '1px solid rgba(226, 232, 240, 0.9)',
-          boxShadow: isFirstTimeSetup
-            ? '0 20px 45px -10px rgba(245, 158, 11, 0.25), 0 0 0 1px rgba(245, 158, 11, 0.15)'
-            : '0 20px 45px -10px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.03)',
-          padding: '24px 26px',
+          maxWidth: '1120px',
+          minHeight: '620px',
+          maxHeight: '720px',
+          height: '90vh',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(340px, 1fr) minmax(360px, 1.05fr)',
+          gap: '32px',
+          alignItems: 'stretch',
           boxSizing: 'border-box',
-          position: 'relative',
-          zIndex: 10,
         }}
       >
-        {/* Brand Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-          <div
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '10px',
-              backgroundColor: isFirstTimeSetup ? '#D97706' : '#0D5CE5',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#FFFFFF',
-              boxShadow: isFirstTimeSetup
-                ? '0 4px 10px rgba(217, 119, 6, 0.35)'
-                : '0 4px 10px rgba(13, 92, 229, 0.3)',
-            }}
-          >
-            {isFirstTimeSetup ? <Sparkles size={20} /> : <Shield size={20} />}
-          </div>
-          <div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: '#0F172A', letterSpacing: '-0.3px', lineHeight: 1.1 }}>
-              BRIDGES
-            </div>
-            <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 500 }}>
-              Shipment Exception Control Tower
-            </div>
-          </div>
-        </div>
-
-        {/* First-Time Setup Banner (Only shown when 0 admins exist) */}
-        {isFirstTimeSetup ? (
-          <div
-            style={{
-              marginBottom: '16px',
-              padding: '10px 12px',
-              borderRadius: '10px',
-              backgroundColor: '#FEF3C7',
-              border: '1px solid #FCD34D',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: '8px',
-            }}
-          >
-            <ShieldAlert size={16} color="#B45309" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div>
-              <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#92400E', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                First-Time System Initialization
-              </div>
-              <div style={{ fontSize: '11px', color: '#78350F', lineHeight: 1.4, marginTop: '2px' }}>
-                No active System Administrator exists in PostgreSQL. Provision the root profile to secure the platform.
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Heading & Subtitle */}
-        <div style={{ marginBottom: '16px' }}>
-          <h1
-            style={{
-              fontSize: '20px',
-              fontWeight: 800,
-              color: '#0F172A',
-              margin: '0 0 4px 0',
-              letterSpacing: '-0.3px',
-            }}
-          >
-            {isFirstTimeSetup ? 'Initialize Master Administrator' : 'Operator Sign In'}
-          </h1>
-          <p
-            style={{
-              fontSize: '12px',
-              color: '#64748B',
-              margin: 0,
-              lineHeight: 1.4,
-            }}
-          >
-            {isFirstTimeSetup
-              ? 'Establish primary authority and unlock role management governance.'
-              : 'Enter corporate credentials to access your control tower workspace.'}
-          </p>
-        </div>
-
-        {/* Feedback Alerts */}
-        {error && (
-          <div
-            style={{
-              padding: '10px 12px',
-              borderRadius: '8px',
-              backgroundColor: '#FEF2F2',
-              border: '1px solid #FCA5A5',
-              color: '#B91C1C',
-              fontSize: '12px',
-              fontWeight: 500,
-              marginBottom: '14px',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: '8px',
-              lineHeight: 1.4,
-            }}
-          >
-            <AlertCircle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {successMsg && (
-          <div
-            style={{
-              padding: '10px 12px',
-              borderRadius: '8px',
-              backgroundColor: '#ECFDF5',
-              border: '1px solid #6EE7B7',
-              color: '#065F46',
-              fontSize: '12px',
-              fontWeight: 600,
-              marginBottom: '14px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}
-          >
-            <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
-            <span>{successMsg}</span>
-          </div>
-        )}
-
-        {/* FIRST-TIME SETUP: ROOT SYSTEM ADMIN CREATION FORM */}
-        {isFirstTimeSetup ? (
-          <form onSubmit={handleAdminInitSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div>
-              <label
-                htmlFor="admin-name"
-                style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '3px' }}
+        {/* LEFT COLUMN: Clean Centered Authentication Form */}
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: '16px 24px',
+            overflowY: 'auto',
+          }}
+        >
+          <div style={{ width: '100%', maxWidth: '370px' }}>
+            {/* Brand Logo Mark */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '10px',
+                marginBottom: '22px',
+              }}
+            >
+              <div
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '11px',
+                  backgroundColor: isFirstTimeSetup ? '#D97706' : '#0F172A',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#FFFFFF',
+                  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.14)',
+                }}
               >
-                Administrator Full Name
-              </label>
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <span style={{ position: 'absolute', left: '12px', color: '#94A3B8' }}>
-                  <User size={14} />
-                </span>
-                <input
-                  id="admin-name"
-                  type="text"
-                  required
-                  autoFocus
-                  value={adminName}
-                  onBlur={() => markTouched('adminName')}
-                  onChange={(e) => {
-                    setAdminName(e.target.value);
-                    if (error) setError('');
-                  }}
-                  placeholder="e.g. Master Administrator"
-                  style={{
-                    width: '100%',
-                    height: '36px',
-                    padding: '0 12px 0 34px',
-                    borderRadius: '8px',
-                    backgroundColor: '#F8FAFC',
-                    border: touched.adminName && (!adminName.trim() || adminName.trim().length < 2) ? '1px solid #EF4444' : '1px solid #CBD5E1',
-                    fontSize: '12.5px',
-                    color: '#0F172A',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
+                {isFirstTimeSetup ? <Sparkles size={18} /> : <Shield size={18} />}
               </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="admin-email"
-                style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '3px' }}
-              >
-                Master Work Email
-              </label>
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <span style={{ position: 'absolute', left: '12px', color: '#94A3B8' }}>
-                  <Mail size={14} />
-                </span>
-                <input
-                  id="admin-email"
-                  type="email"
-                  required
-                  value={adminEmail}
-                  onBlur={() => markTouched('adminEmail')}
-                  onChange={(e) => {
-                    setAdminEmail(e.target.value);
-                    if (error) setError('');
-                  }}
-                  placeholder="admin@controltower.corp"
-                  style={{
-                    width: '100%',
-                    height: '36px',
-                    padding: '0 12px 0 34px',
-                    borderRadius: '8px',
-                    backgroundColor: '#F8FAFC',
-                    border: touched.adminEmail && !isAdminEmailValid ? '1px solid #EF4444' : '1px solid #CBD5E1',
-                    fontSize: '12.5px',
-                    color: '#0F172A',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-              {touched.adminEmail && adminEmail && !isAdminEmailValid && (
-                <div style={{ fontSize: '10.5px', color: '#DC2626', marginTop: '2px' }}>
-                  Please enter a valid work email format.
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: '15px', fontWeight: 800, color: '#0F172A', letterSpacing: '-0.3px', lineHeight: 1.1 }}>
+                  BRIDGES
                 </div>
-              )}
+                <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 500 }}>
+                  Shipment Exception Control Tower
+                </div>
+              </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <div>
-                <label
-                  htmlFor="admin-password"
-                  style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '3px' }}
-                >
-                  Master Password
-                </label>
+            {/* First-Time Setup Banner (Only shown when 0 admins exist) */}
+            {isFirstTimeSetup && (
+              <div
+                style={{
+                  marginBottom: '16px',
+                  padding: '10px 14px',
+                  borderRadius: '14px',
+                  backgroundColor: '#FEF3C7',
+                  border: '1px solid #FCD34D',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                }}
+              >
+                <ShieldAlert size={16} color="#B45309" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 800, color: '#92400E', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                    First-Time System Initialization
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#78350F', lineHeight: 1.4, marginTop: '2px' }}>
+                    No active System Administrator exists in PostgreSQL. Provision the root profile to secure the platform.
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Heading & Subtitle (Centered like reference) */}
+            <div style={{ textAlign: 'center', marginBottom: '26px' }}>
+              <h1
+                style={{
+                  fontSize: '30px',
+                  fontWeight: 800,
+                  color: '#0F172A',
+                  margin: '0 0 8px 0',
+                  letterSpacing: '-0.6px',
+                  lineHeight: 1.15,
+                }}
+              >
+                {isFirstTimeSetup ? 'Initialize Admin' : 'Welcome back!'}
+              </h1>
+              <p
+                style={{
+                  fontSize: '13px',
+                  color: '#64748B',
+                  margin: 0,
+                  lineHeight: 1.5,
+                }}
+              >
+                {isFirstTimeSetup
+                  ? 'Establish primary authority and unlock RBAC governance.'
+                  : 'Simplify exception triage and keep your logistics network moving with BRIDGES.'}
+              </p>
+            </div>
+
+            {/* Feedback Alerts */}
+            {error && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '14px',
+                  backgroundColor: '#FEF2F2',
+                  border: '1px solid #FCA5A5',
+                  color: '#B91C1C',
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  marginBottom: '16px',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  lineHeight: 1.4,
+                }}
+              >
+                <AlertCircle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {successMsg && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '14px',
+                  backgroundColor: '#ECFDF5',
+                  border: '1px solid #6EE7B7',
+                  color: '#065F46',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  marginBottom: '16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+                <span>{successMsg}</span>
+              </div>
+            )}
+
+            {/* FIRST-TIME SETUP: ROOT SYSTEM ADMIN CREATION FORM */}
+            {isFirstTimeSetup ? (
+              <form onSubmit={handleAdminInitSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                  <span style={{ position: 'absolute', left: '18px', color: '#94A3B8', display: 'flex' }}>
+                    <User size={15} />
+                  </span>
+                  <input
+                    id="admin-name"
+                    type="text"
+                    required
+                    autoFocus
+                    value={adminName}
+                    onChange={(e) => {
+                      setAdminName(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder="Administrator Full Name"
+                    style={{
+                      width: '100%',
+                      height: '44px',
+                      padding: '0 18px 0 42px',
+                      borderRadius: '9999px',
+                      backgroundColor: '#FFFFFF',
+                      border: touched.adminName && (!adminName.trim() || adminName.trim().length < 2) ? '1.5px solid #EF4444' : '1.5px solid #CBD5E1',
+                      fontSize: '13px',
+                      color: '#0F172A',
+                      outline: 'none',
+                      boxSizing: 'border-box',
+                      transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                    }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = '#0F172A';
+                      e.target.style.boxShadow = '0 0 0 3px rgba(15, 23, 42, 0.08)';
+                    }}
+                    onBlur={(e) => {
+                      markTouched('adminName');
+                      e.target.style.borderColor = !adminName.trim() || adminName.trim().length < 2 ? '#EF4444' : '#CBD5E1';
+                      e.target.style.boxShadow = 'none';
+                    }}
+                  />
+                </div>
+
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                  <span style={{ position: 'absolute', left: '18px', color: '#94A3B8', display: 'flex' }}>
+                    <Mail size={15} />
+                  </span>
+                  <input
+                    id="admin-email"
+                    type="email"
+                    required
+                    value={adminEmail}
+                    onChange={(e) => {
+                      setAdminEmail(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder="Master Work Email"
+                    style={{
+                      width: '100%',
+                      height: '44px',
+                      padding: '0 18px 0 42px',
+                      borderRadius: '9999px',
+                      backgroundColor: '#FFFFFF',
+                      border: touched.adminEmail && adminEmail && !isAdminEmailValid ? '1.5px solid #EF4444' : '1.5px solid #CBD5E1',
+                      fontSize: '13px',
+                      color: '#0F172A',
+                      outline: 'none',
+                      boxSizing: 'border-box',
+                      transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                    }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = '#0F172A';
+                      e.target.style.boxShadow = '0 0 0 3px rgba(15, 23, 42, 0.08)';
+                    }}
+                    onBlur={(e) => {
+                      markTouched('adminEmail');
+                      e.target.style.borderColor = adminEmail && !isAdminEmailValid ? '#EF4444' : '#CBD5E1';
+                      e.target.style.boxShadow = 'none';
+                    }}
+                  />
+                </div>
+
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                  <span style={{ position: 'absolute', left: '18px', color: '#94A3B8', display: 'flex' }}>
+                    <Lock size={15} />
+                  </span>
                   <input
                     id="admin-password"
                     type={showAdminPassword ? 'text' : 'password'}
                     required
                     value={adminPassword}
-                    onBlur={() => markTouched('adminPassword')}
                     onChange={(e) => {
                       setAdminPassword(e.target.value);
                       if (error) setError('');
                     }}
-                    placeholder="Min 8 chars"
+                    placeholder="Password (min. 8 characters)"
                     style={{
                       width: '100%',
-                      height: '36px',
-                      padding: '0 28px 0 10px',
-                      borderRadius: '8px',
-                      backgroundColor: '#F8FAFC',
-                      border: touched.adminPassword && !isAdminPasswordValid ? '1px solid #EF4444' : '1px solid #CBD5E1',
-                      fontSize: '12.5px',
+                      height: '44px',
+                      padding: '0 42px 0 42px',
+                      borderRadius: '9999px',
+                      backgroundColor: '#FFFFFF',
+                      border: touched.adminPassword && adminPassword && !isAdminPasswordValid ? '1.5px solid #EF4444' : '1.5px solid #CBD5E1',
+                      fontSize: '13px',
                       color: '#0F172A',
                       outline: 'none',
                       boxSizing: 'border-box',
+                      transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                    }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = '#0F172A';
+                      e.target.style.boxShadow = '0 0 0 3px rgba(15, 23, 42, 0.08)';
+                    }}
+                    onBlur={(e) => {
+                      markTouched('adminPassword');
+                      e.target.style.borderColor = adminPassword && !isAdminPasswordValid ? '#EF4444' : '#CBD5E1';
+                      e.target.style.boxShadow = 'none';
                     }}
                   />
                   <button
@@ -517,346 +571,561 @@ export default function Login({ onLoginSuccess }) {
                     onClick={() => setShowAdminPassword(!showAdminPassword)}
                     style={{
                       position: 'absolute',
-                      right: '6px',
+                      right: '14px',
                       background: 'none',
                       border: 'none',
                       cursor: 'pointer',
                       color: '#94A3B8',
-                      padding: '2px',
+                      padding: '4px',
                       display: 'flex',
                       alignItems: 'center',
                     }}
                   >
-                    {showAdminPassword ? <EyeOff size={13} /> : <Eye size={13} />}
+                    {showAdminPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
                 </div>
-                <div style={{ fontSize: '10px', color: isAdminPasswordValid ? '#16A34A' : '#64748B', marginTop: '2px' }}>
-                  {isAdminPasswordValid ? '✓ Minimum length met' : `Min 8 chars (${adminPassword.length}/8)`}
-                </div>
-              </div>
 
-              <div>
-                <label
-                  htmlFor="admin-confirm-password"
-                  style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#334155', marginBottom: '3px' }}
-                >
-                  Confirm Password
-                </label>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                  <span style={{ position: 'absolute', left: '18px', color: '#94A3B8', display: 'flex' }}>
+                    <Lock size={15} />
+                  </span>
                   <input
                     id="admin-confirm-password"
                     type={showAdminPassword ? 'text' : 'password'}
                     required
                     value={adminConfirmPassword}
-                    onBlur={() => markTouched('adminConfirmPassword')}
                     onChange={(e) => {
                       setAdminConfirmPassword(e.target.value);
                       if (error) setError('');
                     }}
-                    placeholder="Re-enter password"
+                    placeholder="Confirm Password"
                     style={{
                       width: '100%',
-                      height: '36px',
-                      padding: '0 10px',
-                      borderRadius: '8px',
-                      backgroundColor: '#F8FAFC',
-                      border: touched.adminConfirmPassword && adminConfirmPassword && !doAdminPasswordsMatch ? '1px solid #EF4444' : '1px solid #CBD5E1',
-                      fontSize: '12.5px',
+                      height: '44px',
+                      padding: '0 18px 0 42px',
+                      borderRadius: '9999px',
+                      backgroundColor: '#FFFFFF',
+                      border: touched.adminConfirmPassword && adminConfirmPassword && !doAdminPasswordsMatch ? '1.5px solid #EF4444' : '1.5px solid #CBD5E1',
+                      fontSize: '13px',
                       color: '#0F172A',
                       outline: 'none',
                       boxSizing: 'border-box',
+                      transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                    }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = '#0F172A';
+                      e.target.style.boxShadow = '0 0 0 3px rgba(15, 23, 42, 0.08)';
+                    }}
+                    onBlur={(e) => {
+                      markTouched('adminConfirmPassword');
+                      e.target.style.borderColor = adminConfirmPassword && !doAdminPasswordsMatch ? '#EF4444' : '#CBD5E1';
+                      e.target.style.boxShadow = 'none';
                     }}
                   />
                 </div>
-                {adminConfirmPassword && (
-                  <div style={{ fontSize: '10px', color: doAdminPasswordsMatch ? '#16A34A' : '#DC2626', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                    {doAdminPasswordsMatch ? (
-                      <>
-                        <Check size={11} /> <span>Passwords match</span>
-                      </>
-                    ) : (
-                      <>
-                        <X size={11} /> <span>Passwords do not match</span>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loading}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  style={{
+                    width: '100%',
+                    height: '46px',
+                    borderRadius: '9999px',
+                    backgroundColor: '#D97706',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    fontSize: '13.5px',
+                    fontWeight: 700,
+                    cursor: loading ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    boxShadow: '0 6px 16px rgba(217, 119, 6, 0.25)',
+                    transition: 'all 0.15s ease',
+                    marginTop: '6px',
+                  }}
+                >
+                  <span>{loading ? 'Initializing Administrator...' : 'Initialize & Launch Control Tower'}</span>
+                  <ArrowRight size={15} />
+                </button>
+              </form>
+            ) : (
+              /* STANDARD OPERATOR SIGN IN (Pill-shaped inputs + pill button matching reference) */
+              <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {/* Email Input */}
+                <div>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <span style={{ position: 'absolute', left: '18px', color: '#94A3B8', display: 'flex' }}>
+                      <Mail size={15} />
+                    </span>
+                    <input
+                      id="signin-email"
+                      type="email"
+                      required
+                      autoFocus
+                      autoComplete="username"
+                      value={loginEmail}
+                      onChange={(e) => {
+                        setLoginEmail(e.target.value);
+                        if (error) setError('');
+                      }}
+                      placeholder="Work Email Address"
+                      style={{
+                        width: '100%',
+                        height: '46px',
+                        padding: '0 18px 0 44px',
+                        borderRadius: '9999px',
+                        backgroundColor: '#FFFFFF',
+                        border: touched.loginEmail && loginEmail && !isLoginEmailValid ? '1.5px solid #EF4444' : '1.5px solid #CBD5E1',
+                        fontSize: '13.5px',
+                        color: '#0F172A',
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                        transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                      }}
+                      onFocus={(e) => {
+                        e.target.style.borderColor = '#0F172A';
+                        e.target.style.boxShadow = '0 0 0 3px rgba(15, 23, 42, 0.08)';
+                      }}
+                      onBlur={(e) => {
+                        markTouched('loginEmail');
+                        e.target.style.borderColor = loginEmail && !isLoginEmailValid ? '#EF4444' : '#CBD5E1';
+                        e.target.style.boxShadow = 'none';
+                      }}
+                    />
+                  </div>
+                  {touched.loginEmail && loginEmail && !isLoginEmailValid && (
+                    <div style={{ fontSize: '11px', color: '#DC2626', marginTop: '4px', paddingLeft: '16px' }}>
+                      Please enter a valid corporate email address.
+                    </div>
+                  )}
+                </div>
+
+                {/* Password Input */}
+                <div>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <span style={{ position: 'absolute', left: '18px', color: '#94A3B8', display: 'flex' }}>
+                      <Lock size={15} />
+                    </span>
+                    <input
+                      id="signin-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      autoComplete="current-password"
+                      value={loginPassword}
+                      onChange={(e) => {
+                        setLoginPassword(e.target.value);
+                        if (error) setError('');
+                      }}
+                      placeholder="Password"
+                      style={{
+                        width: '100%',
+                        height: '46px',
+                        padding: '0 44px 0 44px',
+                        borderRadius: '9999px',
+                        backgroundColor: '#FFFFFF',
+                        border: '1.5px solid #CBD5E1',
+                        fontSize: '13.5px',
+                        color: '#0F172A',
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                        transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                      }}
+                      onFocus={(e) => {
+                        e.target.style.borderColor = '#0F172A';
+                        e.target.style.boxShadow = '0 0 0 3px rgba(15, 23, 42, 0.08)';
+                      }}
+                      onBlur={(e) => {
+                        e.target.style.borderColor = '#CBD5E1';
+                        e.target.style.boxShadow = 'none';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      style={{
+                        position: 'absolute',
+                        right: '14px',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: '#94A3B8',
+                        padding: '4px',
+                        display: 'flex',
+                        alignItems: 'center',
+                      }}
+                      title={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Remember Workstation & Forgot Password Row */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 6px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: '#475569', cursor: 'pointer', userSelect: 'none' }}>
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => handleRememberChange(e.target.checked)}
+                      style={{ width: '14px', height: '14px', accentColor: '#0F172A', cursor: 'pointer' }}
+                    />
+                    <span>Remember this workstation</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowForgotModal(true);
+                      setForgotMsg('');
+                      setForgotEmail(loginEmail);
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      fontSize: '12px',
+                      color: '#0F172A',
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+
+                {/* Primary Login Pill Button */}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  style={{
+                    width: '100%',
+                    height: '46px',
+                    borderRadius: '9999px',
+                    backgroundColor: '#0F172A',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    fontSize: '14px',
+                    fontWeight: 700,
+                    cursor: loading ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    boxShadow: '0 6px 18px rgba(15, 23, 42, 0.18)',
+                    transition: 'all 0.15s ease',
+                    marginTop: '6px',
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!loading) e.currentTarget.style.backgroundColor = '#1E293B';
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!loading) e.currentTarget.style.backgroundColor = '#0F172A';
+                  }}
+                >
+                  <span>{loading ? 'Authenticating...' : 'Login'}</span>
+                  {!loading && <ArrowRight size={15} />}
+                </button>
+
+                {/* Subtle Divider & Internal Provisioning Note */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px' }}>
+                  <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
+                  <span style={{ fontSize: '11px', color: '#94A3B8', fontWeight: 500 }}>Enterprise Access</span>
+                  <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: '#F8FAFC',
+                    borderRadius: '14px',
+                    border: '1px solid #E2E8F0',
+                    padding: '10px 14px',
+                    fontSize: '11.5px',
+                    color: '#64748B',
+                    lineHeight: 1.45,
+                    textAlign: 'center',
+                  }}
+                >
+                  Operator accounts are provisioned internally by a System Administrator inside{' '}
+                  <strong style={{ color: '#0F172A' }}>User &amp; Access</strong>.
+                </div>
+              </form>
+            )}
+
+            {/* Security Footer */}
+            <div
               style={{
-                width: '100%',
-                height: '40px',
-                borderRadius: '8px',
-                backgroundColor: '#D97706',
-                color: '#FFFFFF',
-                border: 'none',
-                fontSize: '13px',
-                fontWeight: 700,
-                cursor: loading ? 'not-allowed' : 'pointer',
+                marginTop: '20px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 14px rgba(217, 119, 6, 0.28)',
-                transition: 'all 0.15s ease',
-                marginTop: '4px',
-              }}
-              onMouseEnter={(e) => {
-                if (!loading) e.currentTarget.style.backgroundColor = '#B45309';
-              }}
-              onMouseLeave={(e) => {
-                if (!loading) e.currentTarget.style.backgroundColor = '#D97706';
+                gap: '10px',
+                fontSize: '10.5px',
+                color: '#94A3B8',
               }}
             >
-              <span>{loading ? 'Initializing Administrator...' : 'Initialize System & Launch Control Tower'}</span>
-              <ArrowRight size={15} />
-            </button>
-          </form>
-        ) : (
-          /* STANDARD OPERATOR SIGN IN (Registration tab completely removed) */
-          <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div>
-              <label
-                htmlFor="signin-email"
-                style={{
-                  display: 'block',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: '#334155',
-                  marginBottom: '4px',
-                }}
-              >
-                Work Email Address
-              </label>
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <span style={{ position: 'absolute', left: '12px', color: '#94A3B8' }}>
-                  <Mail size={15} />
-                </span>
-                <input
-                  id="signin-email"
-                  type="email"
-                  required
-                  autoFocus
-                  autoComplete="username"
-                  value={loginEmail}
-                  onBlur={() => markTouched('loginEmail')}
-                  onChange={(e) => {
-                    setLoginEmail(e.target.value);
-                    if (error) setError('');
-                  }}
-                  placeholder="name@controltower.corp"
-                  style={{
-                    width: '100%',
-                    height: '38px',
-                    padding: '0 12px 0 36px',
-                    borderRadius: '8px',
-                    backgroundColor: '#F8FAFC',
-                    border: touched.loginEmail && loginEmail && !isLoginEmailValid ? '1px solid #EF4444' : '1px solid #CBD5E1',
-                    fontSize: '13px',
-                    color: '#0F172A',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                    transition: 'all 0.15s ease',
-                  }}
-                  onFocus={(e) => {
-                    e.target.style.backgroundColor = '#FFFFFF';
-                    e.target.style.borderColor = '#0D5CE5';
-                    e.target.style.boxShadow = '0 0 0 3px rgba(13, 92, 229, 0.12)';
-                  }}
-                  onBlur={(e) => {
-                    e.target.style.backgroundColor = '#F8FAFC';
-                    e.target.style.borderColor = touched.loginEmail && loginEmail && !isLoginEmailValid ? '#EF4444' : '#CBD5E1';
-                    e.target.style.boxShadow = 'none';
-                  }}
-                />
-              </div>
-              {touched.loginEmail && loginEmail && !isLoginEmailValid && (
-                <div style={{ fontSize: '11px', color: '#DC2626', marginTop: '3px' }}>
-                  Please enter a valid email address.
-                </div>
-              )}
+              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <KeyRound size={11} /> RS256 JWT
+              </span>
+              <span>•</span>
+              <span>Argon2id Hash</span>
+              <span>•</span>
+              <span>PostgreSQL RBAC</span>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Soft-Tinted Visual Showcase Card (Matching Reference) */}
+        <div
+          style={{
+            backgroundColor: '#F2F7F4',
+            borderRadius: '28px',
+            padding: '36px 32px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            position: 'relative',
+            overflow: 'hidden',
+            boxSizing: 'border-box',
+          }}
+        >
+          {/* Top Subtle Pill Badge */}
+          <div
+            style={{
+              alignSelf: 'flex-end',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: 'rgba(255, 255, 255, 0.85)',
+              padding: '6px 12px',
+              borderRadius: '9999px',
+              fontSize: '11px',
+              fontWeight: 700,
+              color: '#0F172A',
+              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.05)',
+            }}
+          >
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: slide.metricColor }} />
+            <span>{slide.badge}</span>
+          </div>
+
+          {/* Center Editorial Illustration + Floating Metric Card */}
+          <div
+            style={{
+              position: 'relative',
+              width: '100%',
+              maxWidth: '400px',
+              height: '330px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {/* Floating Icon Badge Top-Left */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '24px',
+                left: '16px',
+                width: '48px',
+                height: '48px',
+                borderRadius: '50%',
+                backgroundColor: '#DCFCE7',
+                border: '2px solid #0F172A',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)',
+                zIndex: 3,
+              }}
+            >
+              <Truck size={20} color="#0F172A" />
             </div>
 
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <label
-                  htmlFor="signin-password"
+            {/* Floating Icon Badge Middle-Right */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '130px',
+                right: '12px',
+                width: '46px',
+                height: '46px',
+                borderRadius: '50%',
+                backgroundColor: '#FFFFFF',
+                border: '2px solid #0F172A',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)',
+                zIndex: 3,
+              }}
+            >
+              <ThermometerSnowflake size={19} color="#0F172A" />
+            </div>
+
+            {/* Minimalist Line-Art Illustration SVG (Matching Reference Style) */}
+            <svg
+              viewBox="0 0 360 280"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              style={{ width: '100%', height: '100%', maxWidth: '340px' }}
+            >
+              {/* Soft flowing orbit line behind center */}
+              <path
+                d="M72 96C84 44 134 24 182 36C210 43 224 26 248 34C276 44 294 74 282 104"
+                stroke="#86EFAC"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+              {/* Ground shadow */}
+              <ellipse cx="185" cy="236" rx="115" ry="12" fill="#E2EDE6" />
+
+              {/* Control Tower / Logistics Globe Centerpiece */}
+              <circle cx="185" cy="132" r="78" fill="#FFFFFF" stroke="#0F172A" strokeWidth="2.5" />
+              <ellipse cx="185" cy="132" rx="36" ry="78" stroke="#CBD5E1" strokeWidth="1.8" strokeDasharray="4 4" />
+              <line x1="107" y1="132" x2="263" y2="132" stroke="#CBD5E1" strokeWidth="1.8" strokeDasharray="4 4" />
+              <path d="M122 92C146 104 224 104 248 92" stroke="#CBD5E1" strokeWidth="1.8" />
+              <path d="M122 172C146 160 224 160 248 172" stroke="#CBD5E1" strokeWidth="1.8" />
+
+              {/* Accent Route Path across Globe */}
+              <path
+                d="M134 150C156 112 204 114 234 94"
+                stroke="#22C55E"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+              />
+              <circle cx="134" cy="150" r="6" fill="#0F172A" />
+              <circle cx="234" cy="94" r="6" fill="#22C55E" stroke="#0F172A" strokeWidth="2" />
+
+              {/* Stylised Operator Figure / Shield Emblem */}
+              <rect x="155" y="102" width="60" height="60" rx="16" fill="#86EFAC" stroke="#0F172A" strokeWidth="2.5" />
+              <path
+                d="M185 116L199 122V132C199 141 193 148 185 151C177 148 171 141 171 132V122L185 116Z"
+                fill="#FFFFFF"
+                stroke="#0F172A"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M180 133L183.5 136.5L191 129"
+                stroke="#0F172A"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+
+            {/* Floating Bottom-Left Status Card (Directly inspired by reference "Canva Design 84%" card) */}
+            <div
+              style={{
+                position: 'absolute',
+                bottom: '22px',
+                left: '14px',
+                backgroundColor: '#FFFFFF',
+                borderRadius: '18px',
+                padding: '14px 16px',
+                border: '1px solid #E2E8F0',
+                boxShadow: '0 14px 30px rgba(15, 23, 42, 0.08)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '14px',
+                minWidth: '210px',
+                zIndex: 4,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#0F172A' }}>
+                  {slide.title}
+                </div>
+                <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>
+                  {slide.metricLabel}
+                </div>
+                <div
                   style={{
-                    fontSize: '12px',
+                    display: 'inline-block',
+                    marginTop: '8px',
+                    padding: '3px 10px',
+                    borderRadius: '9999px',
+                    border: '1px solid #CBD5E1',
+                    fontSize: '10.5px',
                     fontWeight: 600,
                     color: '#334155',
                   }}
                 >
-                  Password
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowForgotModal(true);
-                    setForgotMsg('');
-                    setForgotEmail(loginEmail);
-                  }}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    padding: 0,
-                    fontSize: '11.5px',
-                    color: '#0D5CE5',
-                    cursor: 'pointer',
-                    fontWeight: 600,
-                  }}
-                >
-                  Forgot password?
-                </button>
+                  {slide.tag}
+                </div>
               </div>
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <span style={{ position: 'absolute', left: '12px', color: '#94A3B8' }}>
-                  <Lock size={15} />
-                </span>
-                <input
-                  id="signin-password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  value={loginPassword}
-                  onChange={(e) => {
-                    setLoginPassword(e.target.value);
-                    if (error) setError('');
-                  }}
-                  placeholder="••••••••••••"
-                  style={{
-                    width: '100%',
-                    height: '38px',
-                    padding: '0 36px 0 36px',
-                    borderRadius: '8px',
-                    backgroundColor: '#F8FAFC',
-                    border: '1px solid #CBD5E1',
-                    fontSize: '13px',
-                    color: '#0F172A',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                    transition: 'all 0.15s ease',
-                  }}
-                  onFocus={(e) => {
-                    e.target.style.backgroundColor = '#FFFFFF';
-                    e.target.style.borderColor = '#0D5CE5';
-                    e.target.style.boxShadow = '0 0 0 3px rgba(13, 92, 229, 0.12)';
-                  }}
-                  onBlur={(e) => {
-                    e.target.style.backgroundColor = '#F8FAFC';
-                    e.target.style.borderColor = '#CBD5E1';
-                    e.target.style.boxShadow = 'none';
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
+
+              {/* Circular Progress Ring */}
+              <div style={{ position: 'relative', width: '48px', height: '48px', flexShrink: 0 }}>
+                <svg viewBox="0 0 36 36" style={{ width: '48px', height: '48px', transform: 'rotate(-90deg)' }}>
+                  <circle cx="18" cy="18" r="15" fill="none" stroke="#E2E8F0" strokeWidth="3.5" />
+                  <circle
+                    cx="18"
+                    cy="18"
+                    r="15"
+                    fill="none"
+                    stroke={slide.metricColor}
+                    strokeWidth="3.5"
+                    strokeDasharray={`${slide.metricPct}, 100`}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <div
                   style={{
                     position: 'absolute',
-                    right: '10px',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: '#94A3B8',
-                    padding: '4px',
+                    inset: 0,
                     display: 'flex',
                     alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '10.5px',
+                    fontWeight: 800,
+                    color: '#0F172A',
                   }}
-                  title={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
+                  {slide.metricPct}%
+                </div>
               </div>
             </div>
+          </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: '#64748B', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  style={{ accentColor: '#0D5CE5', cursor: 'pointer' }}
+          {/* Bottom Carousel Dots & Tagline */}
+          <div style={{ textAlign: 'center', maxWidth: '340px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', marginBottom: '16px' }}>
+              {SHOWCASE_SLIDES.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveSlide(idx)}
+                  aria-label={`Slide ${idx + 1}`}
+                  style={{
+                    width: activeSlide === idx ? '20px' : '7px',
+                    height: '7px',
+                    borderRadius: '9999px',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    backgroundColor: activeSlide === idx ? '#0F172A' : '#CBD5E1',
+                    transition: 'all 0.25s ease',
+                  }}
                 />
-                <span>Remember this workstation</span>
-              </label>
+              ))}
             </div>
-
-            <button
-              type="submit"
-              disabled={loading}
+            <p
               style={{
-                width: '100%',
-                height: '40px',
-                borderRadius: '8px',
-                backgroundColor: '#0D5CE5',
-                color: '#FFFFFF',
-                border: 'none',
-                fontSize: '13px',
+                margin: 0,
+                fontSize: '17px',
                 fontWeight: 700,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 14px rgba(13, 92, 229, 0.28)',
-                transition: 'all 0.15s ease',
-                marginTop: '2px',
-              }}
-              onMouseEnter={(e) => {
-                if (!loading) e.currentTarget.style.backgroundColor = '#0B4DC4';
-              }}
-              onMouseLeave={(e) => {
-                if (!loading) e.currentTarget.style.backgroundColor = '#0D5CE5';
-              }}
-            >
-              <span>{loading ? 'Authenticating Credentials...' : 'Sign In to Workspace'}</span>
-              <ArrowRight size={15} />
-            </button>
-
-            {/* Note clarifying internal provisioning */}
-            <div
-              style={{
-                backgroundColor: '#F8FAFC',
-                borderRadius: '8px',
-                border: '1px solid #E2E8F0',
-                padding: '8px 10px',
-                fontSize: '11px',
-                color: '#64748B',
+                color: '#0F172A',
                 lineHeight: 1.4,
-                textAlign: 'center',
+                letterSpacing: '-0.2px',
               }}
             >
-              New operator profiles are provisioned internally by a System Administrator from inside{' '}
-              <strong style={{ color: '#334155' }}>User & Access (RBAC Directory)</strong>.
-            </div>
-          </form>
-        )}
-
-        {/* Enterprise Security Footer */}
-        <div
-          style={{
-            marginTop: '16px',
-            paddingTop: '12px',
-            borderTop: '1px solid #F1F5F9',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '12px',
-            fontSize: '10.5px',
-            color: '#94A3B8',
-          }}
-        >
-          <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <KeyRound size={12} /> RS256 JWT
-          </span>
-          <span>•</span>
-          <span>Argon2id Hash</span>
-          <span>•</span>
-          <span>PostgreSQL Dynamic RBAC</span>
+              {slide.headline}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -866,7 +1135,7 @@ export default function Login({ onLoginSuccess }) {
           style={{
             position: 'fixed',
             inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
             backdropFilter: 'blur(6px)',
             zIndex: 100,
             display: 'flex',
@@ -881,7 +1150,7 @@ export default function Login({ onLoginSuccess }) {
               width: '100%',
               maxWidth: '380px',
               backgroundColor: '#FFFFFF',
-              borderRadius: '16px',
+              borderRadius: '20px',
               padding: '24px',
               boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
             }}
@@ -890,14 +1159,14 @@ export default function Login({ onLoginSuccess }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
               <div
                 style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '8px',
-                  backgroundColor: '#EFF6FF',
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '10px',
+                  backgroundColor: '#F1F5F9',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#0D5CE5',
+                  color: '#0F172A',
                 }}
               >
                 <KeyRound size={16} />
@@ -906,15 +1175,15 @@ export default function Login({ onLoginSuccess }) {
                 Reset Operator Password
               </h3>
             </div>
-            <p style={{ fontSize: '12px', color: '#64748B', lineHeight: 1.5, margin: '0 0 16px 0' }}>
-              Enter your corporate email address to receive secure cryptographic password reset instructions.
+            <p style={{ fontSize: '12.5px', color: '#64748B', lineHeight: 1.5, margin: '0 0 16px 0' }}>
+              Enter your corporate email address to receive secure password reset instructions.
             </p>
 
             {forgotMsg ? (
               <div
                 style={{
-                  padding: '10px',
-                  borderRadius: '8px',
+                  padding: '12px',
+                  borderRadius: '12px',
                   backgroundColor: '#ECFDF5',
                   color: '#065F46',
                   fontSize: '12px',
@@ -934,10 +1203,10 @@ export default function Login({ onLoginSuccess }) {
                   placeholder="name@controltower.corp"
                   style={{
                     width: '100%',
-                    height: '38px',
-                    padding: '0 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #CBD5E1',
+                    height: '42px',
+                    padding: '0 16px',
+                    borderRadius: '9999px',
+                    border: '1.5px solid #CBD5E1',
                     fontSize: '13px',
                     marginBottom: '16px',
                     boxSizing: 'border-box',
@@ -949,8 +1218,8 @@ export default function Login({ onLoginSuccess }) {
                     type="button"
                     onClick={() => setShowForgotModal(false)}
                     style={{
-                      padding: '8px 14px',
-                      borderRadius: '8px',
+                      padding: '8px 16px',
+                      borderRadius: '9999px',
                       border: '1px solid #CBD5E1',
                       backgroundColor: '#FFFFFF',
                       color: '#475569',
@@ -965,10 +1234,10 @@ export default function Login({ onLoginSuccess }) {
                     type="submit"
                     disabled={forgotLoading}
                     style={{
-                      padding: '8px 14px',
-                      borderRadius: '8px',
+                      padding: '8px 18px',
+                      borderRadius: '9999px',
                       border: 'none',
-                      backgroundColor: '#0D5CE5',
+                      backgroundColor: '#0F172A',
                       color: '#FFFFFF',
                       fontSize: '12px',
                       fontWeight: 600,

@@ -7,7 +7,10 @@ const API_BASE = '/api/v1';
 
 class ApiService {
   constructor() {
-    this.token = localStorage.getItem('BRIDGES_ACCESS_TOKEN') || null;
+    this.token =
+      localStorage.getItem('BRIDGES_ACCESS_TOKEN') ||
+      sessionStorage.getItem('BRIDGES_ACCESS_TOKEN') ||
+      null;
     this.ws = null;
     this.wsListeners = new Set();
     this.wsStatusListeners = new Set();
@@ -15,12 +18,19 @@ class ApiService {
     this.pingInterval = null;
   }
 
-  setToken(token) {
+  setToken(token, remember = true) {
     this.token = token;
     if (token) {
-      localStorage.setItem('BRIDGES_ACCESS_TOKEN', token);
+      if (remember) {
+        localStorage.setItem('BRIDGES_ACCESS_TOKEN', token);
+        sessionStorage.removeItem('BRIDGES_ACCESS_TOKEN');
+      } else {
+        sessionStorage.setItem('BRIDGES_ACCESS_TOKEN', token);
+        localStorage.removeItem('BRIDGES_ACCESS_TOKEN');
+      }
     } else {
       localStorage.removeItem('BRIDGES_ACCESS_TOKEN');
+      sessionStorage.removeItem('BRIDGES_ACCESS_TOKEN');
     }
   }
 
@@ -104,7 +114,7 @@ class ApiService {
     return res;
   }
 
-  async login(email, password) {
+  async login(email, password, rememberMe = true) {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanPass = (password || '').trim();
 
@@ -114,7 +124,7 @@ class ApiService {
     });
 
     if (res.ok && res.data && res.data.success && res.data.data?.access_token) {
-      this.setToken(res.data.data.access_token);
+      this.setToken(res.data.data.access_token, rememberMe);
     }
     return res;
   }

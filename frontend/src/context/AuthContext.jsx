@@ -22,23 +22,36 @@ function generateAvatarUrl(name, email) {
 }
 
 export function AuthProvider({ children }) {
+  const [rememberSession, setRememberSession] = useState(() => {
+    return localStorage.getItem('BRIDGES_REMEMBER_WORKSTATION') !== 'false';
+  });
+
   const [user, setUser] = useState(() => {
     try {
-      const stored = localStorage.getItem(AUTH_STORAGE_KEY);
+      const stored =
+        localStorage.getItem(AUTH_STORAGE_KEY) ||
+        sessionStorage.getItem(AUTH_STORAGE_KEY);
       if (stored) return JSON.parse(stored);
     } catch (e) {
-      console.warn('Failed to parse auth from localStorage:', e);
+      console.warn('Failed to parse auth from storage:', e);
     }
     return null;
   });
 
   useEffect(() => {
     if (user) {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+      if (rememberSession) {
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      } else {
+        sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+      }
     } else {
       localStorage.removeItem(AUTH_STORAGE_KEY);
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
     }
-  }, [user]);
+  }, [user, rememberSession]);
 
   // Validate session against database on initial app load
   useEffect(() => {
@@ -51,6 +64,7 @@ export function AuthProvider({ children }) {
           if (isMounted) {
             setUser(null);
             localStorage.removeItem(AUTH_STORAGE_KEY);
+            sessionStorage.removeItem(AUTH_STORAGE_KEY);
             api.clearTokens();
           }
         }
@@ -58,6 +72,7 @@ export function AuthProvider({ children }) {
         if (isMounted) {
           setUser(null);
           localStorage.removeItem(AUTH_STORAGE_KEY);
+          sessionStorage.removeItem(AUTH_STORAGE_KEY);
           api.clearTokens();
         }
       }
@@ -68,12 +83,20 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = async (email, password) => {
+  const login = async (email, password, rememberMe = true) => {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanPass = (password || '').trim();
 
+    setRememberSession(!!rememberMe);
+    localStorage.setItem('BRIDGES_REMEMBER_WORKSTATION', rememberMe ? 'true' : 'false');
+    if (rememberMe) {
+      localStorage.setItem('BRIDGES_REMEMBERED_EMAIL', cleanEmail);
+    } else {
+      localStorage.removeItem('BRIDGES_REMEMBERED_EMAIL');
+    }
+
     try {
-      const res = await api.login(cleanEmail, cleanPass);
+      const res = await api.login(cleanEmail, cleanPass, rememberMe);
       if (!res.ok) {
         const errorMsg =
           res.data?.error?.message ||
@@ -262,6 +285,8 @@ export function AuthProvider({ children }) {
     }
     setUser(null);
     localStorage.removeItem(AUTH_STORAGE_KEY);
+    sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    api.clearTokens();
   };
 
   return (
