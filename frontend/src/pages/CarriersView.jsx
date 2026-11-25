@@ -469,7 +469,7 @@ export default function CarriersView() {
               }}
             >
               <Plus size={15} />
-              <span>+ Add Carrier Partner</span>
+              <span>Add Carrier Partner</span>
             </button>
           ) : (
             <button
@@ -490,7 +490,7 @@ export default function CarriersView() {
               }}
             >
               <Plus size={15} />
-              <span>+ Create Shipment (TMS Offline Fallback)</span>
+              <span>Create Shipment</span>
             </button>
           )}
         </div>
@@ -847,8 +847,8 @@ export default function CarriersView() {
           </div>
 
           {/* Shipments Table */}
-          <div className="panel" style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
-            <div style={{ overflowX: 'auto' }}>
+          <div className="panel" style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', padding: 0, flexShrink: 0 }}>
+            <div style={{ overflowX: 'auto', width: '100%' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12 }}>
                 <thead>
                   <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 700 }}>

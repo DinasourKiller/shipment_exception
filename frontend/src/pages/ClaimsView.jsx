@@ -272,8 +272,8 @@ export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' })
       </div>
 
       {/* Claims Ledger Table */}
-      <div className="panel" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-        <div className="table-responsive table-scroll-container" style={{ width: '100%', overflowX: 'auto', overflowY: 'auto', maxHeight: 'calc(100vh - 275px)', minHeight: '260px' }}>
+      <div className="panel" style={{ padding: 0, display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
+        <div className="table-responsive table-scroll-container" style={{ width: '100%', overflowX: 'auto' }}>
           <table className="data-table" style={{ width: '100%', minWidth: '850px', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: '#F8FAFC' }}>
               <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>

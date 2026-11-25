@@ -339,17 +339,15 @@ export default function AuditView() {
         className="panel audit-table-panel"
         style={{
           padding: 0,
-          overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
-          flex: 1,
-          minHeight: 460,
+          flexShrink: 0,
           width: '100%',
           boxSizing: 'border-box',
           boxShadow: '0 1px 3px rgba(16, 24, 40, 0.04)',
         }}
       >
-        <div className="table-responsive table-scroll-container" style={{ flex: 1, overflowX: 'auto', overflowY: 'auto', maxHeight: 'calc(100vh - 350px)', minHeight: '260px', width: '100%' }}>
+        <div className="table-responsive table-scroll-container" style={{ width: '100%', overflowX: 'auto' }}>
           <table className="data-table" style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse', fontSize: 11.5 }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: '#F8FAFC' }}>
               <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>

@@ -466,7 +466,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                 onClick={() => onNavigate('delivery')}
                 style={{ flex: 1, padding: '10px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
-                Final Handover &amp; e-POD &rarr;
+                Final Handover &amp; e-POD
               </button>
             </div>
           </div>

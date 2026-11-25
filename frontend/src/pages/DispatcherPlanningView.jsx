@@ -156,7 +156,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
           onClick={() => onNavigate('dispatcher_recoveries')}
           style={{ padding: '8px 16px', borderRadius: 8, background: '#F8FAFC', color: '#18217E', border: '1px solid #CBD5E1', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
         >
-          View Active Tenders &rarr;
+          View Active Tenders
         </button>
       </div>
 

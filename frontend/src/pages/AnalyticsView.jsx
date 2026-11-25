@@ -956,7 +956,7 @@ export default function AnalyticsView({ onNavigate }) {
                   onClick={() => setActiveTab('scorecards')}
                   style={{ background: 'none', border: 'none', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                 >
-                  Full Scorecards ({carriers.length}) →
+                  Full Scorecards ({carriers.length})
                 </button>
               </div>
 
@@ -1169,7 +1169,7 @@ export default function AnalyticsView({ onNavigate }) {
                             cursor: 'pointer',
                           }}
                         >
-                          Manage →
+                          Manage
                         </button>
                       </td>
                     </tr>
@@ -1552,7 +1552,7 @@ export default function AnalyticsView({ onNavigate }) {
                                 cursor: 'pointer',
                               }}
                             >
-                              Forensics →
+                              Forensics
                             </button>
                           </td>
                         </tr>

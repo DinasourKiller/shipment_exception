@@ -954,10 +954,8 @@
 
 .table-scroll-container {
   width: 100%;
-  max-height: calc(100vh - 275px);
-  min-height: 250px;
-  overflow-y: auto;
   overflow-x: auto;
+  overflow-y: visible;
   position: relative;
   scrollbar-width: thin;
   scrollbar-color: #CBD5E1 #F1F5F9;

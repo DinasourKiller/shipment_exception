@@ -330,7 +330,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
             }}
           >
             <AlertOctagon size={14} />
-            <span>+ Report Disruption</span>
+            <span>Report Disruption</span>
           </button>
 
           <button
