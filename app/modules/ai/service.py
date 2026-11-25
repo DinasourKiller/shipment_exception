@@ -594,11 +594,20 @@ class AIService:
         exc_stmt = exc_stmt.order_by(ShipmentException.created_at.desc()).limit(5)
         exceptions = list((await self.db.execute(exc_stmt)).scalars().all())
 
-        rec_stmt = select(RecoveryPlan)
+        recoveries: List[RecoveryPlan] = []
         if shipment:
-            rec_stmt = rec_stmt.where(RecoveryPlan.shipment_id == shipment.id)
-        rec_stmt = rec_stmt.order_by(RecoveryPlan.created_at.desc()).limit(5)
-        recoveries = list((await self.db.execute(rec_stmt)).scalars().all())
+            if exceptions:
+                exc_ids = [e.id for e in exceptions]
+                rec_stmt = (
+                    select(RecoveryPlan)
+                    .where(RecoveryPlan.exception_id.in_(exc_ids))
+                    .order_by(RecoveryPlan.created_at.desc())
+                    .limit(5)
+                )
+                recoveries = list((await self.db.execute(rec_stmt)).scalars().all())
+        else:
+            rec_stmt = select(RecoveryPlan).order_by(RecoveryPlan.created_at.desc()).limit(5)
+            recoveries = list((await self.db.execute(rec_stmt)).scalars().all())
 
         if shipment:
             eta_str = shipment.estimated_delivery.strftime("%Y-%m-%d %H:%M UTC") if shipment.estimated_delivery else "Pending confirmation"
@@ -612,7 +621,7 @@ class AIService:
             shipment_summary = f"Active shipments in database: {total_shipments} | Matching exceptions: {len(exceptions)} | Recovery plans: {len(recoveries)}"
 
         exc_lines = [f"- {e.title} ({e.severity}, {e.status}): {e.description or ''}" for e in exceptions]
-        rec_lines = [f"- {r.strategy} ({r.status}): {r.action_summary or ''}" for r in recoveries]
+        rec_lines = [f"- {r.plan_type} ({r.status}): {r.carrier_name}" for r in recoveries]
 
         prompt = (
             f"You are a Customer Service AI Support Assistant for BRIDGES Shipment Exception Control Tower.\n"
@@ -643,7 +652,7 @@ class AIService:
         # Deterministic DB-grounded fallback
         if shipment:
             exc_summary = f"{len(exceptions)} exception(s) ({exceptions[0].title} - {exceptions[0].status})" if exceptions else "no active exceptions"
-            rec_summary = f"{len(recoveries)} recovery plan(s) ({recoveries[0].strategy} - {recoveries[0].status})" if recoveries else "no recovery plans"
+            rec_summary = f"{len(recoveries)} recovery plan(s) ({recoveries[0].plan_type} - {recoveries[0].status})" if recoveries else "no recovery plans"
             reply = (
                 f"{shipment_summary}. Currently there are {exc_summary} and {rec_summary}."
             )
@@ -655,14 +664,14 @@ class AIService:
                 f"{tone_prefix}\n\n"
                 f"Your shipment from {shipment.origin_city} to {shipment.destination_city} is currently '{shipment.status}'. "
                 f"{'Our operations team is actively managing: ' + exceptions[0].title + '. ' if exceptions else ''}"
-                f"{'Recovery action underway: ' + recoveries[0].strategy + '. ' if recoveries else ''}"
+                f"{'Recovery action underway: ' + recoveries[0].plan_type + '. ' if recoveries else ''}"
                 f"Updated ETA: {shipment.estimated_delivery.strftime('%Y-%m-%d %H:%M UTC') if shipment.estimated_delivery else 'Pending carrier confirmation'}."
             )
         else:
             reply = (
                 f"{shipment_summary}. "
                 + (f"Latest exception: {exceptions[0].title} ({exceptions[0].status}). " if exceptions else "No active exceptions are currently recorded in the database. ")
-                + (f"Latest recovery update: {recoveries[0].strategy} ({recoveries[0].status})." if recoveries else "")
+                + (f"Latest recovery update: {recoveries[0].plan_type} ({recoveries[0].status})." if recoveries else "")
             )
             suggested = (
                 f"Hello,\n\nThank you for contacting BRIDGES Customer Care. "
