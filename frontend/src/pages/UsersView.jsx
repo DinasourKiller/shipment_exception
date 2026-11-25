@@ -469,27 +469,15 @@ export default function UsersView() {
         )}
       </div>
 
-      {/* MODAL: Invite / Create Enterprise User (Excluding Carrier role) */}
+      {/* MODAL: Invite / Create User */}
       {inviteModalOpen && (
         <Modal
           isOpen={inviteModalOpen}
           onClose={() => setInviteModalOpen(false)}
-          title="Invite & Create Enterprise User Account"
-          maxWidth={520}
+          title="Create User Account"
+          maxWidth={460}
         >
           <form onSubmit={handleInviteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
-              Provision an enterprise user into PostgreSQL with assigned RBAC permissions and security governance.
-            </p>
-
-            {/* Note banner explaining Carrier separation */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#F0FDF4', padding: '10px 14px', borderRadius: 8, border: '1px solid #BBF7D0', fontSize: 12, color: '#166534' }}>
-              <Info size={16} color="#166534" style={{ flexShrink: 0 }} />
-              <span>
-                <strong>Carrier Notice:</strong> Carrier partner logins are created and maintained separately in the <strong>Carrier Management</strong> section.
-              </span>
-            </div>
-
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Full Name *
@@ -497,36 +485,36 @@ export default function UsersView() {
               <input
                 type="text"
                 required
-                placeholder="e.g. Elena Rostova"
+                placeholder="Enter full name"
                 value={inviteForm.full_name}
                 onChange={(e) => setInviteForm({ ...inviteForm, full_name: e.target.value })}
-                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
               />
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Work Corporate Email Address *
+                Email Address *
               </label>
               <input
                 type="email"
                 required
-                placeholder="e.g. elena.rostova@controltower.corp"
+                placeholder="Enter work email"
                 value={inviteForm.email}
                 onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
-                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
               />
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Assigned RBAC Role *
+                Role *
               </label>
               <select
                 required
                 value={inviteForm.role_id}
                 onChange={(e) => setInviteForm({ ...inviteForm, role_id: e.target.value })}
-                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, background: '#FFFFFF' }}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, background: '#FFFFFF', boxSizing: 'border-box' }}
               >
                 {availableRoles.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -534,28 +522,24 @@ export default function UsersView() {
                   </option>
                 ))}
               </select>
-              <span style={{ display: 'block', fontSize: 11, color: '#64748B', marginTop: 4 }}>
-                Grants operational scopes according to role-specific SEM governance.
-              </span>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Initial Temporary Password *
+                Password *
               </label>
               <input
                 type="text"
                 required
+                minLength={8}
+                placeholder="Minimum 8 characters"
                 value={inviteForm.password}
                 onChange={(e) => setInviteForm({ ...inviteForm, password: e.target.value })}
-                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, fontFamily: 'monospace' }}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
               />
-              <span style={{ display: 'block', fontSize: 11, color: '#64748B', marginTop: 4 }}>
-                Minimum 8 characters. User will be prompted to reset upon initial sign-in.
-              </span>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
               <button
                 type="button"
                 onClick={() => setInviteModalOpen(false)}
@@ -585,12 +569,12 @@ export default function UsersView() {
                 {submitting ? (
                   <>
                     <RefreshCw size={13} className="animate-spin" />
-                    <span>Creating Account...</span>
+                    <span>Creating...</span>
                   </>
                 ) : (
                   <>
                     <UserPlus size={14} />
-                    <span>Create Enterprise Account</span>
+                    <span>Create User</span>
                   </>
                 )}
               </button>
