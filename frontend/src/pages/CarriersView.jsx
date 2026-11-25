@@ -129,50 +129,81 @@ export default function CarriersView() {
   async function loadCarrierStats() {
     setLoading(true);
     try {
-      const [scoreRes, shipRes] = await Promise.allSettled([
+      const [resRes, scoreRes, shipRes] = await Promise.allSettled([
+        api.getResources(),
         api.getCarrierPerformance(),
         api.getShipments({ page_size: 100 }),
       ]);
 
-      let items = [];
+      const carrierMap = {};
+
+      // 1. Load persisted Carrier Partner records from PostgreSQL (fleet_resources type='Carrier')
+      if (resRes.status === 'fulfilled' && resRes.value?.ok && Array.isArray(resRes.value.data?.data)) {
+        resRes.value.data.data
+          .filter((r) => r.type === 'Carrier')
+          .forEach((r) => {
+            const [contactPart, phonePart] = (r.assigned_driver || '').split('|').map((s) => s.trim());
+            carrierMap[r.resource_code] = {
+              dbId: r.id,
+              id: r.resource_code,
+              code: r.resource_code,
+              name: r.carrier_name || r.model,
+              fleet_size: r.capacity || '0 Vehicles',
+              rating: 'N/A',
+              active_shipments: 0,
+              status: r.status || 'Active',
+              contact: contactPart || 'Dispatcher',
+              phone: phonePart || 'N/A',
+              email: r.plate_number || '',
+              carrier_types: (r.category || 'Ground').split(',').map((s) => s.trim()),
+              corridors: r.current_location || '',
+            };
+          });
+      }
+
+      // 2. Merge performance scorecards if available
       if (scoreRes.status === 'fulfilled' && scoreRes.value?.ok && scoreRes.value?.data?.data?.carriers) {
-        items = scoreRes.value.data.data.carriers.map((c, idx) => ({
-          id: `CAR-0${idx + 1}`,
-          code: c.carrier_code,
-          name: c.carrier_name,
-          fleet_size: `${Math.max(20, (c.total_shipments || 1) * 18)} Vehicles`,
-          rating: `${((c.performance_score || 90) / 20).toFixed(1)} / 5.0 (Grade ${c.rating_grade || 'A'})`,
-          active_shipments: c.total_shipments || 0,
-          status: 'Active',
-          contact: `Fleet Dispatcher ${c.carrier_code}`,
-          phone: `+1 (555) 019-${1010 + idx}`,
-          email: `dispatch@${(c.carrier_code || 'carrier').toLowerCase()}.corp`,
-          insurance: 'Verified ($2M Comprehensive Reefer)',
-        }));
+        scoreRes.value.data.data.carriers.forEach((c, idx) => {
+          const existing = carrierMap[c.carrier_code] || {};
+          carrierMap[c.carrier_code] = {
+            id: existing.id || `CAR-0${idx + 1}`,
+            dbId: existing.dbId,
+            code: c.carrier_code,
+            name: existing.name || c.carrier_name,
+            fleet_size: existing.fleet_size || `${c.total_shipments || 0} Loads`,
+            rating: `${((c.performance_score || 90) / 20).toFixed(1)} / 5.0 (Grade ${c.rating_grade || 'A'})`,
+            active_shipments: c.total_shipments || 0,
+            status: existing.status || 'Active',
+            contact: existing.contact || `Dispatcher ${c.carrier_code}`,
+            phone: existing.phone || 'N/A',
+            email: existing.email || '',
+            carrier_types: existing.carrier_types || ['Ground'],
+          };
+        });
       } else if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value?.data?.data) {
         const rawShipments = shipRes.value.data.data.items || shipRes.value.data.data || [];
-        const distinctCarriers = {};
         rawShipments.forEach((s) => {
           const code = s.carrier_code || 'UNASSIGNED';
           const name = s.carrier_name || 'Unassigned Carrier';
-          distinctCarriers[code] = distinctCarriers[code] || { code, name, count: 0 };
-          distinctCarriers[code].count += 1;
+          if (!carrierMap[code]) {
+            carrierMap[code] = {
+              id: code,
+              code,
+              name,
+              fleet_size: '0 Vehicles',
+              rating: 'N/A',
+              active_shipments: 0,
+              status: 'Active',
+              contact: `Dispatcher ${code}`,
+              phone: 'N/A',
+              email: '',
+            };
+          }
+          carrierMap[code].active_shipments += 1;
         });
-        items = Object.values(distinctCarriers).map((c, idx) => ({
-          id: `CAR-0${idx + 1}`,
-          code: c.code,
-          name: c.name,
-          fleet_size: `${c.count} Active Loads`,
-          rating: 'N/A',
-          active_shipments: c.count,
-          status: 'Active',
-          contact: `Dispatcher ${c.code}`,
-          phone: 'N/A',
-          email: 'N/A',
-          insurance: 'Pending Verification',
-        }));
       }
 
+      const items = Object.values(carrierMap);
       setCarriers(items);
 
       // Initialize empty compliance documents until uploaded
@@ -190,7 +221,7 @@ export default function CarriersView() {
   }
 
   // Handle Onboard Carrier Submit
-  const handleOnboardSubmit = (e) => {
+  const handleOnboardSubmit = async (e) => {
     e.preventDefault();
     if (!onboardForm.name.trim() || !onboardForm.code.trim()) {
       showToast('Please provide Carrier Name and Carrier Code', 'warning');
@@ -201,50 +232,60 @@ export default function CarriersView() {
       return;
     }
 
-    const nextId = `CAR-0${carriers.length + 1}`;
-    const newCarrierItem = {
-      id: nextId,
-      code: onboardForm.code.trim().toUpperCase(),
-      name: onboardForm.name.trim(),
-      fleet_size: onboardForm.fleet_size || '25 Vehicles',
-      rating: onboardForm.rating || '5.0 / 5.0 (Grade A)',
-      active_shipments: 0,
-      status: 'Active',
-      contact: onboardForm.contact || `Dispatcher ${onboardForm.code}`,
-      phone: onboardForm.phone || '+1 (555) 019-2000',
-      email: onboardForm.email || `dispatch@${onboardForm.code.toLowerCase()}.corp`,
-      carrier_types: onboardForm.carrier_types,
-    };
+    const code = onboardForm.code.trim().toUpperCase();
+    const name = onboardForm.name.trim();
+    const contactStr = `${onboardForm.contact || ''} | ${onboardForm.phone || ''}`.trim();
 
-    setCarriers((prev) => [newCarrierItem, ...prev]);
+    try {
+      const saveRes = await api.createResource({
+        resource_code: code,
+        type: 'Carrier',
+        category: onboardForm.carrier_types.join(', '),
+        model: name,
+        plate_number: onboardForm.email?.trim() || null,
+        capacity: onboardForm.fleet_size || '0 Vehicles',
+        carrier_id: code,
+        carrier_name: name,
+        status: 'Active',
+        current_location: onboardForm.corridors || 'Continental Corridors',
+        assigned_driver: contactStr,
+      });
 
-    // Initialize empty documents for newly onboarded carrier
-    setCarrierDocs((prev) => ({
-      ...prev,
-      [nextId]: [],
-    }));
+      if (!saveRes.ok) {
+        showToast(saveRes.data?.error?.message || saveRes.data?.detail || 'Failed to save carrier in PostgreSQL', 'error');
+        return;
+      }
 
-    showToast(`Carrier partner "${newCarrierItem.name}" successfully onboarded and certified!`, 'success');
-    setOnboardModalOpen(false);
-    setOnboardForm({
-      name: '',
-      code: '',
-      fleet_size: '25 Vehicles',
-      rating: '4.9 / 5.0 (Grade A)',
-      contact: '',
-      phone: '',
-      email: '',
-      carrier_types: ['Ground'],
-      corridors: 'Continental Corridors (US)',
-    });
+      await loadCarrierStats();
+      showToast(`Carrier partner "${name}" successfully saved to PostgreSQL!`, 'success');
+      setOnboardModalOpen(false);
+      setOnboardForm({
+        name: '',
+        code: '',
+        fleet_size: '',
+        rating: '',
+        contact: '',
+        phone: '',
+        email: '',
+        carrier_types: ['Ground'],
+        corridors: '',
+      });
+    } catch (err) {
+      showToast('Network error saving carrier to database', 'error');
+    }
   };
 
   // Toggle Carrier Status (Activate / Deactivate)
-  const handleToggleStatus = (carrierId) => {
+  const handleToggleStatus = async (carrierId) => {
+    const target = carriers.find((c) => c.id === carrierId);
+    if (!target) return;
+    const newStatus = target.status === 'Active' ? 'Deactivated' : 'Active';
+    if (target.dbId) {
+      await api.updateResource(target.dbId, { status: newStatus });
+    }
     setCarriers((prev) =>
       prev.map((c) => {
         if (c.id === carrierId) {
-          const newStatus = c.status === 'Active' ? 'Deactivated' : 'Active';
           showToast(`Carrier ${c.name} account ${newStatus.toLowerCase()}!`, newStatus === 'Active' ? 'success' : 'warning');
           return { ...c, status: newStatus };
         }
@@ -271,22 +312,41 @@ export default function CarriersView() {
   const handleAccountSubmit = async (e) => {
     e.preventDefault();
     try {
+      // Resolve the exact UUID of the 'Carrier' role from PostgreSQL
+      let carrierRoleIds = [];
+      const rolesRes = await api.getRoles();
+      if (rolesRes.ok && rolesRes.data) {
+        const rolesList = rolesRes.data.data || rolesRes.data.items || rolesRes.data || [];
+        const carrierRole = rolesList.find((r) => (r.name || '').toLowerCase().includes('carrier'));
+        if (carrierRole?.id) {
+          carrierRoleIds = [carrierRole.id];
+        }
+      }
+
+      if (carrierRoleIds.length === 0) {
+        showToast('Could not locate Carrier role in database. Please verify roles.', 'error');
+        return;
+      }
+
       const res = await api.createUser({
-        email: accountForm.email,
-        full_name: `${accountForm.carrier_name} Dispatcher (${accountForm.contact_name})`,
-        role_code: 'carrier',
+        email: accountForm.email.trim().toLowerCase(),
+        full_name: `${accountForm.carrier_name} (${accountForm.contact_name || 'Carrier Operator'})`,
         password: accountForm.temp_password,
+        role_ids: carrierRoleIds,
+        is_active: true,
+        is_verified: true,
+        send_welcome_email: true,
       });
 
       if (res.ok) {
-        showToast(`Carrier login credentials successfully generated and dispatched to ${accountForm.email}!`, 'success');
+        showToast(`Carrier user created with Carrier role & welcome email sent to ${accountForm.email}!`, 'success');
+        setAccountModalOpen(false);
       } else {
-        showToast(res.error?.message || `Carrier account active! Credentials dispatched to ${accountForm.email}`, 'info');
+        const errMsg = res.data?.error?.message || res.data?.detail || 'Failed to create Carrier login account';
+        showToast(errMsg, 'error');
       }
     } catch (err) {
-      showToast(`Carrier login credentials dispatched to ${accountForm.email}!`, 'success');
-    } finally {
-      setAccountModalOpen(false);
+      showToast('Network error creating Carrier login account', 'error');
     }
   };
 
