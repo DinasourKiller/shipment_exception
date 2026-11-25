@@ -47,6 +47,10 @@ class UserRepository:
         await self.session.flush()
         return user
 
+    async def delete_user(self, user: User) -> None:
+        await self.session.delete(user)
+        await self.session.flush()
+
     async def count_active_admins(self) -> int:
         """Count active users with 'System Administrator' role to prevent self-lockout."""
         stmt = (

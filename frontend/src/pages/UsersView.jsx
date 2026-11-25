@@ -19,12 +19,16 @@ import {
   UserPlus,
   Mail,
   Info,
+  Edit2,
+  Trash2,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 
 export default function UsersView() {
   const { showToast } = useToast();
+  const { user: currentUser } = useAuth();
   const [userList, setUserList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -42,7 +46,22 @@ export default function UsersView() {
     email: '',
     password: '',
     role_id: '',
+    send_welcome_email: true,
   });
+
+  // Edit User Modal State
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+  const [editForm, setEditForm] = useState({
+    full_name: '',
+    email: '',
+    role_id: '',
+    is_active: true,
+  });
+
+  // Delete Confirmation Modal State
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -210,24 +229,28 @@ export default function UsersView() {
         role_ids: inviteForm.role_id ? [inviteForm.role_id] : [],
         is_active: true,
         is_verified: true,
+        send_welcome_email: !!inviteForm.send_welcome_email,
       };
 
       const res = await api.createUser(payload);
       if (res.ok) {
         showToast(
-          `Enterprise user "${payload.full_name}" created successfully with role ${selectedRoleObj?.name || 'Assigned'}!`,
+          `User "${payload.full_name}" created (${selectedRoleObj?.name || 'Assigned'}). ${
+            inviteForm.send_welcome_email ? 'Welcome email & in-app notification dispatched!' : 'In-app notification created.'
+          }`,
           'success'
         );
         setInviteModalOpen(false);
         setInviteForm({
           full_name: '',
           email: '',
-          password: 'UserTemp2026!#',
+          password: '',
           role_id: availableRoles[0]?.id || '',
+          send_welcome_email: true,
         });
         await fetchUsers();
       } else {
-        const errorMsg = res.error?.message || res.data?.message || 'Failed to create user in database';
+        const errorMsg = res.data?.error?.message || res.data?.detail || res.data?.message || 'Failed to create user in database';
         showToast(errorMsg, 'error');
       }
     } catch (err) {
@@ -235,6 +258,72 @@ export default function UsersView() {
       showToast('An unexpected error occurred while creating the user account', 'error');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // Open Edit User Modal
+  const handleOpenEdit = (u) => {
+    const matchedRole = availableRoles.find((r) => r.name === u.role);
+    setEditingUser(u);
+    setEditForm({
+      full_name: u.name || '',
+      email: u.email || '',
+      role_id: matchedRole ? matchedRole.id : (availableRoles[0]?.id || ''),
+      is_active: u.status === 'active',
+    });
+    setEditModalOpen(true);
+  };
+
+  // Submit Edit User
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    if (!editForm.full_name.trim() || !editForm.email.trim()) {
+      showToast('Please provide full name and email address', 'warning');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        full_name: editForm.full_name.trim(),
+        email: editForm.email.trim().toLowerCase(),
+        is_active: editForm.is_active,
+        role_ids: editForm.role_id ? [editForm.role_id] : undefined,
+      };
+      const res = await api.updateUser(editingUser.id, payload);
+      if (res.ok) {
+        showToast(`User "${payload.full_name}" updated successfully in PostgreSQL!`, 'success');
+        setEditModalOpen(false);
+        setEditingUser(null);
+        await fetchUsers();
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to update user', 'error');
+      }
+    } catch (err) {
+      showToast('Error updating user profile', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Confirm Delete User
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await api.deleteUser(deleteTarget.id);
+      if (res.ok) {
+        showToast(`User "${deleteTarget.name}" deleted from PostgreSQL.`, 'info');
+        setDeleteTarget(null);
+        await fetchUsers();
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to delete user', 'error');
+      }
+    } catch (err) {
+      showToast('Error deleting user', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -431,21 +520,63 @@ export default function UsersView() {
                       </div>
                     </td>
                     <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                      <button
-                        onClick={() => toggleStatus(u.id, u.status)}
-                        style={{
-                          padding: '4px 10px',
-                          borderRadius: 6,
-                          border: '1px solid #CBD5E1',
-                          background: '#FFF',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          color: u.status === 'active' ? '#EA341F' : '#166534',
-                        }}
-                      >
-                        {u.status === 'active' ? 'Deactivate' : 'Activate'}
-                      </button>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <button
+                          onClick={() => handleOpenEdit(u)}
+                          title="Edit User"
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 6,
+                            border: '1px solid #CBD5E1',
+                            background: '#FFFFFF',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            color: '#18217E',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                        >
+                          <Edit2 size={11} />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          onClick={() => toggleStatus(u.id, u.status)}
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 6,
+                            border: '1px solid #CBD5E1',
+                            background: '#FFFFFF',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            color: u.status === 'active' ? '#B45309' : '#166534',
+                          }}
+                        >
+                          {u.status === 'active' ? 'Deactivate' : 'Activate'}
+                        </button>
+                        {currentUser?.id !== u.id && (
+                          <button
+                            onClick={() => setDeleteTarget(u)}
+                            title="Delete User"
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: 6,
+                              border: '1px solid #FECACA',
+                              background: '#FEF2F2',
+                              fontSize: 11,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              color: '#DC2626',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -539,6 +670,16 @@ export default function UsersView() {
               />
             </div>
 
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155', cursor: 'pointer', userSelect: 'none' }}>
+              <input
+                type="checkbox"
+                checked={inviteForm.send_welcome_email}
+                onChange={(e) => setInviteForm({ ...inviteForm, send_welcome_email: e.target.checked })}
+                style={{ width: 15, height: 15, accentColor: '#18217E', cursor: 'pointer' }}
+              />
+              <span>Send welcome email &amp; credentials to user (plus in-app notification)</span>
+            </label>
+
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
               <button
                 type="button"
@@ -580,6 +721,144 @@ export default function UsersView() {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* MODAL: Edit User Account */}
+      {editModalOpen && editingUser && (
+        <Modal
+          isOpen={editModalOpen}
+          onClose={() => setEditModalOpen(false)}
+          title={`Edit User: ${editingUser.name}`}
+          maxWidth={460}
+        >
+          <form onSubmit={handleEditSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Full Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={editForm.full_name}
+                onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Email Address *
+              </label>
+              <input
+                type="email"
+                required
+                value={editForm.email}
+                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Role *
+              </label>
+              <select
+                required
+                value={editForm.role_id}
+                onChange={(e) => setEditForm({ ...editForm, role_id: e.target.value })}
+                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, background: '#FFFFFF', boxSizing: 'border-box' }}
+              >
+                {availableRoles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155', cursor: 'pointer', userSelect: 'none' }}>
+              <input
+                type="checkbox"
+                checked={editForm.is_active}
+                onChange={(e) => setEditForm({ ...editForm, is_active: e.target.checked })}
+                style={{ width: 15, height: 15, accentColor: '#18217E', cursor: 'pointer' }}
+              />
+              <span>Account Active</span>
+            </label>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
+              <button
+                type="button"
+                onClick={() => setEditModalOpen(false)}
+                disabled={submitting}
+                style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer', color: '#475569' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                style={{
+                  padding: '8px 20px',
+                  borderRadius: 6,
+                  background: '#18217E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: submitting ? 'not-allowed' : 'pointer',
+                  opacity: submitting ? 0.7 : 1,
+                }}
+              >
+                {submitting ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* MODAL: Delete User Confirmation */}
+      {deleteTarget && (
+        <Modal
+          isOpen={!!deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          title="Delete User Account"
+          maxWidth={420}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <p style={{ margin: 0, fontSize: 13, color: '#334155', lineHeight: 1.5 }}>
+              Are you sure you want to permanently delete <strong>{deleteTarget.name}</strong> ({deleteTarget.email})? This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer', color: '#475569' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: 6,
+                  background: '#DC2626',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: deleting ? 'not-allowed' : 'pointer',
+                  opacity: deleting ? 0.7 : 1,
+                }}
+              >
+                {deleting ? 'Deleting...' : 'Delete User'}
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

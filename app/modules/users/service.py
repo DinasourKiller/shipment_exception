@@ -8,6 +8,7 @@ Implements business operations and rules:
 - Session revocation on deactivation and administrative password resets.
 """
 
+import asyncio
 import math
 import uuid
 from typing import List, Optional
@@ -21,6 +22,12 @@ from app.core.exceptions import (
 from app.core.logging import get_logger
 from app.core.security import hash_password
 from app.modules.authentication.models import User
+from app.modules.notifications.models import (
+    Notification,
+    NotificationChannel,
+    NotificationPriority,
+    NotificationStatus,
+)
 from app.modules.roles.repository import RoleRepository
 from app.modules.roles.schemas import RoleResponse
 from app.modules.users.repository import UserRepository
@@ -60,12 +67,92 @@ class UserService:
         user = await self.repo.create(user)
 
         # Assign initial roles if provided
+        assigned_role_names: List[str] = []
         if payload.role_ids:
             for role_id in payload.role_ids:
                 role = await self.role_repo.get_role_by_id(role_id)
                 if not role:
                     raise EntityNotFoundException("Role", role_id)
+                assigned_role_names.append(role.name)
             await self.repo.sync_roles(user.id, payload.role_ids)
+
+        role_label = ", ".join(assigned_role_names) if assigned_role_names else "Operator"
+
+        # 1. Create in-app welcome notification for the newly created user
+        try:
+            in_app_notif = Notification(
+                recipient_id=user.id,
+                recipient_email=user.email,
+                channel=NotificationChannel.IN_APP.value,
+                priority=NotificationPriority.MEDIUM.value,
+                title="Welcome to BRIDGES Control Tower",
+                message=f"Your operator account has been provisioned with role: {role_label}.",
+                status=NotificationStatus.SENT.value,
+            )
+            self.repo.session.add(in_app_notif)
+            await self.repo.session.flush()
+        except Exception as exc:
+            logger.warning(f"Could not create welcome in-app notification for {user.email}: {exc}")
+
+        # 2. Dispatch welcome email if requested and SMTP gateway is enabled
+        if payload.send_welcome_email:
+            try:
+                from app.modules.notifications.email_service import (
+                    EmailService,
+                    _send_smtp_sync,
+                    build_branded_email_html,
+                )
+
+                email_srv = EmailService(self.repo.session)
+                config = await email_srv.get_or_create_config()
+                if config.is_enabled and config.smtp_host:
+                    subject = "Welcome to BRIDGES Control Tower — Account Provisioned"
+                    body_text = (
+                        f"Hello {user.full_name},\n\n"
+                        f"Your BRIDGES Shipment Exception Control Tower account has been created.\n\n"
+                        f"Login Email: {user.email}\n"
+                        f"Assigned Role: {role_label}\n"
+                        f"Temporary Password: {payload.password}\n\n"
+                        f"Please sign in and update your password at your earliest convenience."
+                    )
+                    html_body = build_branded_email_html(
+                        title="Operator Account Provisioned",
+                        body_text=body_text,
+                        event_label="Account Onboarding",
+                        severity="MEDIUM",
+                        context={
+                            "carrierName": role_label,
+                            "shipmentId": user.email,
+                        },
+                    )
+                    ok, msg, _ = await asyncio.to_thread(
+                        _send_smtp_sync,
+                        config.smtp_host,
+                        config.smtp_port,
+                        config.security_protocol,
+                        config.smtp_username,
+                        config.smtp_password,
+                        config.sender_name,
+                        config.sender_email,
+                        [user.email],
+                        subject,
+                        html_body,
+                        body_text,
+                        config.reply_to_email,
+                    )
+                    email_log = Notification(
+                        recipient_id=user.id,
+                        recipient_email=user.email,
+                        channel=NotificationChannel.EMAIL.value,
+                        priority=NotificationPriority.MEDIUM.value,
+                        title=subject,
+                        message=msg,
+                        status=NotificationStatus.SENT.value if ok else NotificationStatus.FAILED.value,
+                    )
+                    self.repo.session.add(email_log)
+                    await self.repo.session.flush()
+            except Exception as exc:
+                logger.warning(f"Welcome email dispatch skipped/failed for {user.email}: {exc}")
 
         # Refresh and return detailed user
         created_user = await self.repo.get_by_id(user.id)
@@ -122,7 +209,7 @@ class UserService:
         return self._to_detail_response(user)
 
     async def update_user(self, user_id: uuid.UUID, payload: UserUpdateRequest) -> UserDetailResponse:
-        """Update user profile information."""
+        """Update user profile information, active status, and assigned roles."""
         user = await self.repo.get_by_id(user_id)
         if not user:
             raise EntityNotFoundException("User", user_id)
@@ -136,9 +223,51 @@ class UserService:
         if payload.full_name is not None:
             user.full_name = payload.full_name.strip()
 
+        if payload.is_active is not None:
+            if not payload.is_active and user.is_active:
+                if "System Administrator" in [r.name for r in user.roles]:
+                    if await self.repo.count_active_admins() <= 1:
+                        raise BusinessRuleViolationException(
+                            message="Cannot deactivate the last active System Administrator.",
+                            rule="RULE_PREVENT_ADMIN_LOCKOUT",
+                        )
+                await self.repo.revoke_all_user_sessions(user_id)
+            user.is_active = payload.is_active
+
         await self.repo.update(user)
+
+        if payload.role_ids is not None:
+            for role_id in payload.role_ids:
+                role = await self.role_repo.get_role_by_id(role_id)
+                if not role:
+                    raise EntityNotFoundException("Role", role_id)
+            await self.repo.sync_roles(user.id, payload.role_ids)
+            await self.repo.revoke_all_user_sessions(user.id)
+
         updated_user = await self.repo.get_by_id(user_id)
         return self._to_detail_response(updated_user or user)
+
+    async def delete_user(self, user_id: uuid.UUID, actor_id: uuid.UUID) -> None:
+        """Delete a user account with self-deletion and last-admin protections."""
+        if user_id == actor_id:
+            raise BusinessRuleViolationException(
+                message="You cannot delete your own active administrator account.",
+                rule="RULE_PREVENT_SELF_DELETE",
+            )
+        user = await self.repo.get_by_id(user_id)
+        if not user:
+            raise EntityNotFoundException("User", user_id)
+
+        if user.is_active and "System Administrator" in [r.name for r in user.roles]:
+            if await self.repo.count_active_admins() <= 1:
+                raise BusinessRuleViolationException(
+                    message="Cannot delete the last active System Administrator.",
+                    rule="RULE_PREVENT_ADMIN_LOCKOUT",
+                )
+
+        await self.repo.revoke_all_user_sessions(user_id)
+        await self.repo.delete_user(user)
+        logger.info(f"User {user.email} deleted by {actor_id}.")
 
     async def set_user_status(
         self,

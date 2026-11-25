@@ -115,19 +115,42 @@ async def get_user_by_id(
 @router.put(
     "/{user_id}",
     response_model=ApiResponse[UserDetailResponse],
-    summary="Update user profile information",
+    summary="Update user profile information and roles",
     dependencies=[Depends(require_permissions("users:manage"))],
 )
 async def update_user(
     user_id: uuid.UUID,
     payload: UserUpdateRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: UserService = Depends(get_user_service),
 ) -> ApiResponse[UserDetailResponse]:
     updated = await service.update_user(user_id, payload)
+    session.expire_all()
+    refreshed = await service.get_user_by_id(user_id)
     return ApiResponse(
         success=True,
-        data=updated,
+        data=refreshed,
         message="User profile updated successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.delete(
+    "/{user_id}",
+    response_model=ApiResponse[dict],
+    summary="Delete a user account",
+    dependencies=[Depends(require_permissions("users:manage"))],
+)
+async def delete_user(
+    user_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    service: UserService = Depends(get_user_service),
+) -> ApiResponse[dict]:
+    await service.delete_user(user_id=user_id, actor_id=current_user.id)
+    return ApiResponse(
+        success=True,
+        data={"deleted_id": str(user_id)},
+        message="User account deleted successfully.",
         correlation_id=get_correlation_id(),
     )
 

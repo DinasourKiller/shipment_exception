@@ -17,13 +17,16 @@ class UserCreateRequest(BaseModel):
     is_active: bool = Field(default=True, description="Account active status")
     is_verified: bool = Field(default=True, description="Account email verification status")
     role_ids: List[uuid.UUID] = Field(default_factory=list, description="Initial role IDs to assign")
+    send_welcome_email: bool = Field(default=True, description="Send welcome email with credentials if SMTP is enabled")
 
 
 class UserUpdateRequest(BaseModel):
-    """Payload to update an existing user's profile."""
+    """Payload to update an existing user's profile and role assignments."""
 
     full_name: Optional[str] = Field(default=None, min_length=2, max_length=255)
     email: Optional[EmailStr] = Field(default=None)
+    is_active: Optional[bool] = Field(default=None)
+    role_ids: Optional[List[uuid.UUID]] = Field(default=None)
 
 
 class UserStatusUpdateRequest(BaseModel):

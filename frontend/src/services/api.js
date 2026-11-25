@@ -555,6 +555,19 @@ class ApiService {
     });
   }
 
+  async updateUser(userId, payload) {
+    return this.request(`/users/${userId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteUser(userId) {
+    return this.request(`/users/${userId}`, {
+      method: 'DELETE',
+    });
+  }
+
   async resetUserPassword(userId, newPassword) {
     return this.request(`/users/${userId}/reset-password`, {
       method: 'POST',
