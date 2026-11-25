@@ -580,9 +580,8 @@ class AIService:
         thanks_set = {"thanks", "thank you", "thx", "ty", "ok", "okay", "cool", "got it"}
 
         if payload.mode == "chat" and q_clean in greetings:
-            ref_hint = f" for **{payload.shipment_ref}**" if payload.shipment_ref else ""
             return CSAssistantResponse(
-                reply=f"Hi! How can I help you today? Ask me about shipment status, updated ETA, exceptions, or recovery updates{ref_hint}.",
+                reply="Hi! How can I help you today? Ask me about any shipment's status, updated ETA, exceptions, or recovery updates.",
                 suggested_response=None,
                 shipment_summary=None,
                 provider="assistant",
@@ -597,13 +596,18 @@ class AIService:
             )
 
         shipment: Optional[Shipment] = None
-        if payload.shipment_ref:
-            ref = payload.shipment_ref.strip()
+        inferred_ref = payload.shipment_ref.strip() if payload.shipment_ref else None
+        if not inferred_ref and payload.question:
+            m = re.search(r"\b([A-Z]{2,8}-\d{2,10})\b", payload.question, re.IGNORECASE)
+            if m:
+                inferred_ref = m.group(1)
+
+        if inferred_ref:
             stmt = select(Shipment).where(
                 or_(
-                    Shipment.tracking_number.ilike(f"%{ref}%"),
-                    Shipment.external_reference.ilike(f"%{ref}%"),
-                    Shipment.order_number.ilike(f"%{ref}%"),
+                    Shipment.tracking_number.ilike(f"%{inferred_ref}%"),
+                    Shipment.external_reference.ilike(f"%{inferred_ref}%"),
+                    Shipment.order_number.ilike(f"%{inferred_ref}%"),
                 )
             ).limit(1)
             shipment = (await self.db.execute(stmt)).scalar_one_or_none()

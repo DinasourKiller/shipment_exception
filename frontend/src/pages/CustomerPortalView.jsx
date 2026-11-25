@@ -114,10 +114,6 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           setShipments(items);
           if (items.length > 0 && !trackedShipment) {
             setTrackedShipment(items[0]);
-            const firstId = items[0].tracking_number || items[0].external_reference || items[0].order_number || '';
-            setTrackingInput(firstId);
-            setAiGenerator((prev) => ({ ...prev, consignment: firstId }));
-            setSupportForm((prev) => ({ ...prev, consignment: firstId }));
           }
 
           const delivered = items.filter((s) => (s.status || '').toUpperCase() === 'DELIVERED');
@@ -238,7 +234,9 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     setAiLoading(true);
 
     try {
-      const ref = aiGenerator.consignment || trackedShipment?.tracking_number || trackingInput || null;
+      // Only pass shipment_ref if the user explicitly typed one in the generator or mentioned one in the question
+      const refMatch = query.match(/\b[A-Z]{2,8}-?\d{2,8}\b/i);
+      const ref = refMatch ? refMatch[0] : (aiGenerator.consignment?.trim() || null);
       const res = await api.askCsAiAssistant({
         question: query,
         shipment_ref: ref,
