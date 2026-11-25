@@ -51,7 +51,6 @@ class UserRole(str, Enum):
     """Enterprise application roles."""
     SYSTEM_ADMINISTRATOR = "System Administrator"
     CONTROL_TOWER_ANALYST = "Control Tower Analyst"
-    DISPATCHER_PLANNER = "Dispatcher / Planner"
     OPERATIONS_MANAGER = "Operations Manager"
     CARRIER = "Carrier"
     WAREHOUSE_SUPERVISOR = "Warehouse Supervisor"

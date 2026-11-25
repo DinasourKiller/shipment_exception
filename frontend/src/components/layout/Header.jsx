@@ -180,24 +180,16 @@ export default function Header({ currentView, onNavigate }) {
         return 'Shipments';
       case 'analyst_queue':
         return 'Exception Queue';
+      case 'analyst_planning':
+        return 'Planning & Routing';
       case 'analyst_recoveries':
         return 'Recovery Requests';
+      case 'analyst_tracking':
+        return 'Live Fleet Tracking';
+      case 'analyst_carriers':
+        return 'Carrier Capacity';
       case 'analyst_history':
         return 'Exception History';
-
-      // 3.3 Dispatcher / Transport Planner
-      case 'dispatcher_dashboard':
-        return 'Dashboard';
-      case 'dispatcher_queue':
-        return 'Triage Queue';
-      case 'dispatcher_planning':
-        return 'Planning & Routing';
-      case 'dispatcher_recoveries':
-        return 'Carrier Recovery Ops';
-      case 'dispatcher_tracking':
-        return 'Live Fleet Tracking';
-      case 'dispatcher_carriers':
-        return 'Carrier Capacity';
 
       // 3.4 Carrier Operations User
       case 'carrier_dashboard':

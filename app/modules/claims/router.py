@@ -43,7 +43,7 @@ async def create_claim(
     request: ClaimCreateRequest,
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(
-        require_roles("System Administrator", "Operations Manager", "Control Tower Analyst", "Dispatcher / Planner")
+        require_roles("System Administrator", "Operations Manager", "Control Tower Analyst")
     ),
 ) -> ApiResponse[CarrierClaimResponse]:
     """Manually register a financial claim or contractual penalty against a carrier."""

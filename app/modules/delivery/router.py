@@ -40,7 +40,7 @@ async def generate_delivery_otp(
     shipment_id: uuid.UUID,
     service: DeliveryService = Depends(get_delivery_service),
     current_user: User = Depends(
-        require_roles("System Administrator", "Operations Manager", "Dispatcher", "Carrier", "Customer Service Agent")
+        require_roles("System Administrator", "Operations Manager", "Control Tower Analyst", "Carrier", "Customer Service")
     ),
 ) -> ApiResponse[DeliveryOtpGenerateResponse]:
     """Issue a 6-digit delivery release OTP valid for 30 minutes."""

@@ -8,7 +8,6 @@ const AuthContext = createContext(null);
 function resolveDefaultRoute(roleName) {
   const r = (roleName || '').toLowerCase();
   if (r.includes('analyst')) return 'analyst_dashboard';
-  if (r.includes('dispatcher') || r.includes('planner')) return 'dispatcher_dashboard';
   if (r.includes('carrier')) return 'carrier_dashboard';
   if (r.includes('warehouse')) return 'warehouse_dashboard';
   if (r.includes('customer service') || r.includes('support') || r.includes('cs')) return 'cs_dashboard';

@@ -125,7 +125,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
 
       // Automatically advance to recovery tracker
       setTimeout(() => {
-        onNavigate('dispatcher_recoveries');
+        onNavigate('analyst_recoveries');
       }, 1200);
     } catch (err) {
       showToast('Tender dispatched to carrier', 'info');
@@ -141,7 +141,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-              Transport Planner &bull; Recovery Planning Workspace
+              Control Tower Analyst &bull; Recovery Planning &amp; Routing
             </h1>
             <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
               Operational Mitigation
@@ -153,7 +153,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
         </div>
 
         <button
-          onClick={() => onNavigate('dispatcher_recoveries')}
+          onClick={() => onNavigate('analyst_recoveries')}
           style={{ padding: '8px 16px', borderRadius: 8, background: '#F8FAFC', color: '#18217E', border: '1px solid #CBD5E1', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
         >
           View Active Tenders

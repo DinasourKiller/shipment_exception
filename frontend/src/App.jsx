@@ -93,7 +93,6 @@ function AppContent() {
       // 1. Dashboards
       case 'dashboard':
       case 'analyst_dashboard':
-      case 'dispatcher_dashboard':
         return <DashboardView onNavigate={setCurrentView} currentView={currentView} />;
 
       // 2. Shipments & Onboarding
@@ -108,7 +107,6 @@ function AppContent() {
       // 3. Exceptions, Triage & Disruption Queues
       case 'exceptions':
       case 'analyst_queue':
-      case 'dispatcher_queue':
       case 'warehouse_diverted':
         return <ExceptionsView onNavigate={setCurrentView} currentView={currentView} />;
       case 'analyst_history':
@@ -124,16 +122,13 @@ function AppContent() {
       // 5. War Room & Escalations
       case 'war_room':
       case 'analyst_war_room':
-      case 'dispatcher_escalations':
       case 'cs_escalations':
         return <WarRoomView onNavigate={setCurrentView} currentView={currentView} />;
 
       // 6. Recovery Tenders & Dispatch
       case 'recovery':
       case 'analyst_recoveries':
-      case 'dispatcher_recoveries':
       case 'carrier_requests':
-      case 'dispatcher_approvals':
         return <RecoveryView onNavigate={setCurrentView} currentView={currentView} />;
 
       // 6b. Carrier Dashboard & Execution
@@ -155,9 +150,9 @@ function AppContent() {
       // 8. Corridors, Routing & Highway Tracking
       case 'geofences':
       case 'tracking':
-      case 'dispatcher_tracking':
+      case 'analyst_tracking':
         return <GeofencesView onNavigate={setCurrentView} currentView={currentView} />;
-      case 'dispatcher_planning':
+      case 'analyst_planning':
         return <DispatcherPlanningView onNavigate={setCurrentView} currentView={currentView} />;
 
       // 9. Delivery Confirmation & Handover
@@ -174,7 +169,7 @@ function AppContent() {
 
       // 10. Carriers & Fleet Capacity
       case 'carriers':
-      case 'dispatcher_carriers':
+      case 'analyst_carriers':
         return <CarriersView onNavigate={setCurrentView} currentView={currentView} />;
 
       // 11. User Directory & RBAC Governance

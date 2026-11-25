@@ -306,7 +306,6 @@ async def get_available_roles(
     priority_order = [
         "System Administrator",
         "Control Tower Analyst",
-        "Dispatcher / Planner",
         "Operations Manager",
         "Carrier",
         "Warehouse Supervisor",

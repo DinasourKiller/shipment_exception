@@ -77,32 +77,17 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
   const getNavItems = () => {
     const r = (role || '').toLowerCase();
 
-    // 1. Control Tower Analyst (Dashboard, Shipments, Exception Queue, Recovery Requests, Exception History)
+    // 1. Control Tower Analyst (includes Planning & Routing, Live Fleet Tracking, Carrier Capacity)
     if (r.includes('analyst') || r.includes('control tower')) {
       return [
         { id: 'analyst_dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'analyst_shipments', label: 'Shipments', icon: Package },
         { id: 'analyst_queue', label: 'Exception Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-        // { id: 'analyst_investigation', label: 'Investigation Workspace', icon: Search }, // Commented out per SEM spec
-        // { id: 'analyst_war_room', label: 'War Room', icon: Flame, badge: 'LIVE', badgeColor: '#EA341F' }, // Commented out per SEM spec
+        { id: 'analyst_planning', label: 'Planning & Routing', icon: Navigation },
         { id: 'analyst_recoveries', label: 'Recovery Requests', icon: RefreshCw },
-        // { id: 'analyst_onboarding', label: 'Shipment Onboarding', icon: Plus }, // Commented out per SEM spec
-        // { id: 'analyst_events', label: 'Telemetry & Events Log', icon: Activity }, // Commented out per SEM spec
+        { id: 'analyst_tracking', label: 'Live Fleet Tracking', icon: MapPin },
+        { id: 'analyst_carriers', label: 'Carrier Capacity', icon: Truck },
         { id: 'analyst_history', label: 'Exception History', icon: Clock },
-      ];
-    }
-
-    // 2. Dispatcher / Transport Planner
-    if (r.includes('dispatcher') || r.includes('planner')) {
-      return [
-        { id: 'dispatcher_dashboard', label: 'Dashboard', icon: LayoutDashboard },
-        { id: 'dispatcher_queue', label: 'Triage Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#B45309' },
-        { id: 'dispatcher_planning', label: 'Planning & Routing', icon: Navigation },
-        { id: 'dispatcher_recoveries', label: 'Carrier Recovery Ops', icon: RefreshCw },
-        { id: 'dispatcher_tracking', label: 'Live Fleet Tracking', icon: MapPin },
-        { id: 'dispatcher_carriers', label: 'Carrier Capacity', icon: Truck },
-        // { id: 'dispatcher_approvals', label: 'Approvals & Escalations', icon: CheckCircle }, // Commented out per SEM spec
-        // { id: 'dispatcher_escalations', label: 'Emergency Escalations', icon: Flame }, // Commented out per SEM spec
       ];
     }
 
