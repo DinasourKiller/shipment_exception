@@ -27,6 +27,8 @@ import {
   Upload,
   Calendar,
   ExternalLink,
+  Edit2,
+  Trash2,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
@@ -41,6 +43,7 @@ export default function CarriersView() {
 
   // Modals state
   const [onboardModalOpen, setOnboardModalOpen] = useState(false);
+  const [editingCarrier, setEditingCarrier] = useState(null);
   const [dispatchModalOpen, setDispatchModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [docsModalOpen, setDocsModalOpen] = useState(false);
@@ -129,11 +132,17 @@ export default function CarriersView() {
   async function loadCarrierStats() {
     setLoading(true);
     try {
-      const [resRes, scoreRes, shipRes] = await Promise.allSettled([
+      const [resRes, scoreRes, shipRes, usersRes] = await Promise.allSettled([
         api.getResources(),
         api.getCarrierPerformance(),
         api.getShipments({ page_size: 100 }),
+        api.getUsers({ page_size: 200 }),
       ]);
+
+      const existingUsers =
+        usersRes.status === 'fulfilled' && usersRes.value?.ok
+          ? (usersRes.value.data?.items || usersRes.value.data?.data?.items || usersRes.value.data?.data || [])
+          : [];
 
       const carrierMap = {};
 
@@ -203,7 +212,18 @@ export default function CarriersView() {
         });
       }
 
-      const items = Object.values(carrierMap);
+      const items = Object.values(carrierMap).map((c) => {
+        const matchedUser = existingUsers.find(
+          (u) =>
+            (c.email && u.email?.toLowerCase() === c.email.toLowerCase()) ||
+            (c.name && u.full_name?.toLowerCase().includes(c.name.toLowerCase()))
+        );
+        return {
+          ...c,
+          hasLogin: !!matchedUser,
+          loginEmail: matchedUser?.email || c.email || '',
+        };
+      });
       setCarriers(items);
 
       // Initialize empty compliance documents until uploaded
@@ -237,19 +257,29 @@ export default function CarriersView() {
     const contactStr = `${onboardForm.contact || ''} | ${onboardForm.phone || ''}`.trim();
 
     try {
-      const saveRes = await api.createResource({
-        resource_code: code,
-        type: 'Carrier',
-        category: onboardForm.carrier_types.join(', '),
-        model: name,
-        plate_number: onboardForm.email?.trim() || null,
-        capacity: onboardForm.fleet_size || '0 Vehicles',
-        carrier_id: code,
-        carrier_name: name,
-        status: 'Active',
-        current_location: onboardForm.corridors || 'Continental Corridors',
-        assigned_driver: contactStr,
-      });
+      let saveRes;
+      if (editingCarrier?.dbId) {
+        saveRes = await api.updateResource(editingCarrier.dbId, {
+          carrier_name: name,
+          capacity: onboardForm.fleet_size || '0 Vehicles',
+          current_location: onboardForm.corridors || 'Continental Corridors',
+          assigned_driver: contactStr,
+        });
+      } else {
+        saveRes = await api.createResource({
+          resource_code: code,
+          type: 'Carrier',
+          category: onboardForm.carrier_types.join(', '),
+          model: name,
+          plate_number: onboardForm.email?.trim() || null,
+          capacity: onboardForm.fleet_size || '0 Vehicles',
+          carrier_id: code,
+          carrier_name: name,
+          status: 'Active',
+          current_location: onboardForm.corridors || 'Continental Corridors',
+          assigned_driver: contactStr,
+        });
+      }
 
       if (!saveRes.ok) {
         showToast(saveRes.data?.error?.message || saveRes.data?.detail || 'Failed to save carrier in PostgreSQL', 'error');
@@ -257,7 +287,11 @@ export default function CarriersView() {
       }
 
       await loadCarrierStats();
-      showToast(`Carrier partner "${name}" successfully saved to PostgreSQL!`, 'success');
+      showToast(
+        editingCarrier ? `Carrier partner "${name}" updated in PostgreSQL!` : `Carrier partner "${name}" successfully saved to PostgreSQL!`,
+        'success'
+      );
+      setEditingCarrier(null);
       setOnboardModalOpen(false);
       setOnboardForm({
         name: '',
@@ -272,6 +306,40 @@ export default function CarriersView() {
       });
     } catch (err) {
       showToast('Network error saving carrier to database', 'error');
+    }
+  };
+
+  const handleOpenEditCarrier = (carrier) => {
+    setEditingCarrier(carrier);
+    setOnboardForm({
+      name: carrier.name || '',
+      code: carrier.code || '',
+      fleet_size: carrier.fleet_size || '',
+      rating: carrier.rating || '',
+      contact: carrier.contact || '',
+      phone: carrier.phone === 'N/A' ? '' : (carrier.phone || ''),
+      email: carrier.email || '',
+      carrier_types: carrier.carrier_types?.length ? carrier.carrier_types : ['Ground'],
+      corridors: carrier.corridors || '',
+    });
+    setOnboardModalOpen(true);
+  };
+
+  const handleDeleteCarrier = async (carrier) => {
+    if (!carrier.dbId) {
+      showToast('Cannot delete derived shipment carrier without a database record.', 'warning');
+      return;
+    }
+    try {
+      const res = await api.deleteResource(carrier.dbId);
+      if (res.ok) {
+        showToast(`Carrier "${carrier.name}" deleted from PostgreSQL.`, 'info');
+        await loadCarrierStats();
+      } else {
+        showToast(res.data?.detail || 'Failed to delete carrier.', 'error');
+      }
+    } catch (err) {
+      showToast('Error deleting carrier.', 'error');
     }
   };
 
@@ -341,6 +409,7 @@ export default function CarriersView() {
       if (res.ok) {
         showToast(`Carrier user created with Carrier role & welcome email sent to ${accountForm.email}!`, 'success');
         setAccountModalOpen(false);
+        await loadCarrierStats();
       } else {
         const errMsg = res.data?.error?.message || res.data?.detail || 'Failed to create Carrier login account';
         showToast(errMsg, 'error');
@@ -781,32 +850,53 @@ export default function CarriersView() {
                       </div>
 
                       {/* Carrier Management Governance Actions */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4 }}>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button
-                            onClick={() => handleOpenAccountModal(c)}
-                            title="Create & Dispatch Login Credentials"
-                            style={{
-                              padding: '5px 10px',
-                              borderRadius: 6,
-                              background: '#EFF6FF',
-                              color: '#1E40AF',
-                              border: '1px solid #BFDBFE',
-                              fontSize: 11,
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 4,
-                            }}
-                          >
-                            <UserPlus size={12} />
-                            <span>Create Login</span>
-                          </button>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {c.hasLogin ? (
+                            <span
+                              title={`Login active: ${c.loginEmail}`}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: 6,
+                                background: '#DCFCE7',
+                                color: '#166534',
+                                border: '1px solid #BBF7D0',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                            >
+                              <CheckCircle2 size={12} />
+                              <span>Login Active</span>
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => handleOpenAccountModal(c)}
+                              title="Create & Dispatch Login Credentials"
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: 6,
+                                background: '#EFF6FF',
+                                color: '#1E40AF',
+                                border: '1px solid #BFDBFE',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                            >
+                              <UserPlus size={12} />
+                              <span>Create Login</span>
+                            </button>
+                          )}
 
                           <button
                             onClick={() => handleOpenDocsModal(c)}
-                            title="Manage Compliance Documents"
+                            title="Upload & Manage Carrier Compliance Documents (Agreements, SLA, Insurance, Licenses)"
                             style={{
                               padding: '5px 10px',
                               borderRadius: 6,
@@ -822,29 +912,73 @@ export default function CarriersView() {
                             }}
                           >
                             <FileText size={12} />
-                            <span>Documents (5)</span>
+                            <span>Documents ({(carrierDocs[c.id] || []).length})</span>
                           </button>
                         </div>
 
-                        <button
-                          onClick={() => handleToggleStatus(c.id)}
-                          style={{
-                            padding: '5px 10px',
-                            borderRadius: 6,
-                            background: isActive ? '#FEF2F2' : '#F0FDF4',
-                            color: isActive ? '#B91C1C' : '#166534',
-                            border: `1px solid ${isActive ? '#FECACA' : '#BBF7D0'}`,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 4,
-                          }}
-                        >
-                          <Power size={11} />
-                          <span>{isActive ? 'Deactivate' : 'Activate'}</span>
-                        </button>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <button
+                            onClick={() => handleOpenEditCarrier(c)}
+                            title="Edit Carrier"
+                            style={{
+                              padding: '5px 8px',
+                              borderRadius: 6,
+                              background: '#FFFFFF',
+                              color: '#18217E',
+                              border: '1px solid #CBD5E1',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Edit2 size={12} />
+                            <span>Edit</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleDeleteCarrier(c)}
+                            title="Delete Carrier"
+                            style={{
+                              padding: '5px 8px',
+                              borderRadius: 6,
+                              background: '#FEF2F2',
+                              color: '#DC2626',
+                              border: '1px solid #FECACA',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Trash2 size={12} />
+                            <span>Delete</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleToggleStatus(c.id)}
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: 6,
+                              background: isActive ? '#FEF2F2' : '#F0FDF4',
+                              color: isActive ? '#B91C1C' : '#166534',
+                              border: `1px solid ${isActive ? '#FECACA' : '#BBF7D0'}`,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Power size={11} />
+                            <span>{isActive ? 'Deactivate' : 'Activate'}</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1030,8 +1164,8 @@ export default function CarriersView() {
       {onboardModalOpen && (
         <Modal
           isOpen={onboardModalOpen}
-          onClose={() => setOnboardModalOpen(false)}
-          title="Add New Certified Freight Carrier Partner"
+          onClose={() => { setOnboardModalOpen(false); setEditingCarrier(null); }}
+          title={editingCarrier ? `Edit Carrier Partner (${editingCarrier.code})` : 'Add New Certified Freight Carrier Partner'}
           maxWidth={540}
         >
           <form onSubmit={handleOnboardSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
