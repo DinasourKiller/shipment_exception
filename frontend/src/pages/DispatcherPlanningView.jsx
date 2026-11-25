@@ -57,44 +57,30 @@ export default function DispatcherPlanningView({ onNavigate }) {
     loadActiveExceptions();
   }, []);
 
-  const strategies = [
-    {
-      id: 'Alternate Carrier',
-      name: 'Alternate Carrier Swap',
-      score: '96% Feasibility',
-      costDelta: '+$1,850',
-      etaImpact: '+1.5 Hours',
-      desc: 'Rendezvous at designated facility and cross-dock freight onto pre-cooled relief unit.',
-      recommended: true,
-    },
-    {
-      id: 'Re-route',
-      name: 'Highway Route Diversion',
-      score: '84% Feasibility',
-      costDelta: '+$620',
-      etaImpact: '+2.8 Hours',
-      desc: 'Divert vehicle around interstate corridor delays via alternate US Highway.',
-      recommended: false,
-    },
-    {
-      id: 'Expedite',
-      name: 'Air Express Expedite',
-      score: '72% Feasibility',
-      costDelta: '+$4,200',
-      etaImpact: '-3.0 Hours (Fastest)',
-      desc: 'Charter emergency regional air transit from West Knot Airfield.',
-      recommended: false,
-    },
-    {
-      id: 'Split Shipment',
-      name: 'Freight Split & Decoupling',
-      score: '65% Feasibility',
-      costDelta: '+$2,400',
-      etaImpact: '+4.0 Hours',
-      desc: 'Decouple priority cargo pallets across two regional vans.',
-      recommended: false,
-    },
-  ];
+  const strategies = selectedException
+    ? [
+        {
+          id: 'Alternate Carrier',
+          name: 'Alternate Carrier Swap',
+          desc: 'Rendezvous at designated facility and cross-dock freight onto standby relief unit.',
+        },
+        {
+          id: 'Re-route',
+          name: 'Highway Route Diversion',
+          desc: 'Divert vehicle around corridor delays via alternate route.',
+        },
+        {
+          id: 'Expedite',
+          name: 'Air Express Expedite',
+          desc: 'Charter emergency regional air transit for priority recovery.',
+        },
+        {
+          id: 'Split Shipment',
+          name: 'Freight Split & Decoupling',
+          desc: 'Decouple priority cargo pallets across regional units.',
+        },
+      ]
+    : [];
 
   const handleIssueTender = async (e) => {
     e.preventDefault();
@@ -107,8 +93,8 @@ export default function DispatcherPlanningView({ onNavigate }) {
         strategy: selectedStrategy,
         carrier_name: tenderParams.carrierName,
         carrier_code: tenderParams.carrierId,
-        estimated_cost: parseFloat(tenderParams.spotRate) || 1850,
-        estimated_delay_hours: parseFloat(tenderParams.transitDelayHours) || 1.5,
+        estimated_cost: parseFloat(tenderParams.spotRate) || 0,
+        estimated_delay_hours: parseFloat(tenderParams.transitDelayHours) || 0,
         new_route_geometry: {
           rendezvous: tenderParams.rendezvousHub,
           detour_miles: tenderParams.detourMiles,
@@ -178,14 +164,14 @@ export default function DispatcherPlanningView({ onNavigate }) {
                 </h3>
                 <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }}>
                   <span style={{ fontSize: 11.5, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
-                    {selectedException.shipment?.external_reference || selectedException.shipment_ref || 'BRG-2843'}
+                    {selectedException.shipment?.external_reference || selectedException.shipment_ref || 'N/A'}
                   </span>
                   <span style={{ fontSize: 11.5, color: '#64748B' }}>
-                    Carrier: <strong>{selectedException.shipment?.carrier_code || 'APEX'}</strong>
+                    Carrier: <strong>{selectedException.shipment?.carrier_code || 'Unassigned'}</strong>
                   </span>
                 </div>
                 <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', marginTop: 12, fontSize: 12, color: '#334155', lineHeight: 1.5 }}>
-                  {selectedException.description || 'Cold-chain thermal probe excursion detected. Reefer pre-cooling relief required immediately.'}
+                  {selectedException.description || 'No exception description provided.'}
                 </div>
               </div>
             ) : (
@@ -201,37 +187,31 @@ export default function DispatcherPlanningView({ onNavigate }) {
               Comparative Recovery Strategy Matrix
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {strategies.map((strat) => (
-                <div
-                  key={strat.id}
-                  onClick={() => setSelectedStrategy(strat.id)}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: 8,
-                    border: selectedStrategy === strat.id ? '2px solid #18217E' : '1px solid #E2E8F0',
-                    background: selectedStrategy === strat.id ? '#EEF2FF' : '#F8FAFC',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <strong style={{ fontSize: 13, color: '#0F172A' }}>{strat.name}</strong>
-                      {strat.recommended && (
-                        <span style={{ fontSize: 10, fontWeight: 800, color: '#166534', background: '#DCFCE7', padding: '2px 6px', borderRadius: 4 }}>
-                          ★ AI Recommended
-                        </span>
-                      )}
-                    </div>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: '#18217E' }}>{strat.score}</span>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{strat.desc}</div>
-                  <div style={{ display: 'flex', gap: 14, marginTop: 8, fontSize: 11, fontWeight: 600 }}>
-                    <span style={{ color: '#EA341F' }}>Est. Cost: {strat.costDelta}</span>
-                    <span style={{ color: '#2563EB' }}>ETA Variance: {strat.etaImpact}</span>
-                  </div>
+              {strategies.length === 0 ? (
+                <div style={{ color: '#64748B', fontSize: 12.5, padding: 20, textAlign: 'center' }}>
+                  No active exception selected. Strategy options will appear when an active exception is queued.
                 </div>
-              ))}
+              ) : (
+                strategies.map((strat) => (
+                  <div
+                    key={strat.id}
+                    onClick={() => setSelectedStrategy(strat.id)}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 8,
+                      border: selectedStrategy === strat.id ? '2px solid #18217E' : '1px solid #E2E8F0',
+                      background: selectedStrategy === strat.id ? '#EEF2FF' : '#F8FAFC',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong style={{ fontSize: 13, color: '#0F172A' }}>{strat.name}</strong>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{strat.desc}</div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
