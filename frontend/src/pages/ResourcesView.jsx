@@ -50,17 +50,29 @@ export default function ResourcesView({ onNavigate, currentView }) {
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [docModalResource, setDocModalResource] = useState(null);
+  const [resourceDocs, setResourceDocs] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('BRIDGES_RESOURCE_DOCS_v1') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const [newDocForm, setNewDocForm] = useState({ name: '', expiry: '' });
+  const [assignModalResource, setAssignModalResource] = useState(null);
+  const [assignTargets, setAssignTargets] = useState([]);
+  const [selectedAssignTarget, setSelectedAssignTarget] = useState('');
   const [formData, setFormData] = useState({
     id: '',
     dbId: null,
-    type: 'Vehicle',
-    category: 'Ground Unit',
+    type: isDriverMode ? 'Driver' : 'Vehicle',
+    category: isDriverMode ? 'Transport Driver' : 'Ground Unit',
     model: '',
     plateNumber: '',
     capacity: '',
     carrierId: '',
     carrierName: '',
-    status: 'Active',
+    status: 'Available',
     currentLocation: '',
   });
 
@@ -130,19 +142,68 @@ export default function ResourcesView({ onNavigate, currentView }) {
   const handleOpenAdd = () => {
     setEditingId(null);
     setFormData({
-      id: `TRK-${Math.floor(100 + Math.random() * 900)}`,
+      id: isDriverMode ? `DRV-${Math.floor(100 + Math.random() * 900)}` : `TRK-${Math.floor(100 + Math.random() * 900)}`,
       dbId: null,
-      type: 'Vehicle',
-      category: 'Ground Unit',
+      type: isDriverMode ? 'Driver' : 'Vehicle',
+      category: isDriverMode ? 'Transport Driver' : 'Ground Unit',
       model: '',
       plateNumber: '',
       capacity: '',
       carrierId: '',
       carrierName: '',
-      status: 'Active',
+      status: 'Available',
       currentLocation: '',
     });
     setModalOpen(true);
+  };
+
+  const handleAddDocument = (e) => {
+    e.preventDefault();
+    if (!docModalResource || !newDocForm.name.trim()) return;
+    const key = docModalResource.id;
+    const updated = {
+      ...resourceDocs,
+      [key]: [...(resourceDocs[key] || []), { name: newDocForm.name.trim(), expiry: newDocForm.expiry || 'No expiry' }],
+    };
+    setResourceDocs(updated);
+    localStorage.setItem('BRIDGES_RESOURCE_DOCS_v1', JSON.stringify(updated));
+    setNewDocForm({ name: '', expiry: '' });
+    showToast('Document & expiry saved.', 'success');
+  };
+
+  const handleOpenAssign = async (resItem) => {
+    setAssignModalResource(resItem);
+    setSelectedAssignTarget('');
+    try {
+      if (resItem.type === 'Vehicle') {
+        const rec = await api.getRecoveryPlans({ page_size: 50 });
+        const items = rec.ok ? (rec.data?.data?.items || rec.data?.data || []) : [];
+        setAssignTargets(items.map((p) => ({ id: p.id, label: `${p.strategy || 'Recovery'} (${p.status})` })));
+      } else {
+        const shp = await api.getShipments({ page_size: 50 });
+        const items = shp.ok ? (shp.data?.data?.items || shp.data?.data || []) : [];
+        setAssignTargets(items.map((s) => ({ id: s.tracking_number, label: `${s.tracking_number} — ${s.origin_city || ''} to ${s.destination_city || ''}` })));
+      }
+    } catch {
+      setAssignTargets([]);
+    }
+  };
+
+  const handleConfirmAssign = async (e) => {
+    e.preventDefault();
+    if (!assignModalResource?.dbId || !selectedAssignTarget) return;
+    const nextStatus = assignModalResource.type === 'Vehicle' ? 'In Transit' : 'Assigned';
+    const res = await api.updateResource(assignModalResource.dbId, {
+      status: nextStatus,
+      assigned_driver: selectedAssignTarget,
+    });
+    if (res.ok) {
+      showToast(`${assignModalResource.id} assigned to ${selectedAssignTarget}.`, 'success');
+      setAssignModalResource(null);
+      await loadResources();
+    } else {
+      showToast('Could not assign resource.', 'error');
+    }
   };
 
   const handleOpenEdit = (res) => {
@@ -442,6 +503,20 @@ export default function ResourcesView({ onNavigate, currentView }) {
                       <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                         <div style={{ display: 'inline-flex', gap: 6 }}>
                           <button
+                            onClick={() => setDocModalResource(r)}
+                            title="Documents & Expiry"
+                            style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Docs ({(resourceDocs[r.id] || []).length})
+                          </button>
+                          <button
+                            onClick={() => handleOpenAssign(r)}
+                            title={r.type === 'Vehicle' ? 'Assign to Recovery Request' : 'Assign to Shipment'}
+                            style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Assign
+                          </button>
+                          <button
                             onClick={() => handleOpenEdit(r)}
                             title="Edit Resource"
                             style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#18217E', cursor: 'pointer' }}
@@ -579,22 +654,15 @@ export default function ResourcesView({ onNavigate, currentView }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Assigned Carrier Partner
+                Carrier / Organization Name
               </label>
-              <select
-                value={formData.carrierId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  const name = id === 'CAR-01' ? 'Bridges Global Logistics' : id === 'CAR-02' ? 'Continental Express' : 'Apex Intermodal';
-                  setFormData({ ...formData, carrierId: id, carrierName: name });
-                }}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
-              >
-                <option value="CAR-01">CAR-01 — Bridges Global Logistics</option>
-                <option value="CAR-02">CAR-02 — Continental Express</option>
-                <option value="CAR-03">CAR-03 — SkyWay Air Cargo</option>
-                <option value="CAR-04">CAR-04 — Apex Intermodal Freight</option>
-              </select>
+              <input
+                type="text"
+                value={formData.carrierName}
+                onChange={(e) => setFormData({ ...formData, carrierName: e.target.value })}
+                placeholder="Enter carrier name"
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+              />
             </div>
 
             <div>
@@ -606,9 +674,11 @@ export default function ResourcesView({ onNavigate, currentView }) {
                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                 style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
               >
-                <option value="Active">Active / Available</option>
-                <option value="Maintenance">Maintenance</option>
-                <option value="Inactive">Inactive</option>
+                <option value="Available">Available</option>
+                <option value="In Transit">In Transit</option>
+                <option value="Under Maintenance">Under Maintenance</option>
+                <option value="Assigned">Assigned</option>
+                <option value="Off Duty">Off Duty</option>
               </select>
             </div>
           </div>
@@ -640,6 +710,70 @@ export default function ResourcesView({ onNavigate, currentView }) {
             >
               {editingId ? 'Save Changes' : 'Register Resource'}
             </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* 6. Documents & Expiry Modal */}
+      <Modal
+        isOpen={!!docModalResource}
+        onClose={() => setDocModalResource(null)}
+        title={`Documents & Expiry — ${docModalResource?.id || ''}`}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {(resourceDocs[docModalResource?.id] || []).length === 0 ? (
+            <div style={{ fontSize: 12, color: '#94A3B8', textAlign: 'center', padding: 12 }}>No documents added yet.</div>
+          ) : (
+            (resourceDocs[docModalResource?.id] || []).map((doc, idx) => (
+              <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', background: '#F8FAFC', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12 }}>
+                <strong>{doc.name}</strong>
+                <span style={{ color: '#64748B' }}>Expires: {doc.expiry}</span>
+              </div>
+            ))
+          )}
+          <form onSubmit={handleAddDocument} style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+            <input
+              type="text"
+              required
+              placeholder={docModalResource?.type === 'Driver' ? 'CDL License / Medical Card' : 'Registration / Insurance'}
+              value={newDocForm.name}
+              onChange={(e) => setNewDocForm({ ...newDocForm, name: e.target.value })}
+              style={{ flex: 1, height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+            />
+            <input
+              type="date"
+              value={newDocForm.expiry}
+              onChange={(e) => setNewDocForm({ ...newDocForm, expiry: e.target.value })}
+              style={{ height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+            />
+            <button type="submit" style={{ padding: '0 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+              Add
+            </button>
+          </form>
+        </div>
+      </Modal>
+
+      {/* 7. Assign Vehicle / Driver Modal */}
+      <Modal
+        isOpen={!!assignModalResource}
+        onClose={() => setAssignModalResource(null)}
+        title={assignModalResource?.type === 'Vehicle' ? 'Assign Vehicle to Recovery Request' : 'Assign Driver to Shipment'}
+      >
+        <form onSubmit={handleConfirmAssign} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <select
+            required
+            value={selectedAssignTarget}
+            onChange={(e) => setSelectedAssignTarget(e.target.value)}
+            style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+          >
+            <option value="">Select target...</option>
+            {assignTargets.map((t) => (
+              <option key={t.id} value={t.id}>{t.label}</option>
+            ))}
+          </select>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={() => setAssignModalResource(null)} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFF', fontSize: 12, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Confirm Assignment</button>
           </div>
         </form>
       </Modal>

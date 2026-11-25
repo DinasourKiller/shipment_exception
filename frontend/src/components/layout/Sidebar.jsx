@@ -95,7 +95,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
     if (r.includes('carrier')) {
       return [
         { id: 'carrier_dashboard', label: 'Dashboard', icon: LayoutDashboard },
-        { id: 'carrier_requests', label: 'Assignment Requests', icon: RefreshCw, badge: '1 Action', badgeColor: '#10B981' },
+        { id: 'carrier_requests', label: 'Assignment Requests', icon: RefreshCw },
         { id: 'carrier_shipments', label: 'My Shipments', icon: Package },
         { id: 'carrier_vehicles', label: 'Vehicle Management', icon: Truck },
         { id: 'carrier_drivers', label: 'Driver Management', icon: Users },

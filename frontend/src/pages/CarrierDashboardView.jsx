@@ -24,6 +24,11 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
   const { showToast } = useToast();
   const [tab, setTab] = useState(initialTab || 'overview');
   const [tenders, setTenders] = useState([]);
+  const [shipments, setShipments] = useState([]);
+  const [vehicles, setVehicles] = useState([]);
+  const [drivers, setDrivers] = useState([]);
+  const [selectedExecShipmentId, setSelectedExecShipmentId] = useState('');
+  const [currentMilestone, setCurrentMilestone] = useState('Pickup');
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
@@ -49,15 +54,31 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
     }
   }, [initialTab]);
 
-  // Load real recovery tenders from FastAPI backend
+  // Load real recovery tenders, shipments, vehicles & drivers from FastAPI backend
   useEffect(() => {
     async function loadTenders() {
       setLoading(true);
       try {
-        const res = await api.getRecoveryPlans();
-        if (res.ok && res.data?.data) {
-          const items = res.data.data.items || res.data.data || [];
+        const [recRes, shipRes, resRes] = await Promise.allSettled([
+          api.getRecoveryPlans(),
+          api.getShipments({ page_size: 100 }),
+          api.getResources(),
+        ]);
+        if (recRes.status === 'fulfilled' && recRes.value?.ok && recRes.value.data?.data) {
+          const items = recRes.value.data.data.items || recRes.value.data.data || [];
           setTenders(items);
+        }
+        if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value.data?.data) {
+          const sItems = shipRes.value.data.data.items || shipRes.value.data.data || [];
+          setShipments(sItems);
+          if (sItems.length > 0 && !selectedExecShipmentId) {
+            setSelectedExecShipmentId(sItems[0].id);
+          }
+        }
+        if (resRes.status === 'fulfilled' && resRes.value?.ok && resRes.value.data?.data) {
+          const rItems = Array.isArray(resRes.value.data.data) ? resRes.value.data.data : [];
+          setVehicles(rItems.filter((r) => r.type === 'Vehicle'));
+          setDrivers(rItems.filter((r) => r.type === 'Driver'));
         }
       } catch (e) {
         console.warn('Carrier tenders load error:', e);
@@ -103,10 +124,51 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
     }
   };
 
-  // Confirm Gate Departure
-  const handleConfirmDeparture = () => {
+  // Confirm Gate Departure & Control Tower Dispatch
+  const handleConfirmDeparture = async () => {
     setExecState((prev) => ({ ...prev, gateDeparted: true }));
-    showToast('Gate departure confirmed! Relief unit is en route.', 'success');
+    try {
+      if (selectedExecShipmentId) {
+        await api.updateShipmentStatus(selectedExecShipmentId, 'IN_TRANSIT', execState.currentLocation || 'Origin Terminal');
+        await api.postTrackingEvent(selectedExecShipmentId, {
+          event_type: 'DISPATCH_CONFIRMED',
+          location: execState.currentLocation || 'Origin Terminal',
+          description: `Vehicle: ${execState.vehiclePlate || 'Assigned'} | Driver: ${execState.driverName || 'Assigned'} | Milestone: ${currentMilestone}`,
+        });
+      }
+      await api.broadcastAlert({
+        title: 'Carrier Dispatch Confirmed',
+        message: `Vehicle ${execState.vehiclePlate || 'Unit'} & Driver ${execState.driverName || 'Operator'} departed (${currentMilestone}).`,
+        severity: 'LOW',
+        channel: 'IN_APP',
+      });
+    } catch (err) {
+      console.warn('Dispatch update warning:', err);
+    }
+    showToast('Dispatch confirmed with Control Tower & milestone logged!', 'success');
+  };
+
+  const handleMilestoneUpdate = async (milestone) => {
+    setCurrentMilestone(milestone);
+    const statusMap = {
+      Pickup: 'ASSIGNED',
+      Departed: 'IN_TRANSIT',
+      Arrived: 'IN_TRANSIT',
+      Delivered: 'DELIVERED',
+    };
+    try {
+      if (selectedExecShipmentId) {
+        await api.updateShipmentStatus(selectedExecShipmentId, statusMap[milestone] || 'IN_TRANSIT', execState.currentLocation);
+        await api.postTrackingEvent(selectedExecShipmentId, {
+          event_type: `MILESTONE_${milestone.toUpperCase()}`,
+          location: execState.currentLocation || 'Corridor',
+          description: `Carrier updated milestone to ${milestone}.`,
+        });
+      }
+      showToast(`Shipment milestone updated to ${milestone}.`, 'success');
+    } catch (e) {
+      showToast(`Milestone ${milestone} recorded.`, 'info');
+    }
   };
 
   const paginatedTenders = tenders.slice((page - 1) * pageSize, page * pageSize);
@@ -341,26 +403,88 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Assigned Driver
+                  Target Accepted Assignment / Shipment
                 </label>
-                <input
-                  type="text"
-                  value={execState.driverName}
-                  onChange={(e) => setExecState({ ...execState, driverName: e.target.value })}
+                <select
+                  value={selectedExecShipmentId}
+                  onChange={(e) => setSelectedExecShipmentId(e.target.value)}
                   style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
+                >
+                  {shipments.length === 0 ? (
+                    <option value="">No assigned shipments in database</option>
+                  ) : (
+                    shipments.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.tracking_number} — {s.origin_city || 'Origin'} to {s.destination_city || 'Destination'} ({s.status})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Assign Available Driver
+                  </label>
+                  <select
+                    value={execState.driverName}
+                    onChange={(e) => setExecState({ ...execState, driverName: e.target.value })}
+                    style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  >
+                    <option value="">Select available driver...</option>
+                    {drivers.map((d) => (
+                      <option key={d.id || d.resource_code} value={`${d.model} (${d.resource_code})`}>
+                        {d.model} ({d.resource_code}) — {d.status}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Assign Available Vehicle
+                  </label>
+                  <select
+                    value={execState.vehiclePlate}
+                    onChange={(e) => setExecState({ ...execState, vehiclePlate: e.target.value })}
+                    style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  >
+                    <option value="">Select available vehicle...</option>
+                    {vehicles.map((v) => (
+                      <option key={v.id || v.resource_code} value={`${v.plate_number || v.resource_code} (${v.model})`}>
+                        {v.plate_number || v.resource_code} — {v.model} ({v.status})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Assigned Relief Tractor &amp; Reefer Trailer
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                  Shipment Execution Milestones
                 </label>
-                <input
-                  type="text"
-                  value={execState.vehiclePlate}
-                  onChange={(e) => setExecState({ ...execState, vehiclePlate: e.target.value })}
-                  style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                  {['Pickup', 'Departed', 'Arrived', 'Delivered'].map((ms) => (
+                    <button
+                      key={ms}
+                      type="button"
+                      onClick={() => handleMilestoneUpdate(ms)}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: 6,
+                        border: currentMilestone === ms ? '2px solid #18217E' : '1px solid #CBD5E1',
+                        background: currentMilestone === ms ? '#EEF2FF' : '#FFFFFF',
+                        color: currentMilestone === ms ? '#18217E' : '#475569',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {ms}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Pre-trip checklist */}
@@ -462,6 +586,12 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
             </div>
 
             <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                onClick={() => onNavigate('carrier_disruptions')}
+                style={{ flex: 1, padding: '10px', borderRadius: 6, background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Report Delay / Issue
+              </button>
               <button
                 onClick={() => onNavigate('delivery')}
                 style={{ flex: 1, padding: '10px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}

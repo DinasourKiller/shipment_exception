@@ -25,6 +25,7 @@ import SettingsConfigView from './pages/SettingsConfigView';
 import TrackingEventsView from './pages/TrackingEventsView';
 import DispatcherPlanningView from './pages/DispatcherPlanningView';
 import CarrierDashboardView from './pages/CarrierDashboardView';
+import CarrierWorkspaceView from './pages/CarrierWorkspaceView';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -98,9 +99,10 @@ function AppContent() {
       // 2. Shipments & Onboarding
       case 'shipments':
       case 'analyst_shipments':
-      case 'carrier_shipments':
       case 'warehouse_shipments':
         return <ShipmentsView onNavigate={setCurrentView} currentView={currentView} />;
+      case 'carrier_shipments':
+        return <CarrierWorkspaceView onNavigate={setCurrentView} currentView="carrier_shipments" />;
       case 'analyst_onboarding':
         return <ShipmentsView onNavigate={setCurrentView} currentView={currentView} openOnboarding={true} />;
 
@@ -112,7 +114,7 @@ function AppContent() {
       case 'analyst_history':
         return <ExceptionsView onNavigate={setCurrentView} currentView={currentView} filterStatus="CLOSED" />;
       case 'carrier_disruptions':
-        return <ExceptionsView onNavigate={setCurrentView} currentView={currentView} openReportModal={true} />;
+        return <CarrierWorkspaceView onNavigate={setCurrentView} currentView="carrier_disruptions" />;
 
       // 4. Investigation Forensic Workspace
       case 'investigation':
@@ -128,8 +130,9 @@ function AppContent() {
       // 6. Recovery Tenders & Dispatch
       case 'recovery':
       case 'analyst_recoveries':
-      case 'carrier_requests':
         return <RecoveryView onNavigate={setCurrentView} currentView={currentView} />;
+      case 'carrier_requests':
+        return <CarrierWorkspaceView onNavigate={setCurrentView} currentView="carrier_requests" />;
 
       // 6b. Carrier Dashboard & Execution
       case 'carrier_dashboard':
@@ -182,8 +185,9 @@ function AppContent() {
 
       // 13. Audit Trail & IoT Telemetry Events
       case 'audit':
-      case 'carrier_history':
         return <AuditView onNavigate={setCurrentView} currentView={currentView} mode="audit" />;
+      case 'carrier_history':
+        return <CarrierWorkspaceView onNavigate={setCurrentView} currentView="carrier_history" />;
       case 'analyst_events':
         return <TrackingEventsView onNavigate={setCurrentView} currentView={currentView} />;
 
