@@ -904,13 +904,28 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button
-                  disabled={!aiGenerator.generatedOutput.trim()}
+                  disabled={!aiGenerator.consignment.trim() || !aiGenerator.generatedOutput.trim()}
                   onClick={() => {
+                    const ref = aiGenerator.consignment.trim();
+                    if (!ref) {
+                      showToast('Please enter a Shipment Tracking / Order # before queuing.', 'error');
+                      return;
+                    }
+                    const matchedShipment = shipments.find(
+                      (s) =>
+                        (s.tracking_number || '').toLowerCase() === ref.toLowerCase() ||
+                        (s.order_number || '').toLowerCase() === ref.toLowerCase() ||
+                        (s.external_reference || '').toLowerCase() === ref.toLowerCase()
+                    );
+                    if (!matchedShipment) {
+                      showToast(`Shipment "${ref}" not found in database. Please enter a valid Shipment Tracking / Order #.`, 'error');
+                      return;
+                    }
                     setCommQueue((prev) => [
                       {
                         id: `MSG-${Math.floor(500 + Math.random() * 500)}`,
-                        recipient: trackedShipment?.customer_name || 'Customer Account',
-                        consignment: aiGenerator.consignment || 'General',
+                        recipient: matchedShipment.customer_name || matchedShipment.shipper_name || 'Customer Account',
+                        consignment: matchedShipment.tracking_number || matchedShipment.order_number || ref,
                         channel: 'Email',
                         urgency: aiGenerator.tone === 'Urgent' ? 'High' : 'Normal',
                         draft: aiGenerator.generatedOutput,
@@ -920,7 +935,17 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     ]);
                     showToast('AI-generated update pushed to Communication Queue!', 'success');
                   }}
-                  style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: 6,
+                    background: '#18217E',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    opacity: !aiGenerator.consignment.trim() || !aiGenerator.generatedOutput.trim() ? 0.5 : 1,
+                    cursor: !aiGenerator.consignment.trim() || !aiGenerator.generatedOutput.trim() ? 'not-allowed' : 'pointer',
+                  }}
                 >
                   Send to Communication Queue
                 </button>
