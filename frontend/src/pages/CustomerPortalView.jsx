@@ -532,7 +532,20 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                       </div>
                       <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{t.resolution}</div>
                     </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <StatusBadge status={t.status} />
+                    {t.status === 'Resolved' && (
+                      <button
+                        onClick={() => {
+                          setTickets((prev) => prev.map((q) => (q.id === t.id ? { ...q, status: 'Open' } : q)));
+                          showToast(`Query ${t.id} reopened.`, 'info');
+                        }}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Reopen
+                      </button>
+                    )}
+                  </div>
                   </div>
                 ))
               )}
@@ -1036,14 +1049,24 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>On-Time Rate</span>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#059669', marginTop: 4 }}>98.4%</div>
-              <span style={{ fontSize: 11, color: '#64748B' }}>Past 30 Days</span>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#059669', marginTop: 4 }}>
+                {shipments.length > 0
+                  ? `${Math.round((shipments.filter((s) => (s.status || '').toUpperCase() !== 'DELAYED').length / shipments.length) * 100)}%`
+                  : '0%'}
+              </div>
+              <span style={{ fontSize: 11, color: '#64748B' }}>
+                {shipments.length > 0 ? 'Live SLA Compliance' : 'No shipments in database'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Cold-Chain Safety</span>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#18217E', marginTop: 4 }}>-20.4°C</div>
-              <span style={{ fontSize: 11, color: '#166534' }}>All Reagents Compliant</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Active Exceptions</span>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#18217E', marginTop: 4 }}>
+                {allExceptions.filter((e) => (e.status || '').toUpperCase() === 'OPEN').length}
+              </div>
+              <span style={{ fontSize: 11, color: '#166534' }}>
+                {allExceptions.length > 0 ? `${allExceptions.length} total recorded` : 'All shipments clear'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
@@ -1114,24 +1137,27 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 <h4 style={{ margin: '0 0 12px 0', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
                   Milestone Progression Timeline
                 </h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14, borderLeft: '2px solid #CBD5E1', paddingLeft: 16, marginLeft: 8 }}>
-                  {[
-                    { title: 'Shipment Created & Dispatched', time: 'Nov 24, 08:30 AM', loc: 'Dallas Logistics Hub', done: true },
-                    { title: 'In-Transit Corridor Waypoint Check', time: 'Nov 24, 11:45 AM', loc: 'Waco Interchange (I-35)', done: true },
-                    { title: 'Out for Final Delivery', time: 'Nov 24, 01:15 PM', loc: 'Capital Knot Station', done: true },
-                    { title: 'Consignee Delivery Handover & ePOD', time: 'Estimated 03:00 PM', loc: 'Hospital Receiving Dock', done: false },
-                  ].map((m, idx) => (
-                    <div key={idx} style={{ position: 'relative' }}>
-                      <div style={{ position: 'absolute', left: -22, top: 2, width: 10, height: 10, borderRadius: '50%', background: m.done ? '#10B981' : '#CBD5E1' }} />
-                      <div style={{ fontSize: 12.5, fontWeight: 700, color: m.done ? '#0F172A' : '#94A3B8' }}>{m.title}</div>
-                      <div style={{ fontSize: 11, color: '#64748B' }}>{m.loc} • {m.time}</div>
-                    </div>
-                  ))}
-                </div>
+                {milestones.length === 0 ? (
+                  <div style={{ fontSize: 12, color: '#94A3B8', padding: '12px 0' }}>
+                    No tracking milestone events recorded yet for this shipment.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14, borderLeft: '2px solid #CBD5E1', paddingLeft: 16, marginLeft: 8 }}>
+                    {milestones.map((m, idx) => (
+                      <div key={m.id || idx} style={{ position: 'relative' }}>
+                        <div style={{ position: 'absolute', left: -22, top: 2, width: 10, height: 10, borderRadius: '50%', background: '#10B981' }} />
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A' }}>{m.event_type || m.title || 'Tracking Event'}</div>
+                        <div style={{ fontSize: 11, color: '#64748B' }}>
+                          {m.location || 'Corridor'} • {m.created_at ? new Date(m.created_at).toLocaleString() : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </>
             ) : (
               <div style={{ padding: '30px 10px', textAlign: 'center', color: '#64748B' }}>
-                Enter tracking number above to view timeline.
+                Enter Shipment ID or Order ID above to view timeline.
               </div>
             )}
           </div>
@@ -1140,13 +1166,13 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           <div style={{ background: '#FFFFFF', padding: 20, borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div>
               <h4 style={{ margin: '0 0 10px 0', fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
-                Corridor Telemetry Status
+                Shipment &amp; Telemetry Summary
               </h4>
               <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
-                <div>Speed: <strong>62.4 MPH</strong> (Within Limits)</div>
-                <div>Internal Reefer Core Temp: <strong style={{ color: '#059669' }}>-20.4°C</strong></div>
-                <div>ISO Security Seal: <strong style={{ color: '#166534' }}>#SL-88412 (Intact)</strong></div>
-                <div>Carrier Vehicle: <strong>Freightliner BG-12</strong></div>
+                <div>Carrier: <strong>{trackedShipment?.carrier_name || trackedShipment?.carrier_code || 'Unassigned'}</strong></div>
+                <div>Current Location: <strong>{milestones[0]?.location || trackedShipment?.last_known_location || trackedShipment?.origin_city || 'N/A'}</strong></div>
+                <div>Status: <strong>{trackedShipment?.status || 'N/A'}</strong></div>
+                <div>Temperature: <strong>{trackedShipment?.raw_metadata?.temperature_celsius !== undefined ? `${trackedShipment.raw_metadata.temperature_celsius}°C` : 'N/A'}</strong></div>
               </div>
             </div>
 
@@ -1219,10 +1245,10 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   onChange={(e) => setSupportForm({ ...supportForm, category: e.target.value })}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                 >
-                  <option value="Delivery Window Inquiry">Delivery Window Reschedule</option>
-                  <option value="Cold-Chain Temperature">Cold-Chain Temperature Query</option>
-                  <option value="Proof of Delivery">Proof of Delivery (ePOD) Request</option>
-                  <option value="Other">General Account Support</option>
+                  <option value="Delivery Delay">Delivery Delay</option>
+                  <option value="Missing Shipment">Missing Shipment</option>
+                  <option value="Damaged Goods">Damaged Goods</option>
+                  <option value="Tracking Issue">Tracking Issue</option>
                 </select>
               </div>
 
@@ -1289,7 +1315,20 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     </div>
                     <span style={{ fontSize: 11, color: '#94A3B8', marginTop: 2, display: 'block' }}>Submitted: {t.date}</span>
                   </div>
-                  <StatusBadge status={t.status} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <StatusBadge status={t.status} />
+                    {t.status === 'Resolved' && (
+                      <button
+                        onClick={() => {
+                          setTickets((prev) => prev.map((q) => (q.id === t.id ? { ...q, status: 'Open' } : q)));
+                          showToast(`Query ${t.id} reopened.`, 'info');
+                        }}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Reopen
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))
             )}
