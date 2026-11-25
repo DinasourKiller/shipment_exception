@@ -28,7 +28,9 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
   const [vehicles, setVehicles] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [selectedExecShipmentId, setSelectedExecShipmentId] = useState('');
+  const [execShipmentStatus, setExecShipmentStatus] = useState('IN_TRANSIT');
   const [currentMilestone, setCurrentMilestone] = useState('Pickup');
+  const [delayIssueText, setDelayIssueText] = useState('');
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
@@ -215,7 +217,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: '#991B1B', textTransform: 'uppercase' }}>Pending Requests</span>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#991B1B', marginTop: 4 }}>
-            {tenders.filter((t) => t.status === 'PROPOSED' || t.status === 'DRAFT').length || 2}
+            {tenders.filter((t) => ['PROPOSED', 'DRAFT', 'PENDING'].includes((t.status || '').toUpperCase())).length}
           </div>
           <span style={{ fontSize: 10, fontWeight: 700, color: '#991B1B', background: '#FEE2E2', padding: '2px 6px', borderRadius: 4, display: 'inline-block', marginTop: 4 }}>
             Action Required
@@ -225,7 +227,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: '#18217E', textTransform: 'uppercase' }}>Accepted Requests</span>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#18217E', marginTop: 4 }}>
-            {tenders.filter((t) => t.status === 'ACCEPTED' || t.status === 'DISPATCHED').length || 4}
+            {tenders.filter((t) => ['ACCEPTED', 'DISPATCHED', 'IN_PROGRESS'].includes((t.status || '').toUpperCase())).length}
           </div>
           <span style={{ fontSize: 10, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 6px', borderRadius: 4, display: 'inline-block', marginTop: 4 }}>
             Under Execution
@@ -234,26 +236,44 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
 
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Active Shipments</span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>18</div>
+          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            {shipments.filter((s) => !['DELIVERED', 'COMPLETED', 'CANCELLED'].includes((s.status || '').toUpperCase())).length}
+          </div>
           <span style={{ fontSize: 10.5, color: '#64748B', display: 'block', marginTop: 4 }}>In-Transit Freight</span>
         </div>
 
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Fleet Vehicles Active</span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>32 / 36</div>
-          <span style={{ fontSize: 10.5, color: '#64748B', display: 'block', marginTop: 4 }}>88.8% Utilization</span>
+          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            {vehicles.filter((v) => ['AVAILABLE', 'ACTIVE', 'IN TRANSIT'].includes((v.status || '').toUpperCase())).length} / {vehicles.length}
+          </div>
+          <span style={{ fontSize: 10.5, color: '#64748B', display: 'block', marginTop: 4 }}>
+            {vehicles.length > 0
+              ? `${Math.round((vehicles.filter((v) => (v.status || '').toUpperCase() === 'IN TRANSIT').length / vehicles.length) * 100)}% In Transit`
+              : 'No vehicles registered'}
+          </span>
         </div>
 
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Drivers on Shift</span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>24</div>
-          <span style={{ fontSize: 10.5, color: '#64748B', display: 'block', marginTop: 4 }}>Duty Logs Valid</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Drivers Available</span>
+          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+            {drivers.filter((d) => ['AVAILABLE', 'ACTIVE', 'ASSIGNED'].includes((d.status || '').toUpperCase())).length}
+          </div>
+          <span style={{ fontSize: 10.5, color: '#64748B', display: 'block', marginTop: 4 }}>
+            {drivers.length > 0 ? `${drivers.length} Total Roster` : 'No drivers registered'}
+          </span>
         </div>
 
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>On-Time Rate</span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#166534', marginTop: 4 }}>98.4%</div>
-          <span style={{ fontSize: 10.5, color: '#166534', display: 'block', marginTop: 4 }}>SLA Compliant</span>
+          <div style={{ fontSize: 22, fontWeight: 800, color: '#166534', marginTop: 4 }}>
+            {shipments.length > 0
+              ? `${Math.round((shipments.filter((s) => (s.status || '').toUpperCase() !== 'DELAYED').length / shipments.length) * 100)}%`
+              : '0%'}
+          </div>
+          <span style={{ fontSize: 10.5, color: '#166534', display: 'block', marginTop: 4 }}>
+            {shipments.length > 0 ? 'Live SLA Compliance' : 'No shipment history'}
+          </span>
         </div>
       </div>
 
@@ -322,7 +342,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                 {tenders.length === 0 ? (
                   <tr>
                     <td colSpan={7} style={{ padding: '40px 16px', textAlign: 'center', color: '#64748B' }}>
-                      Zero pending recovery tenders for Bridges Global Logistics.
+                      No pending recovery tenders in database.
                     </td>
                   </tr>
                 ) : (
@@ -332,19 +352,19 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                         #{t.id.substring(0, 8)}
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <div style={{ fontWeight: 700, color: '#0F172A' }}>{t.action_summary || 'Cold-chain relief unit swap'}</div>
-                        <span style={{ fontSize: 11, color: '#64748B' }}>Exception: {t.exception_id?.substring(0, 8) || 'EXC-49E0'}</span>
+                        <div style={{ fontWeight: 700, color: '#0F172A' }}>{t.action_summary || 'Recovery Assignment'}</div>
+                        <span style={{ fontSize: 11, color: '#64748B' }}>Exception: {t.exception_id?.substring(0, 8) || 'N/A'}</span>
                       </td>
                       <td style={{ padding: '12px 16px' }}>
                         <span style={{ fontSize: 11, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
-                          {t.strategy || 'Alternate Carrier'}
+                          {t.strategy || 'Standard'}
                         </span>
                       </td>
                       <td style={{ padding: '12px 16px', fontWeight: 800, color: '#166534' }}>
-                        ${t.estimated_cost?.toLocaleString() || '1,850'} USD
+                        ${(t.estimated_cost ?? 0).toLocaleString()} USD
                       </td>
                       <td style={{ padding: '12px 16px', color: '#475569' }}>
-                        +{t.estimated_delay_hours || 1.5} hrs
+                        +{t.estimated_delay_hours ?? 0} hrs
                       </td>
                       <td style={{ padding: '12px 16px' }}>
                         <StatusBadge status={t.status} />
@@ -579,10 +599,85 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
             </h3>
 
             <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12, color: '#334155', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div>Current Hub: <strong>{execState.currentLocation}</strong></div>
-              <div>Assigned Target: <strong>{activeTender?.destination || 'Designated Regional Cross-Dock'}</strong></div>
-              <div>Telemetry Transceiver: <strong style={{ color: '#166534' }}>{execState.gateDeparted ? 'GPS Telemetry Active' : 'Standby'}</strong></div>
-              <div>Status: <strong style={{ color: execState.gateDeparted ? '#166534' : '#B45309' }}>{execState.gateDeparted ? 'In Relief Transit to Intercept Point' : 'Staged at Terminal'}</strong></div>
+              <div><strong>Accepted Assignments:</strong> {tenders.filter((t) => ['ACCEPTED', 'DISPATCHED', 'IN_PROGRESS'].includes((t.status || '').toUpperCase())).length} Recovery / {shipments.length} Shipments</div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                  Update Shipment Status During Transportation
+                </label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <select
+                    value={execShipmentStatus}
+                    onChange={(e) => setExecShipmentStatus(e.target.value)}
+                    style={{ flex: 1, height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  >
+                    <option value="ASSIGNED">Assigned</option>
+                    <option value="IN_TRANSIT">In Transit</option>
+                    <option value="DELAYED">Delayed</option>
+                    <option value="DELIVERED">Delivered</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!selectedExecShipmentId) {
+                        showToast('Select a shipment first.', 'warning');
+                        return;
+                      }
+                      await api.updateShipmentStatus(selectedExecShipmentId, execShipmentStatus, execState.currentLocation);
+                      showToast(`Shipment status updated to ${execShipmentStatus}.`, 'success');
+                    }}
+                    style={{ padding: '0 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Update
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                  Current Location / Hub
+                </label>
+                <input
+                  type="text"
+                  value={execState.currentLocation}
+                  onChange={(e) => setExecState({ ...execState, currentLocation: e.target.value })}
+                  style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
+                  Report Delay or Unexpected Issue
+                </label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="text"
+                    placeholder="Describe delay or issue..."
+                    value={delayIssueText}
+                    onChange={(e) => setDelayIssueText(e.target.value)}
+                    style={{ flex: 1, height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!delayIssueText.trim()) return;
+                      const ship = shipments.find((s) => s.id === selectedExecShipmentId);
+                      await api.broadcastAlert({
+                        title: `Execution Delay Reported (${ship?.tracking_number || 'Shipment'})`,
+                        message: `${delayIssueText.trim()} @ ${execState.currentLocation}`,
+                        severity: 'HIGH',
+                        channel: 'IN_APP',
+                      });
+                      if (selectedExecShipmentId) {
+                        await api.updateShipmentStatus(selectedExecShipmentId, 'DELAYED', execState.currentLocation);
+                      }
+                      setDelayIssueText('');
+                      showToast('Delay reported to Control Tower.', 'warning');
+                    }}
+                    style={{ padding: '0 12px', borderRadius: 6, background: '#DC2626', color: '#FFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Report
+                  </button>
+                </div>
+              </div>
+              <div>Active Milestone: <strong>{currentMilestone}</strong> &bull; Status: <strong style={{ color: execState.gateDeparted ? '#166534' : '#B45309' }}>{execState.gateDeparted ? 'Dispatched to Control Tower' : 'Staged'}</strong></div>
             </div>
 
             <div style={{ display: 'flex', gap: 8 }}>
