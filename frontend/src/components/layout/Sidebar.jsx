@@ -126,7 +126,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         { id: 'cs_dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'cs_shipments', label: 'Shipment Search', icon: Search },
         // { id: 'cs_shipment_detail', label: 'Customer-Facing Detail', icon: FileText }, // Commented out per SEM spec
-        // { id: 'cs_queue', label: 'Communication Queue', icon: Mail, badge: exceptionsBadge, badgeColor: '#EA341F' },
+        { id: 'cs_queue', label: 'Communication Queue', icon: Mail, badge: exceptionsBadge, badgeColor: '#EA341F' },
         // { id: 'cs_compose', label: 'Compose Communication', icon: Mail }, // Commented out per SEM spec
         { id: 'cs_history', label: 'Communication History', icon: Clock },
         { id: 'cs_ai_assistant', label: 'AI Support', icon: Bot },

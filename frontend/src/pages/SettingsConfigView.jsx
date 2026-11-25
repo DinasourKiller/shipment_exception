@@ -70,7 +70,6 @@ const SMTP_PRESETS = [
 
 const AVAILABLE_ROLES = [
   'System Administrator',
-  'Operations Manager',
   'Control Tower Analyst',
   'Carrier',
   'Warehouse Supervisor',

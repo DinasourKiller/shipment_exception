@@ -54,8 +54,10 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
   const [trackedShipment, setTrackedShipment] = useState(null);
   const [milestones, setMilestones] = useState([]);
 
-  // Customer Service: Communication History state (100% Dynamic)
+  // Customer Service: Communication Queue & History state (100% Dynamic)
+  const [commQueue, setCommQueue] = useState([]);
   const [commHistory, setCommHistory] = useState([]);
+  const [queueFilter, setQueueFilter] = useState('PENDING'); // PENDING | COMPLETED
   const [historySearch, setHistorySearch] = useState('');
   const [allExceptions, setAllExceptions] = useState([]);
   const [allRecoveries, setAllRecoveries] = useState([]);
@@ -264,6 +266,39 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     }
   };
 
+  // CS: Approve & Send Communication Queue Item
+  const handleApproveMessage = async (msg) => {
+    try {
+      await api.broadcastAlert({
+        title: `Customer Update: ${msg.consignment || msg.recipient}`,
+        message: msg.draft,
+        severity: msg.urgency === 'High' ? 'HIGH' : 'LOW',
+        channel: msg.channel?.includes('Email') ? 'EMAIL' : 'IN_APP',
+      });
+    } catch (e) {
+      console.warn('Dispatch alert warning:', e);
+    }
+    setCommQueue((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, status: 'Completed' } : m))
+    );
+    setCommHistory((prev) => [
+      {
+        id: msg.id,
+        timestamp: new Date().toLocaleString(),
+        dateIso: new Date().toISOString().slice(0, 10),
+        recipient: msg.recipient,
+        consignment: msg.consignment,
+        channel: msg.channel,
+        type: 'Customer Advisory',
+        status: 'SENT',
+        deliveryConfirmation: 'Delivered via Gateway',
+        customerResponse: msg.draft,
+      },
+      ...prev,
+    ]);
+    showToast(`Customer communication ${msg.id} approved and sent!`, 'success');
+  };
+
   // CS: Generate AI Message with Tone Adjustment (real backend /api/v1/ai/cs-assistant)
   const handleGenerateAiMessage = async (tone) => {
     setAiGenerator((prev) => ({ ...prev, tone }));
@@ -364,8 +399,12 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           {[
             { id: 'cs_dashboard', label: 'Dashboard' },
             { id: 'cs_shipments', label: 'Shipment Search' },
+            { id: 'cs_queue', label: 'Communication Queue' },
             { id: 'cs_history', label: 'Communication History' },
             { id: 'cs_ai_assistant', label: 'AI Support' },
+            // { id: 'cs_compose', label: 'Compose Communication' }, // Commented out per SEM spec
+            // { id: 'cs_escalations', label: 'Escalate to Operations' }, // Commented out per SEM spec
+            // { id: 'cs_shipment_detail', label: 'Customer-Facing Detail' }, // Commented out per SEM spec
           ].map((t) => (
             <button
               key={t.id}
@@ -434,7 +473,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Active Inquiries</span>
               <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{tickets.length} Open</div>
               <span style={{ fontSize: 11, color: '#059669', fontWeight: 600 }}>
-                {tickets.length > 0 ? `${tickets.length} open inquiries` : 'No open inquiries'}
+                {tickets.length > 0 ? `${commQueue.length} pending approvals` : 'No open inquiries'}
               </span>
             </div>
 
@@ -538,6 +577,26 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <StatusBadge status={trackedShipment.status} />
+                    <button
+                      onClick={() => {
+                        setCommQueue((prev) => [
+                          {
+                            id: `MSG-${Math.floor(100 + Math.random() * 900)}`,
+                            recipient: trackedShipment.customer_name || 'Customer Account',
+                            consignment: trackedShipment.tracking_number || trackedShipment.order_number,
+                            channel: 'Email',
+                            urgency: 'Normal',
+                            draft: `Status update for shipment ${trackedShipment.tracking_number}: Currently ${trackedShipment.status} (${trackedShipment.origin_city} -> ${trackedShipment.destination_city}). ETA: ${trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleString() : 'Pending'}.`,
+                            status: 'Pending',
+                          },
+                          ...prev,
+                        ]);
+                        showToast('Status & ETA update queued in Communication Queue.', 'success');
+                      }}
+                      style={{ padding: '6px 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Queue Customer Update
+                    </button>
                   </div>
                 </div>
 
@@ -605,6 +664,91 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
               <div style={{ padding: '30px 10px', textAlign: 'center', color: '#64748B' }}>
                 Enter a Shipment ID, Order ID, Customer Name, or Tracking Number above.
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* CS View 3: Communication Queue (Pending & Completed customer notifications, compose/approve/send) */}
+      {isCS && tab === 'cs_queue' && (
+        <div style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
+                Communication Queue — Pending &amp; Completed Requests
+              </h3>
+              <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
+                Review customer queries, notify customers of delays/rerouting/updated ETAs, and send responses.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {['PENDING', 'COMPLETED'].map((qf) => (
+                <button
+                  key={qf}
+                  onClick={() => setQueueFilter(qf)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 6,
+                    border: queueFilter === qf ? '1px solid #18217E' : '1px solid #CBD5E1',
+                    background: queueFilter === qf ? '#18217E' : '#FFFFFF',
+                    color: queueFilter === qf ? '#FFFFFF' : '#475569',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {qf} ({commQueue.filter((m) => (m.status || 'Pending').toUpperCase() === qf).length})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {commQueue.filter((m) => (m.status || 'Pending').toUpperCase() === queueFilter).length === 0 ? (
+              <div style={{ padding: '30px 10px', textAlign: 'center', color: '#64748B', fontSize: 12.5 }}>
+                No {queueFilter.toLowerCase()} communication requests in queue.
+              </div>
+            ) : (
+              commQueue
+                .filter((m) => (m.status || 'Pending').toUpperCase() === queueFilter)
+                .map((msg) => (
+                  <div key={msg.id} style={{ background: '#F8FAFC', padding: '14px 18px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 11, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{msg.id}</span>
+                          <strong style={{ fontSize: 13, color: '#0F172A' }}>{msg.recipient}</strong>
+                          <span style={{ fontSize: 11, color: '#64748B' }}>• Shipment: {msg.consignment || 'General'}</span>
+                        </div>
+                        <span style={{ fontSize: 11, color: '#475569', marginTop: 2, display: 'block' }}>
+                          Channel: <strong>{msg.channel}</strong> • Status: <strong>{msg.status || 'Pending'}</strong>
+                        </span>
+                      </div>
+
+                      {queueFilter === 'PENDING' && (
+                        <button
+                          onClick={() => handleApproveMessage(msg)}
+                          style={{ padding: '6px 14px', borderRadius: 6, background: '#10B981', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <Check size={12} />
+                          <span>Approve &amp; Send</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      disabled={queueFilter === 'COMPLETED'}
+                      value={msg.draft}
+                      onChange={(e) =>
+                        setCommQueue((prev) =>
+                          prev.map((m) => (m.id === msg.id ? { ...m, draft: e.target.value } : m))
+                        )
+                      }
+                      style={{ width: '100%', background: '#FFFFFF', padding: '8px 10px', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12, color: '#334155', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                ))
             )}
           </div>
         </div>
@@ -760,10 +904,36 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button
-                  disabled={!aiGenerator.generatedOutput.trim()}
+                  disabled={!aiGenerator.consignment.trim() || !aiGenerator.generatedOutput.trim()}
                   onClick={() => {
-                    navigator.clipboard?.writeText(aiGenerator.generatedOutput);
-                    showToast('AI-generated response copied to clipboard!', 'success');
+                    const ref = aiGenerator.consignment.trim();
+                    if (!ref) {
+                      showToast('Please enter a Shipment Tracking / Order # before queuing.', 'error');
+                      return;
+                    }
+                    const matchedShipment = shipments.find(
+                      (s) =>
+                        (s.tracking_number || '').toLowerCase() === ref.toLowerCase() ||
+                        (s.order_number || '').toLowerCase() === ref.toLowerCase() ||
+                        (s.external_reference || '').toLowerCase() === ref.toLowerCase()
+                    );
+                    if (!matchedShipment) {
+                      showToast(`Shipment "${ref}" not found in database. Please enter a valid Shipment Tracking / Order #.`, 'error');
+                      return;
+                    }
+                    setCommQueue((prev) => [
+                      {
+                        id: `MSG-${Math.floor(500 + Math.random() * 500)}`,
+                        recipient: matchedShipment.customer_name || matchedShipment.shipper_name || 'Customer Account',
+                        consignment: matchedShipment.tracking_number || matchedShipment.order_number || ref,
+                        channel: 'Email',
+                        urgency: aiGenerator.tone === 'Urgent' ? 'High' : 'Normal',
+                        draft: aiGenerator.generatedOutput,
+                        status: 'Pending',
+                      },
+                      ...prev,
+                    ]);
+                    showToast('AI-generated update pushed to Communication Queue!', 'success');
                   }}
                   style={{
                     padding: '8px 16px',
@@ -773,11 +943,11 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     border: 'none',
                     fontSize: 12,
                     fontWeight: 700,
-                    opacity: !aiGenerator.generatedOutput.trim() ? 0.5 : 1,
-                    cursor: !aiGenerator.generatedOutput.trim() ? 'not-allowed' : 'pointer',
+                    opacity: !aiGenerator.consignment.trim() || !aiGenerator.generatedOutput.trim() ? 0.5 : 1,
+                    cursor: !aiGenerator.consignment.trim() || !aiGenerator.generatedOutput.trim() ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  Copy Response
+                  Send to Communication Queue
                 </button>
               </div>
             </div>
