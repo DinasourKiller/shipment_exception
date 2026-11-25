@@ -65,3 +65,19 @@ class AIHealthResponse(BaseModel):
     model_available: bool = Field(default=False, description="Whether configured model is downloaded locally")
     installed_models: List[str] = Field(default_factory=list, description="List of local models in Ollama")
     active_provider: str = Field(..., description="ollama or deterministic_fallback")
+
+
+class CSAssistantRequest(BaseModel):
+    """Request payload for Customer Service AI Support Assistant."""
+    question: str = Field(..., min_length=1, max_length=2000)
+    shipment_ref: Optional[str] = Field(default=None, max_length=120)
+    tone: str = Field(default="Empathetic", max_length=32)
+    mode: str = Field(default="chat", description="chat, draft, or summary")
+
+
+class CSAssistantResponse(BaseModel):
+    """Response payload from Customer Service AI Support Assistant."""
+    reply: str
+    suggested_response: Optional[str] = None
+    shipment_summary: Optional[str] = None
+    provider: str

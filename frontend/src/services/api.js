@@ -289,6 +289,13 @@ class ApiService {
     });
   }
 
+  async askCsAiAssistant(payload) {
+    return this.request('/ai/cs-assistant', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   // ==========================================================================
   // 8. CARRIER RECOVERY OPERATIONS & TENDERS
   // ==========================================================================

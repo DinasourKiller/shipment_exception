@@ -23,6 +23,8 @@ from app.modules.ai.schemas import (
     AIHealthResponse,
     AIRecoveryRecommendationResponse,
     AIRootCauseResponse,
+    CSAssistantRequest,
+    CSAssistantResponse,
 )
 from app.modules.exceptions.models import ExceptionSeverity, ExceptionType, ShipmentException
 from app.modules.impact.models import ImpactAssessment
@@ -566,4 +568,110 @@ class AIService:
             tone="Empathetic & Professional",
             estimated_delay_hours=delay_hrs,
             provider="deterministic_fallback (gemma2:2b)",
+        )
+
+    async def answer_cs_query(self, payload: CSAssistantRequest) -> CSAssistantResponse:
+        """Answers Customer Service queries and drafts responses grounded in live PostgreSQL records."""
+        from sqlalchemy import or_
+        from app.modules.recovery.models import RecoveryPlan
+
+        shipment: Optional[Shipment] = None
+        if payload.shipment_ref:
+            ref = payload.shipment_ref.strip()
+            stmt = select(Shipment).where(
+                or_(
+                    Shipment.tracking_number.ilike(f"%{ref}%"),
+                    Shipment.external_reference.ilike(f"%{ref}%"),
+                    Shipment.order_number.ilike(f"%{ref}%"),
+                )
+            ).limit(1)
+            shipment = (await self.db.execute(stmt)).scalar_one_or_none()
+
+        # Fetch exceptions & recovery plans (either for matched shipment or latest overall)
+        exc_stmt = select(ShipmentException)
+        if shipment:
+            exc_stmt = exc_stmt.where(ShipmentException.shipment_id == shipment.id)
+        exc_stmt = exc_stmt.order_by(ShipmentException.created_at.desc()).limit(5)
+        exceptions = list((await self.db.execute(exc_stmt)).scalars().all())
+
+        rec_stmt = select(RecoveryPlan)
+        if shipment:
+            rec_stmt = rec_stmt.where(RecoveryPlan.shipment_id == shipment.id)
+        rec_stmt = rec_stmt.order_by(RecoveryPlan.created_at.desc()).limit(5)
+        recoveries = list((await self.db.execute(rec_stmt)).scalars().all())
+
+        if shipment:
+            eta_str = shipment.estimated_delivery.strftime("%Y-%m-%d %H:%M UTC") if shipment.estimated_delivery else "Pending confirmation"
+            shipment_summary = (
+                f"Tracking: {shipment.tracking_number or shipment.external_reference} | "
+                f"Status: {shipment.status} | Carrier: {shipment.carrier_name or shipment.carrier_code or 'Unassigned'} | "
+                f"Route: {shipment.origin_city} -> {shipment.destination_city} | ETA: {eta_str}"
+            )
+        else:
+            total_shipments = len((await self.db.execute(select(Shipment).limit(100))).scalars().all())
+            shipment_summary = f"Active shipments in database: {total_shipments} | Matching exceptions: {len(exceptions)} | Recovery plans: {len(recoveries)}"
+
+        exc_lines = [f"- {e.title} ({e.severity}, {e.status}): {e.description or ''}" for e in exceptions]
+        rec_lines = [f"- {r.strategy} ({r.status}): {r.action_summary or ''}" for r in recoveries]
+
+        prompt = (
+            f"You are a Customer Service AI Support Assistant for BRIDGES Shipment Exception Control Tower.\n"
+            f"Mode: {payload.mode} | Requested Tone: {payload.tone}\n"
+            f"Live Database Context:\n{shipment_summary}\n"
+            f"Exceptions:\n{chr(10).join(exc_lines) if exc_lines else 'None'}\n"
+            f"Recovery Updates:\n{chr(10).join(rec_lines) if rec_lines else 'None'}\n\n"
+            f"User Question / Instruction: {payload.question}\n\n"
+            f"Respond ONLY in JSON with keys: 'reply' (concise factual answer for the CS agent), "
+            f"'suggested_response' (ready-to-send customer message in {payload.tone} tone)."
+        )
+
+        raw_response = await self.ollama.generate(
+            prompt=prompt,
+            system_prompt=SYSTEM_PROMPT_JSON,
+            format_json=True,
+        )
+        if raw_response:
+            data = self._extract_json_from_llm(raw_response)
+            if data and data.get("reply"):
+                return CSAssistantResponse(
+                    reply=str(data.get("reply")),
+                    suggested_response=data.get("suggested_response"),
+                    shipment_summary=shipment_summary,
+                    provider=f"ollama ({self.ollama.model})",
+                )
+
+        # Deterministic DB-grounded fallback
+        if shipment:
+            exc_summary = f"{len(exceptions)} exception(s) ({exceptions[0].title} - {exceptions[0].status})" if exceptions else "no active exceptions"
+            rec_summary = f"{len(recoveries)} recovery plan(s) ({recoveries[0].strategy} - {recoveries[0].status})" if recoveries else "no recovery plans"
+            reply = (
+                f"{shipment_summary}. Currently there are {exc_summary} and {rec_summary}."
+            )
+            tone_prefix = {
+                "Formal": f"Notice Regarding Shipment {shipment.tracking_number or shipment.external_reference}:",
+                "Urgent": f"URGENT TRANSIT UPDATE — Shipment {shipment.tracking_number or shipment.external_reference}:",
+            }.get(payload.tone, f"Update on Your Shipment {shipment.tracking_number or shipment.external_reference}:")
+            suggested = (
+                f"{tone_prefix}\n\n"
+                f"Your shipment from {shipment.origin_city} to {shipment.destination_city} is currently '{shipment.status}'. "
+                f"{'Our operations team is actively managing: ' + exceptions[0].title + '. ' if exceptions else ''}"
+                f"{'Recovery action underway: ' + recoveries[0].strategy + '. ' if recoveries else ''}"
+                f"Updated ETA: {shipment.estimated_delivery.strftime('%Y-%m-%d %H:%M UTC') if shipment.estimated_delivery else 'Pending carrier confirmation'}."
+            )
+        else:
+            reply = (
+                f"{shipment_summary}. "
+                + (f"Latest exception: {exceptions[0].title} ({exceptions[0].status}). " if exceptions else "No active exceptions are currently recorded in the database. ")
+                + (f"Latest recovery update: {recoveries[0].strategy} ({recoveries[0].status})." if recoveries else "")
+            )
+            suggested = (
+                f"Hello,\n\nThank you for contacting BRIDGES Customer Care. "
+                + (f"Regarding {payload.shipment_ref}, no matching shipment record was found in the database—please verify the tracking or order number." if payload.shipment_ref else "We are monitoring all active consignments and will notify you immediately of any schedule updates.")
+            )
+
+        return CSAssistantResponse(
+            reply=reply,
+            suggested_response=suggested,
+            shipment_summary=shipment_summary,
+            provider="deterministic_fallback",
         )

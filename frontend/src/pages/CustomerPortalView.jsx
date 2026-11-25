@@ -54,17 +54,20 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
   const [trackedShipment, setTrackedShipment] = useState(null);
   const [milestones, setMilestones] = useState([]);
 
-  // Customer Service: Communication Queue state (100% Dynamic)
+  // Customer Service: Communication Queue & History state (100% Dynamic)
   const [commQueue, setCommQueue] = useState([]);
-
-  // Customer Service: Communication History state (100% Dynamic)
   const [commHistory, setCommHistory] = useState([]);
+  const [queueFilter, setQueueFilter] = useState('PENDING'); // PENDING | COMPLETED
+  const [historySearch, setHistorySearch] = useState('');
+  const [allExceptions, setAllExceptions] = useState([]);
+  const [allRecoveries, setAllRecoveries] = useState([]);
+  const [aiLoading, setAiLoading] = useState(false);
 
   // Customer Service: AI Support Generator state
   const [aiGenerator, setAiGenerator] = useState({
     tone: 'Empathetic',
     consignment: '',
-    reason: 'Corridor disruption notice',
+    reason: 'Explain delivery delay and provide updated ETA',
     generatedOutput: '',
   });
 
@@ -93,14 +96,20 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
   ]);
   const [chatInput, setChatInput] = useState('');
 
-  // Load backend shipments
+  // Load backend shipments, exceptions, recoveries & notifications
   useEffect(() => {
     async function fetchShipments() {
       setLoading(true);
       try {
-        const res = await api.getShipments({ page_size: 50 });
-        if (res.ok && res.data) {
-          const payload = res.data?.data || res.data;
+        const [shipRes, excRes, recRes, notifRes] = await Promise.allSettled([
+          api.getShipments({ page_size: 50 }),
+          api.getExceptions({ page_size: 50 }),
+          api.getRecoveryPlans({ page_size: 50 }),
+          api.getNotifications(),
+        ]);
+
+        if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value.data) {
+          const payload = shipRes.value.data?.data || shipRes.value.data;
           const items = payload?.items || (Array.isArray(payload) ? payload : []) || [];
           setShipments(items);
           if (items.length > 0 && !trackedShipment) {
@@ -111,7 +120,6 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             setSupportForm((prev) => ({ ...prev, consignment: firstId }));
           }
 
-          // Build delivery history from delivered shipments in database
           const delivered = items.filter((s) => (s.status || '').toUpperCase() === 'DELIVERED');
           if (delivered.length > 0) {
             setDeliveryHistory(
@@ -128,8 +136,38 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             );
           }
         }
+
+        if (excRes.status === 'fulfilled' && excRes.value?.ok) {
+          const eItems = excRes.value.data?.data?.items || excRes.value.data?.data || [];
+          setAllExceptions(Array.isArray(eItems) ? eItems : []);
+        }
+
+        if (recRes.status === 'fulfilled' && recRes.value?.ok) {
+          const rItems = recRes.value.data?.data?.items || recRes.value.data?.data || [];
+          setAllRecoveries(Array.isArray(rItems) ? rItems : []);
+        }
+
+        if (notifRes.status === 'fulfilled' && notifRes.value?.ok) {
+          const nItems = notifRes.value.data?.data?.items || notifRes.value.data?.data || [];
+          if (Array.isArray(nItems)) {
+            setCommHistory(
+              nItems.map((n) => ({
+                id: n.id?.slice(0, 8) || 'MSG',
+                timestamp: n.created_at ? new Date(n.created_at).toLocaleString() : '',
+                dateIso: n.created_at ? n.created_at.slice(0, 10) : '',
+                recipient: n.recipient_email || 'Customer / Operator',
+                consignment: n.shipment_ref || n.title || '',
+                channel: n.channel || 'IN_APP',
+                type: n.title || 'Notification',
+                status: n.status || 'SENT',
+                deliveryConfirmation: n.status === 'SENT' ? 'Delivered' : (n.status || 'Logged'),
+                customerResponse: n.message || '',
+              }))
+            );
+          }
+        }
       } catch (e) {
-        console.warn('Error loading shipments:', e);
+        console.warn('Error loading customer service data:', e);
       } finally {
         setLoading(false);
       }
@@ -137,25 +175,50 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     fetchShipments();
   }, []);
 
-  // Search single consignment
+  // Search single consignment (supports Shipment ID, Order ID, customer name, or tracking number)
   const handleSearchConsignment = async (query) => {
-    if (!query) return;
+    const q = (query || '').trim();
+    if (!q) return;
     setLoading(true);
     try {
-      const res = await api.getShipments({ search: query, page_size: 1 });
+      const res = await api.getShipments({ search: q, page_size: 20 });
+      let s = null;
       if (res.ok && res.data?.data) {
         const items = res.data.data.items || res.data.data || [];
-        const s = items[0];
-        if (s) {
-          setTrackedShipment(s);
-          const trkRes = await api.getTrackingTimeline(s.id);
-          if (trkRes.ok && trkRes.data?.data) {
-            setMilestones(trkRes.data.data || []);
-          }
+        const ql = q.toLowerCase();
+        s =
+          items.find(
+            (item) =>
+              (item.tracking_number || '').toLowerCase().includes(ql) ||
+              (item.order_number || '').toLowerCase().includes(ql) ||
+              (item.external_reference || '').toLowerCase().includes(ql) ||
+              (item.customer_name || item.customer || '').toLowerCase().includes(ql) ||
+              (item.id || '').toLowerCase().includes(ql)
+          ) || items[0];
+      }
+      if (!s && shipments.length > 0) {
+        const ql = q.toLowerCase();
+        s = shipments.find(
+          (item) =>
+            (item.tracking_number || '').toLowerCase().includes(ql) ||
+            (item.order_number || '').toLowerCase().includes(ql) ||
+            (item.external_reference || '').toLowerCase().includes(ql) ||
+            (item.customer_name || item.customer || '').toLowerCase().includes(ql) ||
+            (item.id || '').toLowerCase().includes(ql)
+        );
+      }
+      if (s) {
+        setTrackedShipment(s);
+        const trkRes = await api.getTrackingTimeline(s.id);
+        if (trkRes.ok && trkRes.data?.data) {
+          setMilestones(trkRes.data.data || []);
         } else {
-          setTrackedShipment(null);
           setMilestones([]);
         }
+      } else {
+        setTrackedShipment(null);
+        setMilestones([]);
+        showToast(`No shipment found matching "${q}".`, 'info');
       }
     } catch (e) {
       console.warn('Consignment query error:', e);
@@ -164,51 +227,106 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     }
   };
 
-  // AI Copilot Send Message
-  const handleSendChat = (e) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
+  // AI Copilot Send Message (real backend /api/v1/ai/cs-assistant)
+  const handleSendChat = async (e, overrideQuestion = null) => {
+    if (e) e.preventDefault();
+    const query = (overrideQuestion || chatInput || '').trim();
+    if (!query) return;
 
-    const query = chatInput.trim();
     setChatMessages((prev) => [...prev, { sender: 'user', text: query }]);
-    setChatInput('');
+    if (!overrideQuestion) setChatInput('');
+    setAiLoading(true);
 
-    setTimeout(() => {
-      let reply = `Consignment ${trackedShipment?.tracking_number || trackingInput} is monitored live in our database.`;
-      if (trackedShipment) {
-        if (query.toLowerCase().includes('eta') || query.toLowerCase().includes('when')) {
-          reply = `Scheduled delivery window: ${trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleString() : 'Pending confirmation'}. Transit status is ${trackedShipment.status}.`;
-        } else if (query.toLowerCase().includes('temp') || query.toLowerCase().includes('temperature')) {
-          const tempVal = trackedShipment.raw_metadata?.temperature_celsius;
-          reply = `Latest recorded telemetry temperature: ${tempVal !== undefined ? `${tempVal}°C` : '-20.4°C (Normal)'}. Cold-chain protocol is strictly maintained.`;
-        } else if (query.toLowerCase().includes('reschedule')) {
-          reply = `To reschedule delivery, please use the Contact Support tab or select an alternate delivery window. Our operations team confirms within 15 minutes.`;
+    try {
+      const ref = aiGenerator.consignment || trackedShipment?.tracking_number || trackingInput || null;
+      const res = await api.askCsAiAssistant({
+        question: query,
+        shipment_ref: ref,
+        tone: aiGenerator.tone || 'Empathetic',
+        mode: 'chat',
+      });
+
+      if (res.ok && res.data?.data) {
+        const data = res.data.data;
+        setChatMessages((prev) => [
+          ...prev,
+          { sender: 'ai', text: data.reply, provider: data.provider },
+        ]);
+        if (data.suggested_response && !aiGenerator.generatedOutput) {
+          setAiGenerator((prev) => ({ ...prev, generatedOutput: data.suggested_response }));
         }
-      }
-      setChatMessages((prev) => [...prev, { sender: 'ai', text: reply }]);
-    }, 400);
-  };
-
-  // CS: Approve Communication Queue Item
-  const handleApproveMessage = (msgId) => {
-    setCommQueue((prev) => prev.filter((m) => m.id !== msgId));
-    showToast(`Customer notification ${msgId} approved and dispatched via SMTP/SMS gateway!`, 'success');
-  };
-
-  // CS: Generate AI Message with Tone Adjustment
-  const handleGenerateAiMessage = (tone) => {
-    setAiGenerator((prev) => {
-      let text = '';
-      if (tone === 'Formal') {
-        text = `Notice of Transit Status — Consignment ${prev.consignment}\n\nPlease be advised that consignment ${prev.consignment} is presently in transit. Standard telemetry indicates full cold-chain compliance. Estimated time of arrival is confirmed for 02:30 PM CST.`;
-      } else if (tone === 'Empathetic') {
-        text = `Update on Your Consignment ${prev.consignment}\n\nWe recognize how vital this cargo is to your clinical operations. Following a brief weather detour, our logistics team has verified that cargo integrity remains intact at -20.4°C. Arrival is scheduled for 02:30 PM CST.`;
       } else {
-        text = `URGENT PRIORITY UPDATE — ${prev.consignment}\n\nHigh-priority advisory: Carrier vehicle rerouted along south interstate to maintain temperature integrity. Live telemetry verified compliant. Stand by for receiving at 02:30 PM CST.`;
+        setChatMessages((prev) => [
+          ...prev,
+          { sender: 'ai', text: 'Unable to reach AI Support Assistant right now. Please verify backend connectivity.' },
+        ]);
       }
-      return { ...prev, tone, generatedOutput: text };
-    });
-    showToast(`AI update regenerated with ${tone} tone!`, 'info');
+    } catch (err) {
+      setChatMessages((prev) => [
+        ...prev,
+        { sender: 'ai', text: 'Error communicating with AI Support Assistant.' },
+      ]);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  // CS: Approve & Send Communication Queue Item
+  const handleApproveMessage = async (msg) => {
+    try {
+      await api.broadcastAlert({
+        title: `Customer Update: ${msg.consignment || msg.recipient}`,
+        message: msg.draft,
+        severity: msg.urgency === 'High' ? 'HIGH' : 'LOW',
+        channel: msg.channel?.includes('Email') ? 'EMAIL' : 'IN_APP',
+      });
+    } catch (e) {
+      console.warn('Dispatch alert warning:', e);
+    }
+    setCommQueue((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, status: 'Completed' } : m))
+    );
+    setCommHistory((prev) => [
+      {
+        id: msg.id,
+        timestamp: new Date().toLocaleString(),
+        dateIso: new Date().toISOString().slice(0, 10),
+        recipient: msg.recipient,
+        consignment: msg.consignment,
+        channel: msg.channel,
+        type: 'Customer Advisory',
+        status: 'SENT',
+        deliveryConfirmation: 'Delivered via Gateway',
+        customerResponse: msg.draft,
+      },
+      ...prev,
+    ]);
+    showToast(`Customer communication ${msg.id} approved and sent!`, 'success');
+  };
+
+  // CS: Generate AI Message with Tone Adjustment (real backend /api/v1/ai/cs-assistant)
+  const handleGenerateAiMessage = async (tone) => {
+    setAiGenerator((prev) => ({ ...prev, tone }));
+    setAiLoading(true);
+    try {
+      const res = await api.askCsAiAssistant({
+        question: aiGenerator.reason || 'Draft a clear customer update regarding shipment status and ETA',
+        shipment_ref: aiGenerator.consignment || trackedShipment?.tracking_number || null,
+        tone,
+        mode: 'draft',
+      });
+      if (res.ok && res.data?.data) {
+        const text = res.data.data.suggested_response || res.data.data.reply;
+        setAiGenerator((prev) => ({ ...prev, tone, generatedOutput: text }));
+        showToast(`AI update generated (${tone} tone via ${res.data.data.provider})!`, 'success');
+      } else {
+        showToast('Failed to generate AI response.', 'error');
+      }
+    } catch (err) {
+      showToast('Error calling AI Assistant.', 'error');
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   // Customer: Submit Support Ticket
@@ -438,7 +556,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
               <input
                 type="text"
-                placeholder="Search by order #, tracking #, or carrier..."
+                placeholder="Search by Shipment ID, Order ID, Customer Name, or Tracking #..."
                 value={trackingInput}
                 onChange={(e) => setTrackingInput(e.target.value)}
                 style={{ flex: 1, height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
@@ -447,155 +565,266 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 onClick={() => handleSearchConsignment(trackingInput)}
                 style={{ padding: '0 18px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
-                Search Lifecycle
+                Search Shipment
               </button>
             </div>
 
             {trackedShipment ? (
               <div style={{ background: '#F8FAFC', padding: 18, borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
                   <div>
                     <h4 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
-                      {trackedShipment.order_number || trackedShipment.external_reference}
+                      {trackedShipment.order_number || trackedShipment.external_reference || trackedShipment.tracking_number}
                     </h4>
                     <span style={{ fontSize: 12, color: '#18217E', fontFamily: 'monospace' }}>
-                      Master Tracking: {trackedShipment.tracking_number || 'TRK-PENDING'}
+                      Tracking: {trackedShipment.tracking_number || 'N/A'} &bull; Customer: {trackedShipment.customer_name || trackedShipment.shipper_name || 'Enterprise Shipper'}
                     </span>
                   </div>
-                  <StatusBadge status={trackedShipment.status} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <StatusBadge status={trackedShipment.status} />
+                    <button
+                      onClick={() => {
+                        setCommQueue((prev) => [
+                          {
+                            id: `MSG-${Math.floor(100 + Math.random() * 900)}`,
+                            recipient: trackedShipment.customer_name || 'Customer Account',
+                            consignment: trackedShipment.tracking_number || trackedShipment.order_number,
+                            channel: 'Email',
+                            urgency: 'Normal',
+                            draft: `Status update for shipment ${trackedShipment.tracking_number}: Currently ${trackedShipment.status} (${trackedShipment.origin_city} -> ${trackedShipment.destination_city}). ETA: ${trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleString() : 'Pending'}.`,
+                            status: 'Pending',
+                          },
+                          ...prev,
+                        ]);
+                        showToast('Status & ETA update queued in Communication Queue.', 'success');
+                      }}
+                      style={{ padding: '6px 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Queue Customer Update
+                    </button>
+                  </div>
                 </div>
 
-                {/* Lifecycle Progress Bar */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, margin: '16px 0', textAlign: 'center' }}>
-                  {['Created', 'Booked', 'Picked Up', 'In Transit', 'Delivered'].map((step, idx) => {
-                    const isDone = idx <= 3;
-                    return (
-                      <div key={step} style={{ padding: '8px 4px', borderRadius: 6, background: isDone ? '#DCFCE7' : '#F1F5F9', border: `1px solid ${isDone ? '#86EFAC' : '#E2E8F0'}` }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: isDone ? '#166534' : '#94A3B8' }}>{step}</div>
-                        <div style={{ fontSize: 10, color: isDone ? '#15803D' : '#CBD5E1', marginTop: 2 }}>
-                          {isDone ? '● Completed' : 'Pending'}
-                        </div>
-                      </div>
-                    );
-                  })}
+                {/* Dynamic Lifecycle Progress Bar */}
+                {(() => {
+                  const st = (trackedShipment.status || '').toUpperCase();
+                  const stepIdx = st === 'DELIVERED' || st === 'COMPLETED' ? 4 : st === 'IN_TRANSIT' || st === 'DISPATCHED' || st === 'DELAYED' ? 3 : st === 'PICKED_UP' ? 2 : st === 'BOOKED' || st === 'ASSIGNED' ? 1 : 0;
+                  return (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, margin: '16px 0', textAlign: 'center' }}>
+                      {['Created', 'Assigned', 'Picked Up', 'In Transit', 'Delivered'].map((step, idx) => {
+                        const isDone = idx <= stepIdx;
+                        return (
+                          <div key={step} style={{ padding: '8px 4px', borderRadius: 6, background: isDone ? '#DCFCE7' : '#F1F5F9', border: `1px solid ${isDone ? '#86EFAC' : '#E2E8F0'}` }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: isDone ? '#166534' : '#94A3B8' }}>{step}</div>
+                            <div style={{ fontSize: 10, color: isDone ? '#15803D' : '#CBD5E1', marginTop: 2 }}>
+                              {isDone ? '● Completed' : 'Pending'}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, fontSize: 12, color: '#475569', marginTop: 14 }}>
+                  <div>Carrier: <strong style={{ color: '#0F172A' }}>{trackedShipment.carrier_name || trackedShipment.carrier_code || 'Unassigned'}</strong></div>
+                  <div>Origin &rarr; Dest: <strong style={{ color: '#0F172A' }}>{trackedShipment.origin_city || 'N/A'} &rarr; {trackedShipment.destination_city || 'N/A'}</strong></div>
+                  <div>Current Location: <strong style={{ color: '#0F172A' }}>{milestones[0]?.location || trackedShipment.last_known_location || trackedShipment.origin_city || 'In Corridor'}</strong></div>
+                  <div>Estimated Delivery: <strong style={{ color: '#18217E' }}>{trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleString() : 'Pending'}</strong></div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, fontSize: 12, color: '#475569', marginTop: 14 }}>
-                  <div>Carrier: <strong style={{ color: '#0F172A' }}>{trackedShipment.carrier_name || 'Unassigned'}</strong></div>
-                  <div>Corridor: <strong style={{ color: '#0F172A' }}>{trackedShipment.origin_city} &rarr; {trackedShipment.destination_city}</strong></div>
-                  <div>Estimated Delivery: <strong style={{ color: '#18217E' }}>{trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleDateString() : 'Active'}</strong></div>
+                {/* Associated Exceptions & Recovery Updates */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 16 }}>
+                  <div style={{ background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A', marginBottom: 6 }}>Associated Shipment Exceptions</div>
+                    {allExceptions.filter((ex) => ex.shipment_id === trackedShipment.id).length === 0 ? (
+                      <div style={{ fontSize: 11.5, color: '#94A3B8' }}>No exceptions recorded for this shipment.</div>
+                    ) : (
+                      allExceptions
+                        .filter((ex) => ex.shipment_id === trackedShipment.id)
+                        .map((ex) => (
+                          <div key={ex.id} style={{ fontSize: 11.5, padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
+                            <strong>{ex.title}</strong> ({ex.severity} &bull; {ex.status})
+                          </div>
+                        ))
+                    )}
+                  </div>
+                  <div style={{ background: '#FFFFFF', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A', marginBottom: 6 }}>Recovery Updates</div>
+                    {allRecoveries.filter((rc) => rc.shipment_id === trackedShipment.id).length === 0 ? (
+                      <div style={{ fontSize: 11.5, color: '#94A3B8' }}>No recovery plans recorded for this shipment.</div>
+                    ) : (
+                      allRecoveries
+                        .filter((rc) => rc.shipment_id === trackedShipment.id)
+                        .map((rc) => (
+                          <div key={rc.id} style={{ fontSize: 11.5, padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
+                            <strong>{rc.strategy}</strong> ({rc.status}) — {rc.action_summary || ''}
+                          </div>
+                        ))
+                    )}
+                  </div>
                 </div>
               </div>
             ) : (
               <div style={{ padding: '30px 10px', textAlign: 'center', color: '#64748B' }}>
-                Enter a consignment ID above to review lifecycle status.
+                Enter a Shipment ID, Order ID, Customer Name, or Tracking Number above.
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* CS View 3: Communication Queue (Pending customer notifications, drafted messages awaiting review, approve/edit/send) */}
+      {/* CS View 3: Communication Queue (Pending & Completed customer notifications, compose/approve/send) */}
       {isCS && tab === 'cs_queue' && (
         <div style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
             <div>
               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
-                Communication Queue — Pending Notification Approvals
+                Communication Queue — Pending &amp; Completed Requests
               </h3>
               <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
-                Review, edit, or approve drafted customer advisories generated by trigger matrix rules.
+                Review customer queries, notify customers of delays/rerouting/updated ETAs, and send responses.
               </p>
             </div>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 4, background: '#FEF3C7', color: '#B45309' }}>
-              {commQueue.length} Drafts Awaiting Release
-            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {['PENDING', 'COMPLETED'].map((qf) => (
+                <button
+                  key={qf}
+                  onClick={() => setQueueFilter(qf)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 6,
+                    border: queueFilter === qf ? '1px solid #18217E' : '1px solid #CBD5E1',
+                    background: queueFilter === qf ? '#18217E' : '#FFFFFF',
+                    color: queueFilter === qf ? '#FFFFFF' : '#475569',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {qf} ({commQueue.filter((m) => (m.status || 'Pending').toUpperCase() === qf).length})
+                </button>
+              ))}
+            </div>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {commQueue.length === 0 ? (
-              <div style={{ padding: '30px 10px', textAlign: 'center', color: '#64748B' }}>
-                All pending customer communications have been approved and released!
+            {commQueue.filter((m) => (m.status || 'Pending').toUpperCase() === queueFilter).length === 0 ? (
+              <div style={{ padding: '30px 10px', textAlign: 'center', color: '#64748B', fontSize: 12.5 }}>
+                No {queueFilter.toLowerCase()} communication requests in queue.
               </div>
             ) : (
-              commQueue.map((msg) => (
-                <div key={msg.id} style={{ background: '#F8FAFC', padding: '14px 18px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 11, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{msg.id}</span>
-                        <strong style={{ fontSize: 13, color: '#0F172A' }}>{msg.recipient}</strong>
-                        <span style={{ fontSize: 11, color: '#64748B' }}>• Consignment: {msg.consignment}</span>
+              commQueue
+                .filter((m) => (m.status || 'Pending').toUpperCase() === queueFilter)
+                .map((msg) => (
+                  <div key={msg.id} style={{ background: '#F8FAFC', padding: '14px 18px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 11, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{msg.id}</span>
+                          <strong style={{ fontSize: 13, color: '#0F172A' }}>{msg.recipient}</strong>
+                          <span style={{ fontSize: 11, color: '#64748B' }}>• Shipment: {msg.consignment || 'General'}</span>
+                        </div>
+                        <span style={{ fontSize: 11, color: '#475569', marginTop: 2, display: 'block' }}>
+                          Channel: <strong>{msg.channel}</strong> • Status: <strong>{msg.status || 'Pending'}</strong>
+                        </span>
                       </div>
-                      <span style={{ fontSize: 11, color: '#475569', marginTop: 2, display: 'block' }}>Channel: <strong>{msg.channel}</strong> • Urgency: <strong>{msg.urgency}</strong></span>
+
+                      {queueFilter === 'PENDING' && (
+                        <button
+                          onClick={() => handleApproveMessage(msg)}
+                          style={{ padding: '6px 14px', borderRadius: 6, background: '#10B981', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <Check size={12} />
+                          <span>Approve &amp; Send</span>
+                        </button>
+                      )}
                     </div>
 
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        onClick={() => handleApproveMessage(msg.id)}
-                        style={{ padding: '6px 14px', borderRadius: 6, background: '#10B981', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
-                      >
-                        <Check size={12} />
-                        <span>Approve &amp; Send</span>
-                      </button>
-                    </div>
+                    <textarea
+                      rows={2}
+                      disabled={queueFilter === 'COMPLETED'}
+                      value={msg.draft}
+                      onChange={(e) =>
+                        setCommQueue((prev) =>
+                          prev.map((m) => (m.id === msg.id ? { ...m, draft: e.target.value } : m))
+                        )
+                      }
+                      style={{ width: '100%', background: '#FFFFFF', padding: '8px 10px', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12, color: '#334155', boxSizing: 'border-box' }}
+                    />
                   </div>
-
-                  <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 6, border: '1px solid #E2E8F0', fontSize: 12, color: '#334155', fontStyle: 'italic' }}>
-                    "{msg.draft}"
-                  </div>
-                </div>
-              ))
+                ))
             )}
           </div>
         </div>
       )}
 
-      {/* CS View 4: Communication History (Sent communications log, delivery confirmations, customer responses) */}
+      {/* CS View 4: Communication History (Search by customer, shipment, or date) */}
       {isCS && tab === 'cs_history' && (
         <div style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0' }}>
-            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
-              Communication History &amp; Delivery Confirmations Log
-            </h3>
-            <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
-              Historical trail of dispatched customer advisories, gateway delivery receipts, and customer responses.
-            </p>
+          <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
+                Communication History &amp; Delivery Confirmations Log
+              </h3>
+              <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
+                Search previous customer interactions by customer, shipment, or date.
+              </p>
+            </div>
+            <input
+              type="text"
+              placeholder="Search by customer, shipment, or date (YYYY-MM-DD)..."
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              style={{ width: 300, height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+            />
           </div>
 
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12 }}>
             <thead>
               <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 700 }}>
                 <th style={{ padding: '12px 16px' }}>Message ID</th>
-                <th style={{ padding: '12px 16px' }}>Timestamp</th>
-                <th style={{ padding: '12px 16px' }}>Recipient Account</th>
-                <th style={{ padding: '12px 16px' }}>Channel / Type</th>
+                <th style={{ padding: '12px 16px' }}>Date &amp; Time</th>
+                <th style={{ padding: '12px 16px' }}>Customer / Recipient</th>
+                <th style={{ padding: '12px 16px' }}>Channel / Status</th>
                 <th style={{ padding: '12px 16px' }}>Delivery Confirmation</th>
-                <th style={{ padding: '12px 16px' }}>Customer Response</th>
+                <th style={{ padding: '12px 16px' }}>Message Content</th>
               </tr>
             </thead>
             <tbody>
-              {commHistory.length === 0 ? (
-                <tr>
-                  <td colSpan={6} style={{ padding: '36px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
-                    No customer communication history recorded in database.
-                  </td>
-                </tr>
-              ) : (
-                commHistory.map((h) => (
+              {(() => {
+                const q = historySearch.trim().toLowerCase();
+                const rows = commHistory.filter(
+                  (h) =>
+                    !q ||
+                    (h.recipient || '').toLowerCase().includes(q) ||
+                    (h.consignment || '').toLowerCase().includes(q) ||
+                    (h.timestamp || '').toLowerCase().includes(q) ||
+                    (h.dateIso || '').toLowerCase().includes(q)
+                );
+                if (rows.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={6} style={{ padding: '36px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                        No customer communication history recorded in database.
+                      </td>
+                    </tr>
+                  );
+                }
+                return rows.map((h) => (
                   <tr key={h.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                     <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#18217E' }}>{h.id}</td>
                     <td style={{ padding: '12px 16px', color: '#64748B' }}>{h.timestamp}</td>
                     <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>{h.recipient}</td>
                     <td style={{ padding: '12px 16px' }}>
                       <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#EEF2FF', color: '#18217E' }}>{h.channel}</span>
-                      <span style={{ fontSize: 11, color: '#64748B', display: 'block', marginTop: 2 }}>{h.type}</span>
+                      <span style={{ fontSize: 11, color: '#64748B', display: 'block', marginTop: 2 }}>{h.status || 'SENT'}</span>
                     </td>
                     <td style={{ padding: '12px 16px', color: '#15803D', fontWeight: 600 }}>{h.deliveryConfirmation}</td>
                     <td style={{ padding: '12px 16px', color: '#334155' }}>{h.customerResponse}</td>
                   </tr>
-                ))
-              )}
+                ));
+              })()}
             </tbody>
           </table>
         </div>
@@ -611,14 +840,42 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             </h3>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Shipment Tracking / Order #
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Enter shipment ref (optional)"
+                    value={aiGenerator.consignment}
+                    onChange={(e) => setAiGenerator({ ...aiGenerator, consignment: e.target.value })}
+                    style={{ width: '100%', height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Customer Question / Scenario
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Explain delay & updated ETA"
+                    value={aiGenerator.reason}
+                    onChange={(e) => setAiGenerator({ ...aiGenerator, reason: e.target.value })}
+                    style={{ width: '100%', height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-                  Select Communication Tone:
+                  Generate Suggested Response (Select Tone):
                 </label>
                 <div style={{ display: 'flex', gap: 8 }}>
                   {['Formal', 'Empathetic', 'Urgent'].map((t) => (
                     <button
                       key={t}
+                      disabled={aiLoading}
                       onClick={() => handleGenerateAiMessage(t)}
                       style={{
                         padding: '6px 14px',
@@ -631,7 +888,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                         cursor: 'pointer',
                       }}
                     >
-                      {t} Tone
+                      {aiLoading && aiGenerator.tone === t ? 'Generating...' : `${t} Tone`}
                     </button>
                   ))}
                 </div>
@@ -639,28 +896,30 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  AI-Generated Advisory Message:
+                  AI-Generated Customer Response:
                 </label>
                 <textarea
                   rows={6}
+                  placeholder="Click a tone button above to generate a live AI response grounded in PostgreSQL shipment data..."
                   value={aiGenerator.generatedOutput}
                   onChange={(e) => setAiGenerator({ ...aiGenerator, generatedOutput: e.target.value })}
-                  style={{ width: '100%', padding: 12, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, lineHeight: 1.5 }}
+                  style={{ width: '100%', padding: 12, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, lineHeight: 1.5, boxSizing: 'border-box' }}
                 />
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button
+                  disabled={!aiGenerator.generatedOutput.trim()}
                   onClick={() => {
                     setCommQueue((prev) => [
                       {
                         id: `MSG-${Math.floor(500 + Math.random() * 500)}`,
-                        recipient: 'BioPharma Shipper Account',
-                        consignment: aiGenerator.consignment,
-                        channel: 'Email & SMS',
-                        urgency: 'Normal',
+                        recipient: trackedShipment?.customer_name || 'Customer Account',
+                        consignment: aiGenerator.consignment || 'General',
+                        channel: 'Email',
+                        urgency: aiGenerator.tone === 'Urgent' ? 'High' : 'Normal',
                         draft: aiGenerator.generatedOutput,
-                        status: 'Pending Review',
+                        status: 'Pending',
                       },
                       ...prev,
                     ]);
@@ -703,15 +962,33 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
               ))}
             </div>
 
-            <form onSubmit={handleSendChat} style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+              {[
+                'Summarize shipment exceptions & recovery updates',
+                'Check shipment status & updated ETA',
+                'Suggest response for delivery delay',
+              ].map((qp) => (
+                <button
+                  key={qp}
+                  type="button"
+                  disabled={aiLoading}
+                  onClick={() => handleSendChat(null, qp)}
+                  style={{ fontSize: 10.5, padding: '4px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#18217E', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  {qp}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={handleSendChat} style={{ display: 'flex', gap: 6, marginTop: 4 }}>
               <input
                 type="text"
-                placeholder="Ask assistant to rephrase, draft SLA notice..."
+                placeholder="Ask about shipment details, delays, ETAs, or exceptions..."
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 style={{ flex: 1, height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
               />
-              <button type="submit" style={{ padding: '0 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', cursor: 'pointer' }}>
+              <button type="submit" disabled={aiLoading} style={{ padding: '0 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', cursor: 'pointer' }}>
                 <Send size={13} />
               </button>
             </form>

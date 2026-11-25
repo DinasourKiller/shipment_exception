@@ -18,6 +18,8 @@ from app.modules.ai.schemas import (
     AIHealthResponse,
     AIRecoveryRecommendationResponse,
     AIRootCauseResponse,
+    CSAssistantRequest,
+    CSAssistantResponse,
 )
 from app.modules.ai.service import AIService
 from app.modules.authentication.models import User
@@ -109,5 +111,26 @@ async def draft_customer_communication(
         success=True,
         data=result,
         message="Customer advisory communication drafted successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/cs-assistant",
+    response_model=ApiResponse[CSAssistantResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Customer Service AI Support Assistant",
+    description="Answers shipment/exception/ETA questions and drafts tone-adjusted customer responses using live PostgreSQL context.",
+)
+async def cs_support_assistant(
+    payload: CSAssistantRequest,
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[CSAssistantResponse]:
+    result = await service.answer_cs_query(payload)
+    return ApiResponse(
+        success=True,
+        data=result,
+        message="AI Support Assistant response generated.",
         correlation_id=get_correlation_id(),
     )
