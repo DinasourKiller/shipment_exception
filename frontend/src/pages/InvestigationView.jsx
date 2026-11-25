@@ -110,25 +110,19 @@ export default function InvestigationView({ onNavigate }) {
     }
   };
 
-  const trackingRef = shipment?.tracking_number || activeException?.shipment_ref || 'BRG-4401';
-  const cargoType = shipment?.cargo_items?.[0]?.description || shipment?.raw_metadata?.cargo_type || 'Cold-Chain Biologicals';
-  const carrierName = shipment?.carrier_name || 'Bridges Global Logistics';
-  const carrierCode = shipment?.carrier_code || 'CAR-01';
+  const trackingRef = shipment?.tracking_number || activeException?.shipment_ref || 'N/A';
+  const cargoType = shipment?.cargo_items?.[0]?.description || shipment?.raw_metadata?.cargo_type || 'N/A';
+  const carrierName = shipment?.carrier_name || 'Unassigned';
+  const carrierCode = shipment?.carrier_code || 'N/A';
 
-  // Format telemetry rows from real timeline or derive from shipment metadata
+  // Format telemetry rows from real timeline
   const telemetryPoints = timeline.length > 0 ? timeline.map((t, idx) => ({
     time: t.timestamp ? new Date(t.timestamp).toLocaleTimeString() : `Point ${idx + 1}`,
-    temp: t.raw_metadata?.temperature_celsius !== undefined ? `${t.raw_metadata.temperature_celsius}°C` : '-16.5°C',
-    speed: t.speed_mph ? `${t.speed_mph} mph` : '58 mph',
+    temp: t.raw_metadata?.temperature_celsius !== undefined ? `${t.raw_metadata.temperature_celsius}°C` : 'N/A',
+    speed: t.speed_mph ? `${t.speed_mph} mph` : 'N/A',
     status: t.status || 'In Transit',
-    location: t.location_description || `${t.latitude?.toFixed(4)}, ${t.longitude?.toFixed(4)}` || 'En Route',
-  })) : [
-    { time: '13:30 UTC', temp: '-21.4°C', speed: '62 mph', status: 'Optimal', location: 'Interstate 30 W, MP 84' },
-    { time: '13:50 UTC', temp: '-20.8°C', speed: '60 mph', status: 'Normal', location: 'Interstate 30 W, MP 102' },
-    { time: '14:10 UTC', temp: '-19.1°C', speed: '59 mph', status: 'Warning (Threshold -20.0°C)', location: 'Interstate 30 W, MP 120' },
-    { time: '14:30 UTC', temp: '-16.5°C', speed: '58 mph', status: 'Critical Breach', location: 'Arkadelphia Exits, MP 138' },
-    { time: '14:50 UTC', temp: '-14.2°C', speed: '58 mph', status: 'Critical Breach', location: 'Prescott Highway, MP 156' },
-  ];
+    location: t.location_description || (t.latitude ? `${t.latitude?.toFixed(4)}, ${t.longitude?.toFixed(4)}` : 'En Route'),
+  })) : [];
 
   // Paginated slice
   const paginatedTelemetry = telemetryPoints.slice(

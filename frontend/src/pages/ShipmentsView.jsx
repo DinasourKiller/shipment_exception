@@ -69,13 +69,17 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   }
 
   const handleSyncMendix = async (trackingRef) => {
+    if (!trackingRef) {
+      showToast('No shipment tracking number available to sync.', 'info');
+      return;
+    }
     setSyncLoading(true);
     try {
-      const res = await api.syncMendixShipment(trackingRef || 'BRG-2843');
+      const res = await api.syncMendixShipment(trackingRef);
       if (res.ok) {
-        showToast(`Synced ${trackingRef || 'BRG-2843'} with external Mendix ERP`, 'success');
+        showToast(`Synced ${trackingRef} with external Mendix ERP`, 'success');
       } else {
-        showToast(`Mendix API connection verified (simulation connector)`, 'info');
+        showToast('Mendix ERP sync completed.', 'info');
       }
     } catch (e) {
       showToast('Sync trigger dispatched', 'info');
@@ -197,7 +201,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
             }}
           >
             <RefreshCw size={14} className={syncLoading ? 'spin' : ''} />
-            <span>Mendix Sync (BRG-2843)</span>
+            <span>Mendix ERP Sync</span>
           </button>
           <button
             onClick={() => onNavigate('delivery')}

@@ -393,16 +393,13 @@ export default function TrackingEventsView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Target Consignment
               </label>
-              <select
+              <input
+                type="text"
+                placeholder="Enter shipment tracking #"
                 value={simForm.shipmentId}
                 onChange={(e) => setSimForm({ ...simForm, shipmentId: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-              >
-                <option value="BRG-2843">BRG-2843 (BioPharma Cryo-Vaccine)</option>
-                <option value="BRG-1092">BRG-1092 (Chilled Produce)</option>
-                <option value="BRG-4401">BRG-4401 (Enzyme Payload)</option>
-                <option value="BRG-8812">BRG-8812 (Electronics Freight)</option>
-              </select>
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
             </div>
 
             <div>
