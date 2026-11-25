@@ -136,7 +136,7 @@ export default function CarriersView() {
         api.getResources(),
         api.getCarrierPerformance(),
         api.getShipments({ page_size: 100 }),
-        api.getUsers({ page_size: 200 }),
+        api.getUsers({ page_size: 100 }),
       ]);
 
       const existingUsers =
