@@ -26,16 +26,16 @@ export default function DispatcherPlanningView({ onNavigate }) {
 
   // Form parameters
   const [tenderParams, setTenderParams] = useState({
-    carrierId: 'CAR-01',
+    carrierId: '',
     carrierName: '',
     equipmentType: 'Refrigerated Standby Unit',
     reliefVehicle: '',
     assignedDriver: '',
-    spotRate: 1500,
-    detourMiles: 25,
-    transitDelayHours: 1.0,
+    spotRate: 0,
+    detourMiles: 0,
+    transitDelayHours: 0,
     rendezvousHub: '',
-    dispatchNotes: 'Automated mitigation plan formulated from live telemetry deviation.',
+    dispatchNotes: '',
   });
 
   // Load real active exceptions from backend
@@ -251,19 +251,15 @@ export default function DispatcherPlanningView({ onNavigate }) {
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Assigned Partner Carrier
                 </label>
-                <select
-                  value={tenderParams.carrierId}
+                <input
+                  type="text"
+                  placeholder="Enter carrier code or name"
+                  value={tenderParams.carrierName || tenderParams.carrierId}
                   onChange={(e) => {
-                    const id = e.target.value;
-                    const name = id === 'CAR-01' ? 'Bridges Global Logistics' : id === 'CAR-02' ? 'Continental Express' : 'Apex Intermodal';
-                    setTenderParams({ ...tenderParams, carrierId: id, carrierName: name });
+                    setTenderParams({ ...tenderParams, carrierId: e.target.value, carrierName: e.target.value });
                   }}
-                  style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                >
-                  <option value="CAR-01">CAR-01 — Bridges Global Logistics (Grade A)</option>
-                  <option value="CAR-02">CAR-02 — Continental Express (Grade A)</option>
-                  <option value="CAR-04">CAR-04 — Apex Intermodal Freight (Grade B)</option>
-                </select>
+                  style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
               </div>
 
               <div>

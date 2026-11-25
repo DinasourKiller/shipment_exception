@@ -236,7 +236,7 @@ export default function UsersView() {
       if (res.ok) {
         showToast(
           `User "${payload.full_name}" created (${selectedRoleObj?.name || 'Assigned'}). ${
-            inviteForm.send_welcome_email ? 'Welcome email & in-app notification dispatched!' : 'In-app notification created.'
+            inviteForm.send_welcome_email ? 'Welcome email with portal link dispatched!' : ''
           }`,
           'success'
         );
@@ -677,7 +677,7 @@ export default function UsersView() {
                 onChange={(e) => setInviteForm({ ...inviteForm, send_welcome_email: e.target.checked })}
                 style={{ width: 15, height: 15, accentColor: '#18217E', cursor: 'pointer' }}
               />
-              <span>Send welcome email &amp; credentials to user (plus in-app notification)</span>
+              <span>Send welcome email with portal link &amp; credentials to user</span>
             </label>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>

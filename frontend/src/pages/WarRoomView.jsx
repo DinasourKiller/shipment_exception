@@ -243,8 +243,8 @@ export default function WarRoomView({ onNavigate }) {
         await api.createRecoveryPlan({
           shipment_id: activeException.shipment_id,
           strategy: 'carrier_swap',
-          carrier_id: linkedShipment?.carrier_code || 'CAR-01',
-          rate: '$1,850.00',
+          carrier_id: linkedShipment?.carrier_code || 'UNASSIGNED',
+          rate: activeException?.estimated_loss ? `$${activeException.estimated_loss}` : 'TBD',
           notes: `War Room Consensus Quorum Authorized by ${voterName}: Emergency reroute directive.`,
         });
       }
@@ -267,7 +267,7 @@ export default function WarRoomView({ onNavigate }) {
   };
 
   // Derived Dynamic Data
-  const trackingNumber = linkedShipment?.tracking_number || activeException?.shipment_ref || 'BRG-4401';
+  const trackingNumber = linkedShipment?.tracking_number || activeException?.shipment_ref || 'N/A';
   const cargoDescription =
     linkedShipment?.cargo_items?.[0]?.description ||
     linkedShipment?.raw_metadata?.cargo_type ||

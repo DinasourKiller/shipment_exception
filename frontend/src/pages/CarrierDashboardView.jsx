@@ -30,8 +30,8 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
 
   // Execution Workspace State
   const [execState, setExecState] = useState({
-    driverName: 'Norman Reedus (DRV-01)',
-    vehiclePlate: 'TX-492-RFR (Tractor BG-12)',
+    driverName: '',
+    vehiclePlate: '',
     preTripChecks: {
       tires: true,
       brakes: true,
@@ -73,7 +73,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
     try {
       const res = await api.respondToCarrierProposal(planId, {
         decision: 'ACCEPTED',
-        response_notes: 'Bridges Global Logistics accepted emergency relief tender. Relief unit BG-12 assigned.',
+        response_notes: 'Carrier accepted emergency relief tender.',
       });
       showToast('Tender accepted! Status updated to DISPATCHED in PostgreSQL.', 'success');
       // Refresh list
@@ -106,7 +106,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
   // Confirm Gate Departure
   const handleConfirmDeparture = () => {
     setExecState((prev) => ({ ...prev, gateDeparted: true }));
-    showToast('Gate departure confirmed! Vehicle BG-12 is en route to Dallas Hub.', 'success');
+    showToast('Gate departure confirmed! Relief unit is en route.', 'success');
   };
 
   const paginatedTenders = tenders.slice((page - 1) * pageSize, page * pageSize);
@@ -118,13 +118,13 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-              Bridges Global Logistics &bull; Fleet Operations
+              {tenders[0]?.carrier_name || 'Carrier Partner'} &bull; Fleet Operations
             </h1>
             <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#DCFCE7', color: '#166534', border: '1px solid #BBF7D0' }}>
-              CAR-01 &bull; Active Fleet
+              Active Fleet
             </span>
             <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
-              ★ 4.9 Scorecard Rating
+              {tenders.length} Active Tenders
             </span>
           </div>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748B' }}>
@@ -457,7 +457,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
             <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12, color: '#334155', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div>Current Hub: <strong>{execState.currentLocation}</strong></div>
               <div>Assigned Target: <strong>{activeTender?.destination || 'Designated Regional Cross-Dock'}</strong></div>
-              <div>Telemetry Transceiver: <strong style={{ color: '#166534' }}>CalAmp LMU-3030 Active (1 ping/15s)</strong></div>
+              <div>Telemetry Transceiver: <strong style={{ color: '#166534' }}>{execState.gateDeparted ? 'GPS Telemetry Active' : 'Standby'}</strong></div>
               <div>Status: <strong style={{ color: execState.gateDeparted ? '#166534' : '#B45309' }}>{execState.gateDeparted ? 'In Relief Transit to Intercept Point' : 'Staged at Terminal'}</strong></div>
             </div>
 

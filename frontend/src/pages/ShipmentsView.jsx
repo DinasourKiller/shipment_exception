@@ -33,12 +33,12 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   const [pageSize, setPageSize] = useState(10);
 
   const [onboardForm, setOnboardForm] = useState({
-    tracking_number: 'BRG-5510',
-    customer: 'BioPharma Health Alliance',
-    commodity: 'Critical Cryo-Vaccine Consignment',
-    origin_city: 'Chicago',
-    destination_city: 'Dallas',
-    carrier_name: 'Apex Logistics',
+    tracking_number: '',
+    customer: '',
+    commodity: '',
+    origin_city: '',
+    destination_city: '',
+    carrier_name: '',
     target_temp: -20.0,
   });
 
@@ -180,8 +180,8 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
             <span>Onboard Manifest</span>
           </button>
           <button
-            onClick={() => handleSyncMendix('BRG-2843')}
-            disabled={syncLoading}
+            onClick={() => handleSyncMendix(shipments[0]?.tracking_number || '')}
+            disabled={syncLoading || shipments.length === 0}
             style={{
               padding: '8px 14px',
               borderRadius: 8,

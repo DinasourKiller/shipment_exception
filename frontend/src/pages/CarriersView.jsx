@@ -153,8 +153,8 @@ export default function CarriersView() {
         const rawShipments = shipRes.value.data.data.items || shipRes.value.data.data || [];
         const distinctCarriers = {};
         rawShipments.forEach((s) => {
-          const code = s.carrier_code || 'BRG-EXP';
-          const name = s.carrier_name || 'Bridges Global Logistics';
+          const code = s.carrier_code || 'UNASSIGNED';
+          const name = s.carrier_name || 'Unassigned Carrier';
           distinctCarriers[code] = distinctCarriers[code] || { code, name, count: 0 };
           distinctCarriers[code].count += 1;
         });
@@ -162,29 +162,23 @@ export default function CarriersView() {
           id: `CAR-0${idx + 1}`,
           code: c.code,
           name: c.name,
-          fleet_size: `${c.count * 20 + 40} Vehicles`,
-          rating: '4.8 / 5.0 (Grade A)',
+          fleet_size: `${c.count} Active Loads`,
+          rating: 'N/A',
           active_shipments: c.count,
           status: 'Active',
           contact: `Dispatcher ${c.code}`,
-          phone: `+1 (555) 019-${1020 + idx}`,
-          email: `dispatch@${(c.code || 'carrier').toLowerCase()}.corp`,
-          insurance: 'Verified ($2M Active Reefer & Freight)',
+          phone: 'N/A',
+          email: 'N/A',
+          insurance: 'Pending Verification',
         }));
       }
 
       setCarriers(items);
 
-      // Initialize sample documents for carriers
+      // Initialize empty compliance documents until uploaded
       const initialDocs = {};
       items.forEach((c) => {
-        initialDocs[c.id] = [
-          { name: 'Master Freight Service Agreement', type: 'Agreement', status: 'Active', expiry: '2027-12-31', verified: true },
-          { name: 'Service Level Agreement (SLA Tier 1)', type: 'SLA', status: 'Active', expiry: '2027-06-30', verified: true },
-          { name: '$2M Comprehensive Reefer & Cargo Insurance', type: 'Insurance', status: 'Active', expiry: '2027-09-15', verified: true },
-          { name: 'State Business Registration Certificate', type: 'Business Reg', status: 'Active', expiry: '2028-03-31', verified: true },
-          { name: 'DOT Transport Authority & Interstate Hazmat License', type: 'Transport License', status: 'Active', expiry: '2027-11-20', verified: true },
-        ];
+        initialDocs[c.id] = [];
       });
       setCarrierDocs(initialDocs);
     } catch (e) {
@@ -224,15 +218,10 @@ export default function CarriersView() {
 
     setCarriers((prev) => [newCarrierItem, ...prev]);
 
-    // Initialize documents for newly onboarded carrier
+    // Initialize empty documents for newly onboarded carrier
     setCarrierDocs((prev) => ({
       ...prev,
-      [nextId]: [
-        { name: 'Master Freight Service Agreement', type: 'Agreement', status: 'Active', expiry: '2027-12-31', verified: true },
-        { name: 'Service Level Agreement (SLA Tier 1)', type: 'SLA', status: 'Active', expiry: '2027-06-30', verified: true },
-        { name: 'State Business Registration Certificate', type: 'Business Reg', status: 'Active', expiry: '2028-03-31', verified: true },
-        { name: 'DOT Transport Authority & Interstate Hazmat License', type: 'Transport License', status: 'Active', expiry: '2027-11-20', verified: true },
-      ],
+      [nextId]: [],
     }));
 
     showToast(`Carrier partner "${newCarrierItem.name}" successfully onboarded and certified!`, 'success');

@@ -100,7 +100,7 @@ export default function TrackingEventsView({ onNavigate }) {
       if (msg.event === 'telemetry_ping' || msg.event === 'tracking_event') {
         const newEvt = {
           id: `EVT-${Math.floor(1000 + Math.random() * 9000)}`,
-          shipmentId: msg.data?.shipment_id || 'BRG-2843',
+          shipmentId: msg.data?.shipment_id || 'UNASSIGNED',
           eventType: msg.data?.event_type || 'GPS Ping',
           sourceSystem: 'GPS/Telematics',
           timestamp: new Date().toISOString(),

@@ -78,31 +78,16 @@ class UserService:
 
         role_label = ", ".join(assigned_role_names) if assigned_role_names else "Operator"
 
-        # 1. Create in-app welcome notification for the newly created user
-        try:
-            in_app_notif = Notification(
-                recipient_id=user.id,
-                recipient_email=user.email,
-                channel=NotificationChannel.IN_APP.value,
-                priority=NotificationPriority.MEDIUM.value,
-                title="Welcome to BRIDGES Control Tower",
-                message=f"Your operator account has been provisioned with role: {role_label}.",
-                status=NotificationStatus.SENT.value,
-            )
-            self.repo.session.add(in_app_notif)
-            await self.repo.session.flush()
-        except Exception as exc:
-            logger.warning(f"Could not create welcome in-app notification for {user.email}: {exc}")
-
-        # 2. Dispatch welcome email if requested and SMTP gateway is enabled
+        # Dispatch welcome email with portal link if requested and SMTP gateway is enabled
         if payload.send_welcome_email:
             try:
                 from app.modules.notifications.email_service import (
                     EmailService,
                     _send_smtp_sync,
-                    build_branded_email_html,
+                    render_corporate_html_email,
                 )
 
+                portal_url = "http://127.0.0.1:3000"
                 email_srv = EmailService(self.repo.session)
                 config = await email_srv.get_or_create_config()
                 if config.is_enabled and config.smtp_host:
@@ -110,19 +95,20 @@ class UserService:
                     body_text = (
                         f"Hello {user.full_name},\n\n"
                         f"Your BRIDGES Shipment Exception Control Tower account has been created.\n\n"
+                        f"Portal URL: {portal_url}\n"
                         f"Login Email: {user.email}\n"
                         f"Assigned Role: {role_label}\n"
                         f"Temporary Password: {payload.password}\n\n"
-                        f"Please sign in and update your password at your earliest convenience."
+                        f"Click the button below or visit {portal_url} to sign in and update your password."
                     )
-                    html_body = build_branded_email_html(
+                    html_body = render_corporate_html_email(
                         title="Operator Account Provisioned",
                         body_text=body_text,
-                        event_label="Account Onboarding",
-                        severity="MEDIUM",
+                        action_event="ACCOUNT_ONBOARDING",
                         context={
                             "carrierName": role_label,
                             "shipmentId": user.email,
+                            "actionUrl": portal_url,
                         },
                     )
                     ok, msg, _ = await asyncio.to_thread(
