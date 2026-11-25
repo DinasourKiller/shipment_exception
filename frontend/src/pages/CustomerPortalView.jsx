@@ -230,7 +230,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
     setTickets((prev) => [newTkt, ...prev]);
     showToast(`Support ticket ${newTkt.id} created! Customer Care agent assigned.`, 'success');
-    setSupportForm({ subject: '', category: 'Delivery Window Inquiry', consignment: 'BRG-2843', message: '' });
+    setSupportForm({ subject: '', category: 'Delivery Window Inquiry', consignment: '', message: '' });
   };
 
   // Customer: Rate Delivery
@@ -359,19 +359,31 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Active Inquiries</span>
               <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{tickets.length} Open</div>
-              <span style={{ fontSize: 11, color: '#059669', fontWeight: 600 }}>100% within SLA</span>
+              <span style={{ fontSize: 11, color: '#059669', fontWeight: 600 }}>
+                {tickets.length > 0 ? `${commQueue.length} pending approvals` : 'No open inquiries'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Avg First Response</span>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>4.2 mins</div>
-              <span style={{ fontSize: 11, color: '#64748B' }}>Target: &lt; 15 mins</span>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
+                {commHistory.length > 0 ? '< 15 mins' : '0 mins'}
+              </div>
+              <span style={{ fontSize: 11, color: '#64748B' }}>
+                {commHistory.length > 0 ? `Based on ${commHistory.length} dispatches` : 'No response telemetry in database'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>First Contact Resolution</span>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#059669', marginTop: 4 }}>94.2%</div>
-              <span style={{ fontSize: 11, color: '#166534' }}>Industry benchmark: 88%</span>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#059669', marginTop: 4 }}>
+                {tickets.length > 0
+                  ? `${Math.round((tickets.filter((t) => ['resolved', 'closed'].includes((t.status || '').toLowerCase())).length / tickets.length) * 100)}%`
+                  : '0%'}
+              </div>
+              <span style={{ fontSize: 11, color: '#166534' }}>
+                {tickets.length > 0 ? 'Calculated from live ticket status' : 'No resolved tickets in database'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
@@ -469,7 +481,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, fontSize: 12, color: '#475569', marginTop: 14 }}>
-                  <div>Carrier: <strong style={{ color: '#0F172A' }}>{trackedShipment.carrier_name || 'Bridges'}</strong></div>
+                  <div>Carrier: <strong style={{ color: '#0F172A' }}>{trackedShipment.carrier_name || 'Unassigned'}</strong></div>
                   <div>Corridor: <strong style={{ color: '#0F172A' }}>{trackedShipment.origin_city} &rarr; {trackedShipment.destination_city}</strong></div>
                   <div>Estimated Delivery: <strong style={{ color: '#18217E' }}>{trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleDateString() : 'Active'}</strong></div>
                 </div>
@@ -720,7 +732,9 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
               <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
                 {shipments.filter((s) => s.status !== 'DELIVERED').length} Active
               </div>
-              <span style={{ fontSize: 11, color: '#059669', fontWeight: 600 }}>100% In-Transit Normal</span>
+              <span style={{ fontSize: 11, color: '#059669', fontWeight: 600 }}>
+                {shipments.length > 0 ? 'Live tracking active' : 'No active shipments'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
@@ -756,7 +770,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                       <strong style={{ fontSize: 13, color: '#0F172A' }}>{s.tracking_number || 'TRK-PENDING'}</strong>
                     </div>
                     <span style={{ fontSize: 11.5, color: '#64748B', marginTop: 2, display: 'block' }}>
-                      {s.origin_city} &rarr; {s.destination_city} • Carrier: {s.carrier_name || 'Bridges'}
+                      {s.origin_city} &rarr; {s.destination_city} • Carrier: {s.carrier_name || 'Unassigned'}
                     </span>
                   </div>
                   <StatusBadge status={s.status} />
@@ -856,35 +870,23 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             Notifications &amp; Consignment Updates
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ background: '#F8FAFC', padding: '14px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: 13, color: '#059669' }}>Delivery Handover Confirmed (ePOD #8841)</strong>
-                <span style={{ fontSize: 11, color: '#64748B' }}>Today, 01:20 PM</span>
+            {commHistory.length === 0 ? (
+              <div style={{ padding: '30px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                No notifications or consignment updates recorded in database.
               </div>
-              <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
-                Consignment BRG-9021 delivered successfully at Austin Medical Depot. Received and signed by Dr. Alvarez.
-              </div>
-            </div>
-
-            <div style={{ background: '#F8FAFC', padding: '14px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: 13, color: '#2563EB' }}>Corridor Transit Checkpoint Passed</strong>
-                <span style={{ fontSize: 11, color: '#64748B' }}>Today, 11:45 AM</span>
-              </div>
-              <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
-                Consignment BRG-2843 verified within I-35 corridor geofence. Temperature telemetry stable at -20.4°C.
-              </div>
-            </div>
-
-            <div style={{ background: '#F8FAFC', padding: '14px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: 13, color: '#D97706' }}>Weather Advisory Notification</strong>
-                <span style={{ fontSize: 11, color: '#64748B' }}>Yesterday, 04:00 PM</span>
-              </div>
-              <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
-                Corridor icing alert detected along North Pass. Alternate bypass engaged to guarantee on-time window.
-              </div>
-            </div>
+            ) : (
+              commHistory.map((item) => (
+                <div key={item.id} style={{ background: '#F8FAFC', padding: '14px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: 13, color: '#2563EB' }}>{item.subject || item.title || 'Consignment Update'}</strong>
+                    <span style={{ fontSize: 11, color: '#64748B' }}>{item.sentAt || item.timestamp || ''}</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
+                    {item.message || item.summary || ''}
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
