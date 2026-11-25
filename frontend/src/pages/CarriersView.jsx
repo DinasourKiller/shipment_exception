@@ -576,9 +576,17 @@ export default function CarriersView() {
                 Document Compliance
               </span>
               <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-                100% Certified
+                {carriers.length > 0
+                  ? `${Math.round(
+                      (Object.values(carrierDocs).flat().filter((d) => d.verified).length /
+                        Math.max(1, Object.values(carrierDocs).flat().length)) *
+                        100
+                    )}% Certified`
+                  : '0%'}
               </div>
-              <span style={{ fontSize: 11, color: '#94A3B8' }}>Agreements, SLA &amp; Insurance</span>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>
+                {carriers.length > 0 ? 'Agreements & SLA Compliance' : 'No carrier documents in database'}
+              </span>
             </div>
 
             <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
@@ -586,9 +594,16 @@ export default function CarriersView() {
                 Average Safety Rating
               </span>
               <div style={{ fontSize: 22, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
-                4.8 / 5.0
+                {carriers.length > 0
+                  ? `${(
+                      carriers.reduce((sum, c) => sum + (parseFloat(c.rating) || 0), 0) /
+                      carriers.length
+                    ).toFixed(1)} / 5.0`
+                  : '0.0 / 5.0'}
               </div>
-              <span style={{ fontSize: 11, color: '#94A3B8' }}>Grade A compliance audit</span>
+              <span style={{ fontSize: 11, color: '#94A3B8' }}>
+                {carriers.length > 0 ? 'Computed from active carriers' : 'No safety audits recorded'}
+              </span>
             </div>
           </div>
 

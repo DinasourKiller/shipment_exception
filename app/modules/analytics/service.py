@@ -123,10 +123,10 @@ class AnalyticsService:
         crit_tot = data["critical_total"]
 
         compliance_rate = (
-            round(((tot - breached) / tot) * 100.0, 1) if tot > 0 else 100.0
+            round(((tot - breached) / tot) * 100.0, 1) if tot > 0 else 0.0
         )
         crit_compliance_rate = (
-            round((crit_adh / crit_tot) * 100.0, 1) if crit_tot > 0 else 100.0
+            round((crit_adh / crit_tot) * 100.0, 1) if crit_tot > 0 else 0.0
         )
 
         return SLAComplianceMetric(
@@ -134,7 +134,7 @@ class AnalyticsService:
             resolved_within_sla=resolved_within,
             breached_sla=breached,
             compliance_rate_pct=compliance_rate,
-            avg_resolution_hours=4.2,  # operational standard average
+            avg_resolution_hours=data.get("avg_resolution_hours", 0.0),
             critical_compliance_rate_pct=crit_compliance_rate,
         )
 

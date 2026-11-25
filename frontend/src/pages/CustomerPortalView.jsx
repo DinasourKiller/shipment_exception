@@ -376,8 +376,14 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Customer CSAT</span>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>4.8 / 5.0</div>
-              <span style={{ fontSize: 11, color: '#7C3AED' }}>98% positive shipper reviews</span>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED', marginTop: 4 }}>
+                {deliveryHistory.length > 0
+                  ? `${(deliveryHistory.reduce((acc, d) => acc + (d.rating || 5), 0) / deliveryHistory.length).toFixed(1)} / 5.0`
+                  : '0.0 / 5.0'}
+              </div>
+              <span style={{ fontSize: 11, color: '#7C3AED' }}>
+                {deliveryHistory.length > 0 ? `From ${deliveryHistory.length} verified deliveries` : 'No shipper reviews in database'}
+              </span>
             </div>
           </div>
 

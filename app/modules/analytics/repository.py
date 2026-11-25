@@ -135,6 +135,18 @@ class AnalyticsRepository:
                 )
             ).label("critical_adherent"),
             func.count(case((ShipmentException.severity == ExceptionSeverity.CRITICAL.value, 1), else_=None)).label("critical_total"),
+            func.coalesce(
+                func.avg(
+                    case(
+                        (
+                            ShipmentException.resolved_at.is_not(None),
+                            func.extract("epoch", ShipmentException.resolved_at - ShipmentException.created_at) / 3600.0,
+                        ),
+                        else_=None,
+                    )
+                ),
+                0.0,
+            ).label("avg_resolution_hours"),
         )
         row = (await self.session.execute(stmt)).one()
         return {
@@ -143,6 +155,7 @@ class AnalyticsRepository:
             "resolved_within_sla": row.resolved_within_sla,
             "critical_adherent": row.critical_adherent,
             "critical_total": row.critical_total,
+            "avg_resolution_hours": round(max(0.0, float(row.avg_resolution_hours or 0.0)), 1),
         }
 
     async def get_financial_exposure_data(self) -> Dict[str, Any]:

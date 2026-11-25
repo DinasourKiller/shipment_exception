@@ -351,10 +351,10 @@ export default function AnalyticsView({ onNavigate }) {
   }, [financialStats]);
 
   const complianceRate = useMemo(() => {
-    if (slaStats?.compliance_rate_pct !== undefined) {
+    if (slaStats && slaStats.total_exceptions > 0 && slaStats.compliance_rate_pct !== undefined) {
       return `${slaStats.compliance_rate_pct}%`;
     }
-    return '100.0%';
+    return '0.0%';
   }, [slaStats]);
 
   const avgResolutionHours = useMemo(() => {
