@@ -4,6 +4,8 @@ import Modal from '../components/common/Modal';
 import Pagination from '../components/common/Pagination';
 import {
   Truck,
+  Plane,
+  Ship,
   ShieldCheck,
   Phone,
   Mail,
@@ -65,7 +67,7 @@ export default function CarriersView() {
     contact: '',
     phone: '',
     email: '',
-    insurance: 'Verified ($2M Comprehensive Reefer)',
+    carrier_types: ['Ground'],
     corridors: 'Continental Corridors (US)',
   });
 
@@ -200,6 +202,10 @@ export default function CarriersView() {
       showToast('Please provide Carrier Name and Carrier Code', 'warning');
       return;
     }
+    if (!onboardForm.carrier_types || onboardForm.carrier_types.length === 0) {
+      showToast('Please select at least one transport mode (Ground, Air, or Water)', 'warning');
+      return;
+    }
 
     const nextId = `CAR-0${carriers.length + 1}`;
     const newCarrierItem = {
@@ -213,7 +219,7 @@ export default function CarriersView() {
       contact: onboardForm.contact || `Dispatcher ${onboardForm.code}`,
       phone: onboardForm.phone || '+1 (555) 019-2000',
       email: onboardForm.email || `dispatch@${onboardForm.code.toLowerCase()}.corp`,
-      insurance: onboardForm.insurance || 'Verified ($2M Comprehensive Reefer)',
+      carrier_types: onboardForm.carrier_types,
     };
 
     setCarriers((prev) => [newCarrierItem, ...prev]);
@@ -224,7 +230,6 @@ export default function CarriersView() {
       [nextId]: [
         { name: 'Master Freight Service Agreement', type: 'Agreement', status: 'Active', expiry: '2027-12-31', verified: true },
         { name: 'Service Level Agreement (SLA Tier 1)', type: 'SLA', status: 'Active', expiry: '2027-06-30', verified: true },
-        { name: '$2M Comprehensive Reefer & Cargo Insurance', type: 'Insurance', status: 'Active', expiry: '2027-09-15', verified: true },
         { name: 'State Business Registration Certificate', type: 'Business Reg', status: 'Active', expiry: '2028-03-31', verified: true },
         { name: 'DOT Transport Authority & Interstate Hazmat License', type: 'Transport License', status: 'Active', expiry: '2027-11-20', verified: true },
       ],
@@ -240,7 +245,7 @@ export default function CarriersView() {
       contact: '',
       phone: '',
       email: '',
-      insurance: 'Verified ($2M Comprehensive Reefer)',
+      carrier_types: ['Ground'],
       corridors: 'Continental Corridors (US)',
     });
   };
@@ -679,9 +684,26 @@ export default function CarriersView() {
                           <span style={{ color: '#64748B' }}>Live Assigned Shipments:</span>
                           <strong style={{ color: '#18217E', fontWeight: 700 }}>{c.active_shipments} active loads</strong>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                          <span style={{ color: '#64748B' }}>Insurance &amp; Coverage:</span>
-                          <span style={{ color: '#166534', fontWeight: 600 }}>{c.insurance}</span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                          <span style={{ color: '#64748B' }}>Transport Modes:</span>
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                            {(c.carrier_types && c.carrier_types.length > 0 ? c.carrier_types : ['Ground']).map((mode) => (
+                              <span
+                                key={mode}
+                                style={{
+                                  fontSize: 10.5,
+                                  fontWeight: 700,
+                                  padding: '2px 7px',
+                                  borderRadius: 4,
+                                  background: mode === 'Air' ? '#EFF6FF' : mode === 'Water' ? '#ECFEFF' : '#F0FDF4',
+                                  color: mode === 'Air' ? '#1D4ED8' : mode === 'Water' ? '#0E7490' : '#15803D',
+                                  border: `1px solid ${mode === 'Air' ? '#BFDBFE' : mode === 'Water' ? '#A5F3FC' : '#BBF7D0'}`,
+                                }}
+                              >
+                                {mode}
+                              </span>
+                            ))}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -950,7 +972,7 @@ export default function CarriersView() {
         >
           <form onSubmit={handleOnboardSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
-              Register a new partner carrier into the enterprise directory with verified insurance, fleet capacity, and dispatch email.
+              Register a new partner carrier into the enterprise directory with supported transport modes, fleet capacity, and dispatch contact.
             </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -1043,16 +1065,52 @@ export default function CarriersView() {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Insurance Endorsement &amp; Liability Coverage
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                Carrier Transport Modes Provided * <span style={{ fontWeight: 500, color: '#64748B' }}>(Select one or more)</span>
               </label>
-              <input
-                type="text"
-                placeholder="e.g. Verified ($2M Comprehensive Reefer & Cargo)"
-                value={onboardForm.insurance}
-                onChange={(e) => setOnboardForm({ ...onboardForm, insurance: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-              />
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                {[
+                  { id: 'Ground', label: 'Ground', desc: 'Road & Rail', Icon: Truck },
+                  { id: 'Air', label: 'Air', desc: 'Air Cargo', Icon: Plane },
+                  { id: 'Water', label: 'Water', desc: 'Ocean / Sea', Icon: Ship },
+                ].map(({ id, label, desc, Icon }) => {
+                  const isSelected = (onboardForm.carrier_types || []).includes(id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setOnboardForm((prev) => {
+                          const current = prev.carrier_types || [];
+                          const next = current.includes(id)
+                            ? current.filter((m) => m !== id)
+                            : [...current, id];
+                          return { ...prev, carrier_types: next };
+                        });
+                      }}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        border: `1.5px solid ${isSelected ? '#18217E' : '#CBD5E1'}`,
+                        background: isSelected ? '#EEF2FF' : '#FFFFFF',
+                        color: isSelected ? '#18217E' : '#334155',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        textAlign: 'left',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <Icon size={16} color={isSelected ? '#18217E' : '#64748B'} />
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.2 }}>{label}</div>
+                        <div style={{ fontSize: 10, color: isSelected ? '#4338CA' : '#64748B' }}>{desc}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
