@@ -15,6 +15,7 @@ import httpx
 
 from app.common.constants import CORRELATION_ID_HEADER
 from app.core.logging import get_correlation_id, get_logger
+from app.core.ssrf import validate_outbound_url
 from app.integrations.base.exceptions import (
     IntegrationAuthenticationException,
     IntegrationConnectionException,
@@ -52,7 +53,7 @@ class ResilientHttpClient:
         transport: Optional[httpx.AsyncBaseTransport] = None,
     ):
         self.system_name = system_name
-        self.base_url = base_url.rstrip("/")
+        self.base_url = validate_outbound_url(base_url, allow_private_dev=True).rstrip("/")
         self.default_headers = default_headers or {}
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
@@ -67,6 +68,7 @@ class ResilientHttpClient:
                 timeout=httpx.Timeout(self.timeout_seconds),
                 headers=self.default_headers,
                 transport=self.transport,
+                follow_redirects=False,
             )
         return self._client
 

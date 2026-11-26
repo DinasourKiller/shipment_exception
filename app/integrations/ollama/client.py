@@ -9,6 +9,7 @@ import httpx
 
 from app.config import get_settings
 from app.core.logging import get_logger
+from app.core.ssrf import validate_outbound_url
 
 logger = get_logger("control_tower.integrations.ollama")
 settings = get_settings()
@@ -24,7 +25,7 @@ class OllamaClient:
         timeout_seconds: Optional[float] = None,
         transport: Optional[httpx.AsyncBaseTransport] = None,
     ) -> None:
-        self.base_url = (base_url or settings.OLLAMA_BASE_URL).rstrip("/")
+        self.base_url = validate_outbound_url(base_url or settings.OLLAMA_BASE_URL, allow_private_dev=True).rstrip("/")
         self.model = model or settings.OLLAMA_MODEL
         self.timeout = timeout_seconds or float(settings.OLLAMA_TIMEOUT_SECONDS)
         self.transport = transport
@@ -33,7 +34,7 @@ class OllamaClient:
         """Verify connectivity to local Ollama server and check model availability."""
         url = f"{self.base_url}/api/tags"
         try:
-            async with httpx.AsyncClient(timeout=3.0, transport=self.transport) as client:
+            async with httpx.AsyncClient(timeout=3.0, transport=self.transport, follow_redirects=False) as client:
                 res = await client.get(url)
                 if res.status_code == 200:
                     models = [m.get("name") for m in res.json().get("models", [])]

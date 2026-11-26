@@ -135,6 +135,9 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires a non-default POSTGRES_PASSWORD.")
             if self.MENDIX_API_KEY.lower().startswith(insecure_prefixes):
                 raise ValueError("Production requires a non-default MENDIX_API_KEY.")
+            origins = self.ALLOWED_ORIGINS if isinstance(self.ALLOWED_ORIGINS, list) else [self.ALLOWED_ORIGINS]
+            if "*" in origins:
+                raise ValueError("Production CORS ALLOWED_ORIGINS cannot contain wildcard '*' with credentials.")
         return self
 
 

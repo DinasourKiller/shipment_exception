@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.constants import REFRESH_TOKEN_COOKIE_NAME
 from app.common.schemas import ApiResponse
 from app.config import Settings, get_settings
+from app.core.csrf import validate_same_origin_request
 from app.core.exceptions import (
     ConflictException,
     EntityNotFoundException,
@@ -248,11 +249,13 @@ async def login(
     description="Rotates opaque refresh token from HttpOnly cookie. Replaces old token and issues fresh JWT.",
 )
 async def refresh_token(
+    request: Request,
     response: Response,
     refresh_token: Optional[str] = Cookie(default=None, alias=REFRESH_TOKEN_COOKIE_NAME),
     service: AuthenticationService = Depends(get_auth_service),
     settings: Settings = Depends(get_app_settings),
 ) -> ApiResponse[TokenResponse]:
+    validate_same_origin_request(request, settings.ALLOWED_ORIGINS)
     if not refresh_token:
         raise UnauthorizedException("Refresh token cookie is missing.")
 
@@ -273,11 +276,13 @@ async def refresh_token(
     summary="Revoke session and clear refresh token cookie",
 )
 async def logout(
+    request: Request,
     response: Response,
     refresh_token: Optional[str] = Cookie(default=None, alias=REFRESH_TOKEN_COOKIE_NAME),
     service: AuthenticationService = Depends(get_auth_service),
     settings: Settings = Depends(get_app_settings),
 ) -> ApiResponse[MessageResponse]:
+    validate_same_origin_request(request, settings.ALLOWED_ORIGINS)
     await service.logout(refresh_token)
     _clear_refresh_token_cookie(response, settings)
 
