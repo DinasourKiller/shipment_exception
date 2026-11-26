@@ -255,12 +255,12 @@ class AuthenticationService:
 
         try:
             from app.modules.notifications.email_service import (
-                EmailConfigurationService,
+                EmailService,
                 _send_smtp_sync,
                 render_corporate_html_email,
             )
 
-            email_svc = EmailConfigurationService(self.repo.session)
+            email_svc = EmailService(self.repo.session)
             smtp_cfg = await email_svc.get_or_create_config()
             if smtp_cfg.is_enabled and smtp_cfg.smtp_host and smtp_cfg.sender_email:
                 subject = "Password Reset Request — BRIDGES Control Tower"
