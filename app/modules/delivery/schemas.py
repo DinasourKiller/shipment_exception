@@ -1,9 +1,16 @@
 """Delivery Management & Proof of Delivery (e-POD) Pydantic Schemas."""
 
+import re
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+_UNSAFE_SVG_PATTERN = re.compile(
+    r"(<\s*script\b|on\w+\s*=|javascript:|<\s*foreignobject\b|<\s*iframe\b|<\s*object\b|<\s*embed\b)",
+    re.IGNORECASE,
+)
 
 
 class DeliveryOtpGenerateResponse(BaseModel):
@@ -26,6 +33,25 @@ class PodSubmissionRequest(BaseModel):
     handover_latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0, description="GPS Latitude coordinate at handover point")
     handover_longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0, description="GPS Longitude coordinate at handover point")
     notes: Optional[str] = Field(default=None, max_length=1000, description="Delivery handover remarks or access codes")
+
+    @field_validator("recipient_signature_svg")
+    @classmethod
+    def sanitize_signature_svg(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        if _UNSAFE_SVG_PATTERN.search(v):
+            raise ValueError("Signature payload contains prohibited active or script content.")
+        return v
+
+    @field_validator("photo_url")
+    @classmethod
+    def validate_photo_url_scheme(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v == "":
+            return v
+        lowered = v.strip().lower()
+        if not (lowered.startswith("https://") or lowered.startswith("http://")):
+            raise ValueError("photo_url must use http:// or https:// scheme.")
+        return v.strip()
 
 
 class ProofOfDeliveryResponse(BaseModel):

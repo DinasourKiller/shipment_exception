@@ -168,19 +168,21 @@ class AnalyticsService:
             "Resolved_At",
         ])
 
+        from app.core.file_security import sanitize_csv_cell
+
         for exc, ship in records:
             writer.writerow([
-                str(exc.id),
-                ship.external_reference,
-                ship.order_number,
-                ship.carrier_code,
-                ship.carrier_name,
-                ship.transport_mode,
-                ship.origin_city,
-                ship.destination_city,
-                exc.exception_type,
-                exc.severity,
-                exc.status,
+                sanitize_csv_cell(str(exc.id)),
+                sanitize_csv_cell(ship.external_reference),
+                sanitize_csv_cell(ship.order_number),
+                sanitize_csv_cell(ship.carrier_code),
+                sanitize_csv_cell(ship.carrier_name),
+                sanitize_csv_cell(ship.transport_mode),
+                sanitize_csv_cell(ship.origin_city),
+                sanitize_csv_cell(ship.destination_city),
+                sanitize_csv_cell(exc.exception_type),
+                sanitize_csv_cell(exc.severity),
+                sanitize_csv_cell(exc.status),
                 "YES" if exc.is_sla_breached else "NO",
                 exc.sla_breach_at.isoformat() if exc.sla_breach_at else "",
                 exc.created_at.isoformat() if exc.created_at else "",

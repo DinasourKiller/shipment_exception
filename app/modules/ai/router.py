@@ -125,9 +125,9 @@ async def draft_customer_communication(
 async def cs_support_assistant(
     payload: CSAssistantRequest,
     service: AIService = Depends(get_ai_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permissions("exceptions:read")),
 ) -> ApiResponse[CSAssistantResponse]:
-    result = await service.answer_cs_query(payload)
+    result = await service.answer_cs_query(payload, current_user=current_user)
     return ApiResponse(
         success=True,
         data=result,

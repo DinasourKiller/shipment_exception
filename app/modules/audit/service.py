@@ -291,18 +291,20 @@ class AuditService:
             "Cryptographic Record SHA-256",
         ])
 
+        from app.core.file_security import sanitize_csv_cell
+
         for r in records:
             writer.writerow([
                 r.sequence_number,
                 r.created_at.isoformat(),
-                r.actor_email or "SYSTEM",
-                r.actor_role or "SYSTEM_DAEMON",
-                r.action,
-                r.resource_type,
-                r.resource_id,
-                str(r.diff_summary),
-                r.ip_address or "N/A",
-                r.correlation_id or "N/A",
+                sanitize_csv_cell(r.actor_email or "SYSTEM"),
+                sanitize_csv_cell(r.actor_role or "SYSTEM_DAEMON"),
+                sanitize_csv_cell(r.action),
+                sanitize_csv_cell(r.resource_type),
+                sanitize_csv_cell(r.resource_id),
+                sanitize_csv_cell(str(r.diff_summary)),
+                sanitize_csv_cell(r.ip_address or "N/A"),
+                sanitize_csv_cell(r.correlation_id or "N/A"),
                 r.prev_record_hash,
                 r.record_hash,
             ])

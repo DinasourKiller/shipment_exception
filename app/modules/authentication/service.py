@@ -101,6 +101,7 @@ class AuthenticationService:
                 user_agent=user_agent,
                 failure_reason="Invalid password",
             )
+            await self.repo.session.commit()
             raise UnauthorizedException("Invalid email or password.")
 
         # Password is valid - reset lock counters

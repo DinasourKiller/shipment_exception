@@ -5,10 +5,12 @@ time-bound OTP handshakes, delivery failure tracking, and exception auto-resolut
 """
 
 import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Dict, Optional
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, EntityNotFoundException, ValidationException
@@ -26,6 +28,10 @@ from app.modules.delivery.schemas import (
 
 logger = get_logger("control_tower.delivery.service")
 
+OTP_TTL_MINUTES = 10
+MAX_OTP_ATTEMPTS = 5
+_OTP_FAILED_ATTEMPTS: Dict[uuid.UUID, int] = {}
+
 
 class DeliveryService:
     """Core domain service for delivery management and e-POD reconciliation."""
@@ -40,7 +46,7 @@ class DeliveryService:
         return hashlib.sha256(f"{shipment_id}:{otp_code}".encode("utf-8")).hexdigest()
 
     async def generate_otp(self, shipment_id: uuid.UUID) -> DeliveryOtpGenerateResponse:
-        """Issue a 6-digit delivery release OTP valid for 30 minutes."""
+        """Issue a 6-digit delivery release OTP valid for 10 minutes."""
         shipment = await self.repository.get_shipment_by_id(shipment_id)
         if not shipment:
             raise EntityNotFoundException("Shipment", str(shipment_id))
@@ -48,16 +54,23 @@ class DeliveryService:
         if shipment.status == "DELIVERED":
             raise ValidationException("Shipment is already delivered; cannot issue new OTP.")
 
+        # Invalidate any prior unused OTPs for this shipment (single active OTP)
+        await self.session.execute(
+            update(DeliveryOtp)
+            .where(DeliveryOtp.shipment_id == shipment.id, DeliveryOtp.is_used.is_(False))
+            .values(is_used=True)
+        )
+
         # Generate 6-digit cryptographically secure numerical token
         plain_code = f"{secrets.randbelow(900000) + 100000}"
         otp_hash = self._hash_otp(shipment_id, plain_code)
-        expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=OTP_TTL_MINUTES)
 
         otp = DeliveryOtp(
             id=uuid.uuid4(),
             shipment_id=shipment.id,
             otp_hash=otp_hash,
-            otp_hint=plain_code,
+            otp_hint=f"***{plain_code[-2:]}",
             expires_at=expires_at,
             is_used=False,
             created_at=datetime.now(timezone.utc),
@@ -75,7 +88,7 @@ class DeliveryService:
             shipment_id=shipment.id,
             otp_code=plain_code,
             expires_at=expires_at,
-            expires_in_minutes=30,
+            expires_in_minutes=OTP_TTL_MINUTES,
         )
 
     async def submit_pod(
@@ -100,16 +113,26 @@ class DeliveryService:
         is_otp_verified = False
         otp_hash = None
 
-        # Validate OTP if provided
+        # Validate OTP if provided (single-use, constant-time, max 5 attempts)
         if request.otp_code:
             active_otp = await self.repository.get_latest_valid_otp(shipment_id)
             if not active_otp:
                 raise ValidationException("Invalid or expired delivery verification OTP.")
 
             computed_hash = self._hash_otp(shipment_id, request.otp_code)
-            if active_otp.otp_hash != computed_hash:
+            if not hmac.compare_digest(active_otp.otp_hash, computed_hash):
+                attempts = _OTP_FAILED_ATTEMPTS.get(active_otp.id, 0) + 1
+                _OTP_FAILED_ATTEMPTS[active_otp.id] = attempts
+                if attempts >= MAX_OTP_ATTEMPTS:
+                    await self.repository.mark_otp_used(active_otp)
+                    await self.session.commit()
+                    _OTP_FAILED_ATTEMPTS.pop(active_otp.id, None)
+                    raise ValidationException(
+                        "Delivery verification OTP invalidated after maximum failed attempts. Please request a new OTP."
+                    )
                 raise ValidationException("Invalid delivery verification OTP.")
 
+            _OTP_FAILED_ATTEMPTS.pop(active_otp.id, None)
             await self.repository.mark_otp_used(active_otp)
             is_otp_verified = True
             otp_hash = computed_hash

@@ -17,7 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.constants import REFRESH_TOKEN_COOKIE_NAME
 from app.common.schemas import ApiResponse
 from app.config import Settings, get_settings
-from app.core.exceptions import ConflictException, EntityNotFoundException, UnauthorizedException
+from app.core.exceptions import (
+    ConflictException,
+    EntityNotFoundException,
+    ForbiddenException,
+    UnauthorizedException,
+)
 from app.core.logging import get_correlation_id, get_logger
 from app.core.security import hash_password
 from app.database.connection import get_db_session
@@ -306,7 +311,6 @@ async def get_available_roles(
     priority_order = [
         "System Administrator",
         "Control Tower Analyst",
-        "Operations Manager",
         "Carrier",
         "Warehouse Supervisor",
         "Customer Service",
@@ -339,17 +343,20 @@ async def register(
     if existing:
         raise ConflictException(f"User with email '{clean_email}' already exists in database.")
 
-    # Find role
-    target_role_name = (payload.role_name or "Control Tower Analyst").strip()
-    role_stmt = select(Role).where(Role.name == target_role_name)
+    # Enforce server-side role assignment policy: public registration cannot assign privileged roles
+    requested_role = (payload.role_name or "Carrier").strip()
+    self_reg_allowed_roles = {"Carrier", "Customer"}
+    if requested_role not in self_reg_allowed_roles:
+        raise ForbiddenException(
+            "Self-registration cannot assign privileged roles. Please contact a System Administrator."
+        )
+
+    role_stmt = select(Role).where(Role.name == requested_role)
     role_res = await session.execute(role_stmt)
     role = role_res.scalar_one_or_none()
-
     if not role:
-        # Fallback to any valid role if exact name not matched
-        fallback_stmt = select(Role).limit(1)
-        fallback_res = await session.execute(fallback_stmt)
-        role = fallback_res.scalar_one_or_none()
+        fallback_stmt = select(Role).where(Role.name.in_(list(self_reg_allowed_roles))).limit(1)
+        role = (await session.execute(fallback_stmt)).scalar_one_or_none()
 
     # Hash password with Argon2id
     hashed_pwd = hash_password(payload.password)
@@ -369,7 +376,7 @@ async def register(
         await session.execute(insert(user_roles).values(user_id=new_user.id, role_id=role.id))
         await session.commit()
 
-    role_names = [role.name] if role else [target_role_name]
+    role_names = [role.name] if role else [requested_role]
     from datetime import datetime, timezone
     user_resp = UserResponse(
         id=new_user.id,

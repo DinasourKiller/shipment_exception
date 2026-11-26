@@ -306,9 +306,36 @@ def create_application() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Middleware Configuration (CORS outer, Deny-by-Default Auth, CorrelationId inner)
+    # Middleware Configuration (CORS outer, SecurityHeaders, Deny-by-Default Auth, CorrelationId inner)
     app.add_middleware(CorrelationIdMiddleware)
     app.add_middleware(DenyByDefaultAuthMiddleware)
+
+    @app.middleware("http")
+    async def security_headers_middleware(request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path or ""
+        is_docs = path.startswith(f"{settings.API_V1_PREFIX}/docs") or path.startswith(
+            f"{settings.API_V1_PREFIX}/redoc"
+        )
+        if not is_docs:
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'self'; "
+                "script-src 'self'; "
+                "style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: https:; "
+                "font-src 'self' data:; "
+                "connect-src 'self' ws: wss:; "
+                "object-src 'none'; "
+                "base-uri 'self'; "
+                "frame-ancestors 'none'; "
+                "form-action 'self'",
+            )
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        return response
 
     # Configure CORS
     allowed_origins = (

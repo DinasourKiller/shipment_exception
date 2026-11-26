@@ -502,17 +502,19 @@ class ClaimService:
             "Settled Date",
         ])
 
+        from app.core.file_security import sanitize_csv_cell
+
         for c in items:
             writer.writerow([
-                c.claim_number,
-                c.carrier_code,
-                c.carrier_name,
-                c.claim_type,
-                c.status,
+                sanitize_csv_cell(c.claim_number),
+                sanitize_csv_cell(c.carrier_code),
+                sanitize_csv_cell(c.carrier_name),
+                sanitize_csv_cell(c.claim_type),
+                sanitize_csv_cell(c.status),
                 f"{c.claimed_amount_usd:.2f}",
                 f"{c.assessed_penalty_usd:.2f}",
                 f"{c.settled_amount_usd:.2f}" if c.settled_amount_usd is not None else "",
-                c.dispute_reason or "",
+                sanitize_csv_cell(c.dispute_reason or ""),
                 f"{c.counter_offer_amount_usd:.2f}" if c.counter_offer_amount_usd is not None else "",
                 c.created_at.isoformat() if c.created_at else "",
                 c.deadline_date.isoformat() if c.deadline_date else "",
