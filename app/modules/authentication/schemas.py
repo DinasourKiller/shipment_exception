@@ -16,6 +16,8 @@ class LoginRequest(BaseModel):
 class RegisterRequest(BaseModel):
     """Credentials and profile required to register an account."""
 
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr = Field(..., description="Corporate email address")
     password: str = Field(..., min_length=8, description="User plaintext password (minimum 8 characters)")
     full_name: str = Field(..., min_length=2, description="Full name of user")

@@ -163,6 +163,10 @@ class Settings(BaseSettings):
             origins = self.ALLOWED_ORIGINS if isinstance(self.ALLOWED_ORIGINS, list) else [self.ALLOWED_ORIGINS]
             if "*" in origins:
                 raise ValueError("Production CORS ALLOWED_ORIGINS cannot contain wildcard '*' with credentials.")
+            if self.DEBUG:
+                raise ValueError("Production requires DEBUG=False.")
+            if not self.COOKIE_SECURE:
+                raise ValueError("Production requires COOKIE_SECURE=True for HTTPS cookies.")
         return self
 
 

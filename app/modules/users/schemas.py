@@ -11,6 +11,8 @@ from app.modules.roles.schemas import RoleResponse
 class UserCreateRequest(BaseModel):
     """Payload to create a new user account."""
 
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr = Field(..., description="User's unique email address")
     password: str = Field(..., min_length=8, description="Initial plaintext password (min 8 chars)")
     full_name: str = Field(..., min_length=2, max_length=255, description="User's full name")
@@ -22,6 +24,8 @@ class UserCreateRequest(BaseModel):
 
 class UserUpdateRequest(BaseModel):
     """Payload to update an existing user's profile and role assignments."""
+
+    model_config = ConfigDict(extra="forbid")
 
     full_name: Optional[str] = Field(default=None, min_length=2, max_length=255)
     email: Optional[EmailStr] = Field(default=None)

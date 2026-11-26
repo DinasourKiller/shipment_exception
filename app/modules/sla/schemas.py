@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class SLARuleCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     rule_code: str = Field(..., min_length=1, max_length=64, description="Unique SLA rule code (e.g. SLA-RULE-01)")
     name: str = Field(..., min_length=1, max_length=200)
     tier: str = Field(default="Tier 1 Strategic", max_length=64)
@@ -22,6 +24,8 @@ class SLARuleCreate(BaseModel):
 
 
 class SLARuleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: Optional[str] = Field(default=None, max_length=200)
     tier: Optional[str] = Field(default=None, max_length=64)
     modality: Optional[str] = Field(default=None, max_length=32)

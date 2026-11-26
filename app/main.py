@@ -297,9 +297,9 @@ def create_application() -> FastAPI:
         title=f"{settings.APP_NAME} API",
         version=settings.APP_VERSION,
         description=SWAGGER_DESCRIPTION,
-        openapi_url=f"{settings.API_V1_PREFIX}/openapi.json",
-        docs_url=f"{settings.API_V1_PREFIX}/docs",
-        redoc_url=f"{settings.API_V1_PREFIX}/redoc",
+        openapi_url=None if settings.is_production else f"{settings.API_V1_PREFIX}/openapi.json",
+        docs_url=None if settings.is_production else f"{settings.API_V1_PREFIX}/docs",
+        redoc_url=None if settings.is_production else f"{settings.API_V1_PREFIX}/redoc",
         openapi_tags=OPENAPI_TAGS,
         swagger_ui_parameters={
             "persistAuthorization": True,
@@ -348,6 +348,8 @@ def create_application() -> FastAPI:
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        if settings.is_production:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
 
     # Configure CORS
@@ -528,10 +530,11 @@ def create_application() -> FastAPI:
         realtime_router,
         prefix=f"{settings.API_V1_PREFIX}/realtime",
     )
-    app.include_router(
-        sandbox_router,
-        prefix=settings.API_V1_PREFIX,
-    )
+    if not settings.is_production:
+        app.include_router(
+            sandbox_router,
+            prefix=settings.API_V1_PREFIX,
+        )
     app.include_router(
         webhooks_router,
         prefix=f"{settings.API_V1_PREFIX}/webhooks",
@@ -550,26 +553,30 @@ def create_application() -> FastAPI:
         async def serve_react_app(full_path: str = ""):
             return FileResponse(os.path.join(frontend_dist, "index.html"))
 
-    # Web Testing Console routes
-    @app.get("/console", response_class=FileResponse, include_in_schema=False)
-    @app.get("/ui", response_class=FileResponse, include_in_schema=False)
-    @app.get("/test", response_class=FileResponse, include_in_schema=False)
-    async def serve_testing_console():
-        index_path = os.path.join(os.path.dirname(__file__), "static", "index.html")
-        return FileResponse(index_path)
+    if not settings.is_production:
+        # Web Testing Console routes (disabled in production)
+        @app.get("/console", response_class=FileResponse, include_in_schema=False)
+        @app.get("/ui", response_class=FileResponse, include_in_schema=False)
+        @app.get("/test", response_class=FileResponse, include_in_schema=False)
+        async def serve_testing_console():
+            index_path = os.path.join(os.path.dirname(__file__), "static", "index.html")
+            return FileResponse(index_path)
 
-    # Convenience Redirects to Swagger UI
-    @app.get("/", include_in_schema=False)
-    async def root_redirect():
-        return RedirectResponse(url="/console")
+        @app.get("/", include_in_schema=False)
+        async def root_redirect():
+            return RedirectResponse(url="/console")
 
-    @app.get("/docs", include_in_schema=False)
-    async def docs_redirect():
-        return RedirectResponse(url=f"{settings.API_V1_PREFIX}/docs")
+        @app.get("/docs", include_in_schema=False)
+        async def docs_redirect():
+            return RedirectResponse(url=f"{settings.API_V1_PREFIX}/docs")
 
-    @app.get("/redoc", include_in_schema=False)
-    async def redoc_redirect():
-        return RedirectResponse(url=f"{settings.API_V1_PREFIX}/redoc")
+        @app.get("/redoc", include_in_schema=False)
+        async def redoc_redirect():
+            return RedirectResponse(url=f"{settings.API_V1_PREFIX}/redoc")
+    else:
+        @app.get("/", include_in_schema=False)
+        async def prod_root_redirect():
+            return RedirectResponse(url="/app")
 
     return app
 

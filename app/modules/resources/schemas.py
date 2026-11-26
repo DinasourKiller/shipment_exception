@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class FleetResourceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     resource_code: str = Field(..., min_length=1, max_length=64, description="Unique asset or driver identifier")
     type: str = Field(default="Vehicle", description="Asset type: Vehicle or Driver")
     category: str = Field(default="Ground Unit", description="Category (Ground Unit, Air Unit, Sea Unit, Transport Driver)")
@@ -21,6 +23,8 @@ class FleetResourceCreate(BaseModel):
 
 
 class FleetResourceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     status: Optional[str] = Field(default=None, max_length=32)
     current_location: Optional[str] = Field(default=None, max_length=200)
     assigned_driver: Optional[str] = Field(default=None, max_length=200)

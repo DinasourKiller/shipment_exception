@@ -87,7 +87,19 @@ async def create_resource(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Resource with code '{payload.resource_code}' already exists.",
         )
-    resource = FleetResource(**payload.model_dump())
+    resource = FleetResource(
+        resource_code=payload.resource_code,
+        type=payload.type,
+        category=payload.category,
+        model=payload.model,
+        plate_number=payload.plate_number,
+        carrier_id=payload.carrier_id,
+        carrier_name=payload.carrier_name,
+        capacity=payload.capacity,
+        status=payload.status,
+        current_location=payload.current_location,
+        assigned_driver=payload.assigned_driver,
+    )
     session.add(resource)
     await session.commit()
     await session.refresh(resource)

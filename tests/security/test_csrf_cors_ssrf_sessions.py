@@ -75,6 +75,7 @@ def test_production_cors_rejects_wildcard_origin():
             SECRET_KEY="A" * 40,
             POSTGRES_PASSWORD="StrongProdPassword!2026",
             MENDIX_API_KEY="real-prod-mendix-api-key-123456",
+            COOKIE_SECURE=True,
             ALLOWED_ORIGINS=["*"],
         )
 

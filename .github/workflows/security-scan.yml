@@ -29,3 +29,20 @@ jobs:
         run: pip install -r requirements.txt
       - name: Run security regression suite
         run: pytest tests/security/ -v
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Python dependency vulnerability scan (pip-audit)
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Frontend production dependency audit
+        run: npm --prefix frontend audit --omit=dev

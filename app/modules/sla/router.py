@@ -55,7 +55,20 @@ async def create_sla_rule(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"SLA rule '{payload.rule_code}' already exists.",
         )
-    rule = SLARule(**payload.model_dump())
+    rule = SLARule(
+        rule_code=payload.rule_code,
+        name=payload.name,
+        tier=payload.tier,
+        modality=payload.modality,
+        pickup_deadline_hours=payload.pickup_deadline_hours,
+        delivery_deadline_hours=payload.delivery_deadline_hours,
+        grace_period_minutes=payload.grace_period_minutes,
+        delay_penalty_per_hour=payload.delay_penalty_per_hour,
+        max_penalty_cap=payload.max_penalty_cap,
+        target_compliance_pct=payload.target_compliance_pct,
+        description=payload.description,
+        is_active=payload.is_active,
+    )
     session.add(rule)
     await session.commit()
     await session.refresh(rule)
