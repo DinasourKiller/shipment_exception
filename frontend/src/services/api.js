@@ -42,6 +42,33 @@ class ApiService {
     this.setToken(null);
   }
 
+  async getSsoProviders() {
+    return this.request('/auth/sso/providers', { method: 'GET' });
+  }
+
+  async authorizeSso(provider, redirectUri) {
+    return this.request('/auth/sso/authorize', {
+      method: 'POST',
+      body: JSON.stringify({ provider, redirect_uri: redirectUri }),
+    });
+  }
+
+  async completeSsoCallback({ provider, code, state, redirectUri }) {
+    const res = await this.request('/auth/sso/callback', {
+      method: 'POST',
+      body: JSON.stringify({
+        provider,
+        code,
+        state,
+        redirect_uri: redirectUri,
+      }),
+    });
+    if (res.ok && res.data?.data?.access_token) {
+      this.setToken(res.data.data.access_token, true);
+    }
+    return res;
+  }
+
   async request(endpoint, options = {}) {
     const url = endpoint.startsWith('http') || endpoint.startsWith('/health')
       ? endpoint

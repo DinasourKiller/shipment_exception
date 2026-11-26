@@ -276,6 +276,49 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const loginWithSsoCallback = async ({ provider, code, state, redirectUri }) => {
+    try {
+      const res = await api.completeSsoCallback({ provider, code, state, redirectUri });
+      if (!res.ok) {
+        const errorMsg =
+          res.data?.error?.message ||
+          res.data?.detail ||
+          'Customer SSO authentication failed.';
+        return { success: false, error: errorMsg };
+      }
+
+      const meRes = await api.getMe();
+      if (!meRes.ok || !meRes.data?.data) {
+        return { success: false, error: 'Failed to load authenticated Customer profile.' };
+      }
+
+      const me = meRes.data.data;
+      const rawName = me.full_name || '';
+      const cleanName = rawName.replace(/\s*\(.*?\)/, '').trim() || rawName || me.email.split('@')[0];
+      const primaryRole = (me.roles && me.roles.length > 0) ? me.roles[0] : 'Customer';
+
+      const userData = {
+        id: me.id,
+        name: cleanName,
+        fullName: rawName || cleanName,
+        email: me.email,
+        roles: me.roles || [primaryRole],
+        role: primaryRole,
+        title: primaryRole,
+        isActive: me.is_active,
+        avatar: generateAvatarUrl(cleanName, me.email),
+        defaultRoute: resolveDefaultRoute(primaryRole),
+      };
+
+      setRememberSession(true);
+      localStorage.setItem('BRIDGES_REMEMBER_WORKSTATION', 'true');
+      setUser(userData);
+      return { success: true, user: userData };
+    } catch (err) {
+      return { success: false, error: err.message || 'Customer SSO callback failed.' };
+    }
+  };
+
   const logout = async () => {
     try {
       await api.logout();
@@ -295,6 +338,7 @@ export function AuthProvider({ children }) {
         role: user?.role || 'Guest',
         isAuthenticated: !!user,
         login,
+        loginWithSsoCallback,
         register,
         initializeAdmin,
         logout,

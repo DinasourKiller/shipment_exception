@@ -78,3 +78,36 @@ class MessageResponse(BaseModel):
     """Generic message response."""
 
     message: str = Field(..., description="Informational message")
+
+
+class SsoProviderInfo(BaseModel):
+    """Metadata for a Customer SSO identity provider."""
+
+    provider: str
+    display_name: str
+    protocol: str
+    configured: bool
+    role_scope: str = "Customer"
+
+
+class SsoAuthorizeRequest(BaseModel):
+    """Request payload to initiate PKCE OIDC/OAuth2 SSO flow."""
+
+    provider: str = Field(..., min_length=2, max_length=32)
+    redirect_uri: str = Field(..., min_length=8, max_length=500)
+
+
+class SsoAuthorizeResponse(BaseModel):
+    """Authorization URL and state token for SSO redirect."""
+
+    authorization_url: str
+    state: str
+
+
+class SsoCallbackRequest(BaseModel):
+    """Callback payload completing PKCE OIDC/OAuth2 SSO login."""
+
+    provider: str = Field(..., min_length=2, max_length=32)
+    code: str = Field(..., min_length=1, max_length=2048)
+    state: str = Field(..., min_length=8, max_length=512)
+    redirect_uri: str = Field(..., min_length=8, max_length=500)

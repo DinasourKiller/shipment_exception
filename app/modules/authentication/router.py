@@ -36,9 +36,18 @@ from app.modules.authentication.schemas import (
     LoginRequest,
     MessageResponse,
     RegisterRequest,
+    SsoAuthorizeRequest,
+    SsoAuthorizeResponse,
+    SsoCallbackRequest,
+    SsoProviderInfo,
     SystemStatusResponse,
     TokenResponse,
     UserResponse,
+)
+from app.modules.authentication.sso import (
+    build_authorization_url,
+    complete_customer_sso_login,
+    list_sso_providers,
 )
 from app.modules.authentication.service import AuthenticationService
 from app.modules.roles.models import Role, user_roles
@@ -467,5 +476,70 @@ async def forgot_password(
         data=MessageResponse(
             message="If an account exists with this email, password reset instructions have been dispatched."
         ),
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.get(
+    "/sso/providers",
+    response_model=ApiResponse[List[SsoProviderInfo]],
+    summary="List Customer SSO providers",
+)
+async def get_sso_providers(
+    settings: Settings = Depends(get_app_settings),
+) -> ApiResponse[List[SsoProviderInfo]]:
+    providers = [SsoProviderInfo(**item) for item in list_sso_providers(settings)]
+    return ApiResponse(
+        success=True,
+        data=providers,
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/sso/authorize",
+    response_model=ApiResponse[SsoAuthorizeResponse],
+    summary="Initiate PKCE OIDC/OAuth2 SSO flow for Customer role",
+)
+async def sso_authorize(
+    payload: SsoAuthorizeRequest,
+    settings: Settings = Depends(get_app_settings),
+) -> ApiResponse[SsoAuthorizeResponse]:
+    auth_url, state = build_authorization_url(
+        provider=payload.provider,
+        redirect_uri=payload.redirect_uri,
+        settings=settings,
+    )
+    return ApiResponse(
+        success=True,
+        data=SsoAuthorizeResponse(authorization_url=auth_url, state=state),
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/sso/callback",
+    response_model=ApiResponse[TokenResponse],
+    summary="Complete PKCE OIDC/OAuth2 SSO login for Customer role",
+)
+async def sso_callback(
+    payload: SsoCallbackRequest,
+    response: Response,
+    session: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> ApiResponse[TokenResponse]:
+    token_response, raw_refresh_token = await complete_customer_sso_login(
+        session=session,
+        provider=payload.provider,
+        code=payload.code,
+        state=payload.state,
+        redirect_uri=payload.redirect_uri,
+        settings=settings,
+    )
+    _set_refresh_token_cookie(response, raw_refresh_token, settings)
+    return ApiResponse(
+        success=True,
+        data=token_response,
+        message="Customer SSO authentication successful.",
         correlation_id=get_correlation_id(),
     )

@@ -52,7 +52,13 @@ const SHOWCASE_SLIDES = [
 ];
 
 export default function Login({ onLoginSuccess }) {
-  const { login, initializeAdmin } = useAuth();
+  const { login, loginWithSsoCallback, initializeAdmin } = useAuth();
+  const [ssoProviders, setSsoProviders] = useState([
+    { provider: 'google', display_name: 'Google', configured: false },
+    { provider: 'microsoft', display_name: 'Microsoft', configured: false },
+    { provider: 'github', display_name: 'GitHub', configured: false },
+  ]);
+  const [ssoLoadingProvider, setSsoLoadingProvider] = useState(null);
 
   // First-time system initialization state
   const [systemStatus, setSystemStatus] = useState(null);
@@ -132,6 +138,87 @@ export default function Login({ onLoginSuccess }) {
       isMounted = false;
     };
   }, []);
+
+  // Load Customer SSO providers & handle OAuth/OIDC callback query parameters
+  useEffect(() => {
+    let active = true;
+    api.getSsoProviders().then((res) => {
+      if (active && res.ok && Array.isArray(res.data?.data)) {
+        setSsoProviders(res.data.data);
+      }
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    const oauthError = params.get('error');
+
+    if (oauthError) {
+      setError(`Customer SSO failed: ${params.get('error_description') || oauthError}`);
+      window.history.replaceState({}, document.title, window.location.pathname);
+      return;
+    }
+
+    if (code && state) {
+      let pending = null;
+      try {
+        pending = JSON.parse(sessionStorage.getItem('BRIDGES_SSO_PENDING') || 'null');
+      } catch (e) {
+        pending = null;
+      }
+      sessionStorage.removeItem('BRIDGES_SSO_PENDING');
+      window.history.replaceState({}, document.title, window.location.pathname);
+
+      if (pending?.provider && pending?.redirectUri) {
+        setSsoLoadingProvider(pending.provider);
+        loginWithSsoCallback({
+          provider: pending.provider,
+          code,
+          state,
+          redirectUri: pending.redirectUri,
+        }).then((res) => {
+          if (!active) return;
+          setSsoLoadingProvider(null);
+          if (!res.success) {
+            setError(res.error || 'Customer SSO sign-in failed.');
+          } else if (onLoginSuccess) {
+            onLoginSuccess(res.user?.defaultRoute || 'customer_home');
+          }
+        });
+      }
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCustomerSsoStart = async (provider) => {
+    setError('');
+    setSuccessMsg('');
+    setSsoLoadingProvider(provider);
+    const redirectUri = `${window.location.origin}${window.location.pathname}`;
+    try {
+      const res = await api.authorizeSso(provider, redirectUri);
+      if (!res.ok || !res.data?.data?.authorization_url) {
+        const msg =
+          res.data?.error?.message ||
+          res.data?.detail ||
+          `${provider} Customer SSO is not configured on this server.`;
+        setError(msg);
+        setSsoLoadingProvider(null);
+        return;
+      }
+      sessionStorage.setItem(
+        'BRIDGES_SSO_PENDING',
+        JSON.stringify({ provider, redirectUri })
+      );
+      window.location.assign(res.data.data.authorization_url);
+    } catch (err) {
+      setError(err.message || 'Failed to initiate Customer SSO.');
+      setSsoLoadingProvider(null);
+    }
+  };
 
   const markTouched = (field) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
@@ -818,8 +905,47 @@ export default function Login({ onLoginSuccess }) {
                   {!loading && <ArrowRight size={15} />}
                 </button>
 
-                {/* Subtle Divider & Internal Provisioning Note */}
+                {/* Customer Portal SSO (Google / Microsoft / GitHub) */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px' }}>
+                  <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
+                  <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>Customer Portal SSO</span>
+                  <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                  {ssoProviders.map((p) => {
+                    const isBusy = ssoLoadingProvider === p.provider;
+                    return (
+                      <button
+                        key={p.provider}
+                        type="button"
+                        disabled={!!ssoLoadingProvider || loading}
+                        onClick={() => handleCustomerSsoStart(p.provider)}
+                        title={`Sign in as Customer via ${p.display_name}`}
+                        style={{
+                          height: '40px',
+                          borderRadius: '9999px',
+                          backgroundColor: '#FFFFFF',
+                          border: '1.5px solid #CBD5E1',
+                          color: '#0F172A',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: ssoLoadingProvider || loading ? 'not-allowed' : 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        <span>{isBusy ? 'Connecting...' : p.display_name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Subtle Divider & Internal Provisioning Note */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '4px' }}>
                   <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
                   <span style={{ fontSize: '11px', color: '#94A3B8', fontWeight: 500 }}>Enterprise Access</span>
                   <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />

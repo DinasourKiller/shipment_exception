@@ -60,6 +60,27 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: str = Field(default="lax", description="SameSite policy: lax, strict, none")
     COOKIE_DOMAIN: str = Field(default="", description="Cookie domain scope")
 
+    # Customer SSO (OAuth 2.0 / OpenID Connect with PKCE)
+    SSO_GOOGLE_CLIENT_ID: str = Field(default="", description="Google OAuth2/OIDC Client ID")
+    SSO_GOOGLE_CLIENT_SECRET: str = Field(default="", description="Google OAuth2/OIDC Client Secret")
+    SSO_MICROSOFT_CLIENT_ID: str = Field(default="", description="Microsoft Entra ID OIDC Client ID")
+    SSO_MICROSOFT_CLIENT_SECRET: str = Field(default="", description="Microsoft Entra ID OIDC Client Secret")
+    SSO_MICROSOFT_TENANT_ID: str = Field(default="common", description="Microsoft Entra ID Tenant ID")
+    SSO_GITHUB_CLIENT_ID: str = Field(default="", description="GitHub OAuth2 Client ID")
+    SSO_GITHUB_CLIENT_SECRET: str = Field(default="", description="GitHub OAuth2 Client Secret")
+    SSO_ALLOWED_REDIRECT_URIS: Union[List[str], str] = Field(
+        default=[
+            "http://localhost:3000",
+            "http://localhost:3000/",
+            "http://127.0.0.1:3000",
+            "http://127.0.0.1:3000/",
+            "http://127.0.0.1:8000/app",
+            "http://localhost:8000/app",
+        ],
+        description="Exact-match allowlist of permitted OAuth/OIDC redirect URIs",
+    )
+    SSO_STATE_TTL_SECONDS: int = Field(default=300, description="SSO state/nonce/PKCE expiration in seconds")
+
     # Database Configuration (PostgreSQL)
     POSTGRES_SERVER: str = Field(default="localhost", description="PostgreSQL host")
     POSTGRES_PORT: int = Field(default=5432, description="PostgreSQL port")
