@@ -1,0 +1,12 @@
+title = "Shipment Exception Control Tower Secret Scanning Policy"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow example placeholder templates and test fixtures"
+paths = [
+  '''\.env\.example$''',
+  '''\.env\.production\.example$''',
+  '''tests/''',
+]

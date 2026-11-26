@@ -14,6 +14,7 @@ from typing import AsyncGenerator
 from fastapi import FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -35,6 +36,7 @@ from app.core.logging import (
     set_correlation_id,
     setup_logging,
 )
+from app.core.rate_limit import RequestProtectionMiddleware
 from app.database.connection import check_database_health
 from app.integrations.mendix.sandbox import sandbox_router
 from app.modules.ai.router import router as ai_router
@@ -306,9 +308,17 @@ def create_application() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Middleware Configuration (CORS outer, SecurityHeaders, Deny-by-Default Auth, CorrelationId inner)
+    # Middleware Configuration (CORS, TrustedHost, RequestProtection, SecurityHeaders, Auth, CorrelationId)
     app.add_middleware(CorrelationIdMiddleware)
     app.add_middleware(DenyByDefaultAuthMiddleware)
+    app.add_middleware(RequestProtectionMiddleware, max_concurrency=200)
+
+    allowed_hosts = (
+        settings.ALLOWED_HOSTS
+        if isinstance(settings.ALLOWED_HOSTS, list)
+        else [h.strip() for h in settings.ALLOWED_HOSTS.split(",") if h.strip()]
+    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
     @app.middleware("http")
     async def security_headers_middleware(request: Request, call_next):

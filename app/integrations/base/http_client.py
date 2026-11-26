@@ -8,7 +8,7 @@ Provides robust HTTP capabilities for external adapters with:
 """
 
 import asyncio
-import random
+import secrets
 import time
 from typing import Any, Dict, Optional, Set
 import httpx
@@ -200,7 +200,7 @@ class ResilientHttpClient:
 
     async def _sleep_backoff(self, attempt: int) -> None:
         """Applies exponential backoff with random jitter."""
-        delay = (self.backoff_factor * (2 ** (attempt - 1))) + random.uniform(0.01, 0.1)
+        delay = (self.backoff_factor * (2 ** (attempt - 1))) + secrets.SystemRandom().uniform(0.01, 0.1)
         await asyncio.sleep(delay)
 
     # Convenience HTTP verbs

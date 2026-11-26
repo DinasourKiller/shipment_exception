@@ -20,15 +20,20 @@ settings = get_settings()
 
 JWT_ISSUER = "shipment-control-tower"
 JWT_AUDIENCE = "control-tower-api"
+ALLOWED_JWT_ALGORITHMS = frozenset({"RS256", "ES256", "HS256"})
 
 
 def _load_private_key() -> str | bytes:
-    """Load RSA private key for RS256 signing."""
+    """Load RSA/EC private key for asymmetric signing, failing closed in production."""
     key_path = Path(settings.JWT_PRIVATE_KEY_PATH)
     if key_path.exists():
         return key_path.read_bytes()
 
-    if settings.JWT_ALGORITHM.startswith("RS") or settings.JWT_ALGORITHM.startswith("ES"):
+    if settings.JWT_ALGORITHM.startswith(("RS", "ES")):
+        if settings.is_production:
+            raise UnauthorizedException(
+                f"Production JWT private key missing at {key_path}; refusing symmetric fallback."
+            )
         logger.warning(
             f"Asymmetric key not found at {key_path}. Falling back to SECRET_KEY with HS256 for local dev."
         )
@@ -36,19 +41,26 @@ def _load_private_key() -> str | bytes:
 
 
 def _load_public_key() -> str | bytes:
-    """Load RSA public key for RS256 verification."""
+    """Load RSA/EC public key for asymmetric verification, failing closed in production."""
     key_path = Path(settings.JWT_PUBLIC_KEY_PATH)
     if key_path.exists():
         return key_path.read_bytes()
 
+    if settings.JWT_ALGORITHM.startswith(("RS", "ES")) and settings.is_production:
+        raise UnauthorizedException(
+            f"Production JWT public key missing at {key_path}; refusing symmetric fallback."
+        )
     return settings.SECRET_KEY
 
 
 def _get_active_algorithm() -> str:
-    """Determine signing algorithm based on key availability."""
+    """Determine signing algorithm from an explicit allowlist based on key availability."""
+    configured = (settings.JWT_ALGORITHM or "").upper().strip()
+    if configured not in ALLOWED_JWT_ALGORITHMS:
+        raise UnauthorizedException(f"Unsupported JWT algorithm '{configured}'.")
     private_path = Path(settings.JWT_PRIVATE_KEY_PATH)
-    if private_path.exists() and settings.JWT_ALGORITHM.startswith("RS"):
-        return settings.JWT_ALGORITHM
+    if private_path.exists() and configured.startswith(("RS", "ES")):
+        return configured
     return "HS256"
 
 
@@ -91,13 +103,16 @@ def decode_access_token(token: str) -> Dict[str, Any]:
     algorithm = _get_active_algorithm()
 
     try:
+        if algorithm not in ALLOWED_JWT_ALGORITHMS:
+            raise UnauthorizedException("Untrusted JWT algorithm.")
         payload = jwt.decode(
             token,
             verification_key,
             algorithms=[algorithm],
             issuer=JWT_ISSUER,
             audience=JWT_AUDIENCE,
-            options={"require": ["exp", "iat", "sub", "jti", "iss", "aud"]},
+            leeway=0,
+            options={"require": ["exp", "iat", "sub", "jti", "iss", "aud", "type"]},
         )
 
         if payload.get("type") != "access":

@@ -15,8 +15,8 @@ services:
       - DEBUG=False
       - POSTGRES_SERVER=postgres
       - POSTGRES_PORT=5432
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
       - POSTGRES_DB=shipment_control_tower
       - OLLAMA_BASE_URL=http://ollama:11434
       - OLLAMA_MODEL=gemma2:2b
@@ -46,8 +46,8 @@ services:
     ports:
       - "5432:5432"
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-control_tower_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
       POSTGRES_DB: shipment_control_tower
     volumes:
       - postgres_data:/var/lib/postgresql/data

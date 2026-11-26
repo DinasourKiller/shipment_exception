@@ -89,16 +89,18 @@ class ExceptionRepository:
             filters.append(ShipmentException.is_sla_breached == is_sla_breached)
 
         if search:
-            search_term = f"%{search.strip()}%"
+            from app.core.sql_safety import build_ilike_pattern
+
+            search_term = build_ilike_pattern(search.strip())
             # Join with shipment to allow searching on shipment reference/order number
             query = query.join(Shipment, ShipmentException.shipment_id == Shipment.id, isouter=True)
             count_query = count_query.join(Shipment, ShipmentException.shipment_id == Shipment.id, isouter=True)
             search_clause = or_(
-                ShipmentException.title.ilike(search_term),
-                ShipmentException.description.ilike(search_term),
-                Shipment.external_reference.ilike(search_term),
-                Shipment.order_number.ilike(search_term),
-                Shipment.carrier_code.ilike(search_term),
+                ShipmentException.title.ilike(search_term, escape="\\"),
+                ShipmentException.description.ilike(search_term, escape="\\"),
+                Shipment.external_reference.ilike(search_term, escape="\\"),
+                Shipment.order_number.ilike(search_term, escape="\\"),
+                Shipment.carrier_code.ilike(search_term, escape="\\"),
             )
             filters.append(search_clause)
 

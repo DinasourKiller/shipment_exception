@@ -87,11 +87,13 @@ class UserRepository:
         # Build filter predicates
         filters = []
         if search:
-            search_pattern = f"%{search.strip()}%"
+            from app.core.sql_safety import build_ilike_pattern
+
+            search_pattern = build_ilike_pattern(search.strip())
             filters.append(
                 or_(
-                    User.email.ilike(search_pattern),
-                    User.full_name.ilike(search_pattern),
+                    User.email.ilike(search_pattern, escape="\\"),
+                    User.full_name.ilike(search_pattern, escape="\\"),
                 )
             )
         else:

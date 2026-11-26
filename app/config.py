@@ -34,6 +34,17 @@ class Settings(BaseSettings):
         default=["http://localhost:3000", "http://127.0.0.1:3000"],
         description="Allowed CORS origins",
     )
+    ALLOWED_HOSTS: Union[List[str], str] = Field(
+        default=["localhost", "127.0.0.1", "testserver", "*.localhost"],
+        description="Trusted Host header allowlist",
+    )
+    TRUSTED_PROXY_IPS: Union[List[str], str] = Field(
+        default=["127.0.0.1", "::1"],
+        description="Reverse proxy IPs trusted for X-Forwarded-For extraction",
+    )
+    RATE_LIMIT_AUTH_PER_MINUTE: int = Field(default=120, description="Max auth requests per minute per IP")
+    RATE_LIMIT_API_PER_MINUTE: int = Field(default=600, description="Max API requests per minute per IP")
+    MAX_REQUEST_BODY_BYTES: int = Field(default=10 * 1024 * 1024, description="Max HTTP request body size (10 MB)")
     SECRET_KEY: str = Field(
         default="dev-insecure-secret-key-change-in-production-must-be-min-32-chars",
         description="Master secret key for internal cryptographic operations",

@@ -164,7 +164,11 @@ class AuditService:
         if resource_id:
             query = query.where(SystemAuditLog.resource_id == resource_id)
         if actor_email:
-            query = query.where(SystemAuditLog.actor_email.ilike(f"%{actor_email}%"))
+            from app.core.sql_safety import build_ilike_pattern
+
+            query = query.where(
+                SystemAuditLog.actor_email.ilike(build_ilike_pattern(actor_email), escape="\\")
+            )
         if from_date:
             query = query.where(SystemAuditLog.created_at >= from_date)
         if to_date:

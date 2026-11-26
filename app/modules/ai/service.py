@@ -634,11 +634,14 @@ class AIService:
                 inferred_ref = m.group(1)
 
         if inferred_ref:
+            from app.core.sql_safety import build_ilike_pattern
+
+            ref_pattern = build_ilike_pattern(inferred_ref)
             stmt = select(Shipment).where(
                 or_(
-                    Shipment.tracking_number.ilike(f"%{inferred_ref}%"),
-                    Shipment.external_reference.ilike(f"%{inferred_ref}%"),
-                    Shipment.order_number.ilike(f"%{inferred_ref}%"),
+                    Shipment.tracking_number.ilike(ref_pattern, escape="\\"),
+                    Shipment.external_reference.ilike(ref_pattern, escape="\\"),
+                    Shipment.order_number.ilike(ref_pattern, escape="\\"),
                 )
             ).limit(1)
             shipment = (await self.db.execute(stmt)).scalar_one_or_none()

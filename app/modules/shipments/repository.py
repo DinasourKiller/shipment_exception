@@ -98,13 +98,15 @@ class ShipmentRepository:
 
         # Full-text / substring search across references
         if search:
-            search_pattern = f"%{search.strip()}%"
+            from app.core.sql_safety import build_ilike_pattern
+
+            search_pattern = build_ilike_pattern(search.strip())
             base_query = base_query.where(
                 or_(
-                    Shipment.external_reference.ilike(search_pattern),
-                    Shipment.order_number.ilike(search_pattern),
-                    Shipment.tracking_number.ilike(search_pattern),
-                    Shipment.carrier_name.ilike(search_pattern),
+                    Shipment.external_reference.ilike(search_pattern, escape="\\"),
+                    Shipment.order_number.ilike(search_pattern, escape="\\"),
+                    Shipment.tracking_number.ilike(search_pattern, escape="\\"),
+                    Shipment.carrier_name.ilike(search_pattern, escape="\\"),
                 )
             )
 
