@@ -8,8 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
-from app.core.permissions import require_permissions
+from app.core.object_auth import (
+    _carrier_matches,
+    assert_resource_access,
+    get_carrier_identity_tokens,
+    get_user_roles_set,
+    is_global_operator,
+)
+from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
+from app.modules.authentication.models import User
 from app.modules.resources.models import FleetResource
 from app.modules.resources.schemas import (
     FleetResourceCreate,
@@ -24,14 +32,14 @@ router = APIRouter()
     "",
     response_model=ApiResponse[List[FleetResourceResponse]],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_permissions("shipments:read"))],
     summary="List all fleet vehicles and drivers",
-    description="Retrieves all registered fleet vehicles and drivers from PostgreSQL with optional type and status filters.",
+    description="Retrieves registered fleet vehicles and drivers from PostgreSQL with object-level carrier scoping.",
 )
 async def list_resources(
     type: Optional[str] = Query(None, description="Filter by type (Vehicle or Driver)"),
     status_filter: Optional[str] = Query(None, alias="status", description="Filter by status (Active, Maintenance, Inactive)"),
     session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor")),
 ) -> ApiResponse[List[FleetResourceResponse]]:
     stmt = select(FleetResource).order_by(FleetResource.created_at.desc())
     if type and type.upper() != "ALL":
@@ -39,6 +47,19 @@ async def list_resources(
     if status_filter and status_filter.upper() != "ALL":
         stmt = stmt.where(FleetResource.status == status_filter)
     rows = (await session.execute(stmt)).scalars().all()
+    roles = await get_user_roles_set(session, current_user.id)
+    if not is_global_operator(roles) and "Carrier" in roles:
+        tokens = await get_carrier_identity_tokens(session, current_user)
+        rows = [
+            r for r in rows
+            if _carrier_matches(
+                tokens,
+                r.carrier_name,
+                r.carrier_id,
+                r.model if r.type == "Carrier" else None,
+                r.resource_code if r.type == "Carrier" else None,
+            )
+        ]
     return ApiResponse(
         success=True,
         data=[FleetResourceResponse.model_validate(r) for r in rows],
@@ -82,19 +103,20 @@ async def create_resource(
     "/{resource_id}",
     response_model=ApiResponse[FleetResourceResponse],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_permissions("resources:allocate"))],
     summary="Update fleet resource status or assignment",
 )
 async def update_resource(
     resource_id: uuid.UUID,
     payload: FleetResourceUpdate,
     session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_permissions("resources:allocate")),
 ) -> ApiResponse[FleetResourceResponse]:
     resource = (
         await session.execute(select(FleetResource).where(FleetResource.id == resource_id))
     ).scalar_one_or_none()
     if not resource:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fleet resource not found.")
+    await assert_resource_access(session, current_user, resource)
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(resource, k, v)
     await session.commit()
@@ -111,18 +133,19 @@ async def update_resource(
     "/{resource_id}",
     response_model=ApiResponse[dict],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_permissions("resources:allocate"))],
     summary="Remove a fleet resource",
 )
 async def delete_resource(
     resource_id: uuid.UUID,
     session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_permissions("resources:allocate")),
 ) -> ApiResponse[dict]:
     resource = (
         await session.execute(select(FleetResource).where(FleetResource.id == resource_id))
     ).scalar_one_or_none()
     if not resource:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fleet resource not found.")
+    await assert_resource_access(session, current_user, resource)
     await session.delete(resource)
     await session.commit()
     return ApiResponse(

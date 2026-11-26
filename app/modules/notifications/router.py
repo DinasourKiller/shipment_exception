@@ -10,7 +10,9 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
+from app.core.exceptions import EntityNotFoundException
 from app.core.logging import get_correlation_id
+from app.core.object_auth import assert_notification_ownership
 from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.dependencies import get_current_user
@@ -88,6 +90,17 @@ async def mark_notification_read(
     service: NotificationService = Depends(get_notification_service),
     current_user: User = Depends(require_permissions("notifications:read")),
 ) -> ApiResponse[NotificationResponse]:
+    from sqlalchemy import select
+    from app.modules.notifications.models import Notification
+
+    existing = (
+        await service.repository.session.execute(
+            select(Notification).where(Notification.id == notification_id)
+        )
+    ).scalar_one_or_none()
+    if not existing:
+        raise EntityNotFoundException("Notification", notification_id)
+    await assert_notification_ownership(service.repository.session, current_user, existing)
     notification = await service.mark_as_read(notification_id=notification_id, user_id=current_user.id)
     return ApiResponse(
         success=True,

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
+from app.core.object_auth import assert_recovery_access
 from app.core.permissions import require_permissions
 from app.database.connection import get_db_session
 from app.modules.authentication.models import User
@@ -84,9 +85,12 @@ async def request_carrier_proposal(
 async def carrier_response(
     plan_id: uuid.UUID,
     payload: RecoveryPlanCarrierResponseRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: RecoveryService = Depends(get_recovery_service),
     current_user: User = Depends(require_permissions("carriers:respond")),
 ) -> ApiResponse[RecoveryPlanResponse]:
+    existing_plan = await service.get_plan(plan_id)
+    await assert_recovery_access(session, current_user, existing_plan)
     plan = await service.carrier_respond(plan_id=plan_id, request=payload, actor_id=current_user.id)
     status_label = "accepted" if payload.accepted else "rejected"
     return ApiResponse(

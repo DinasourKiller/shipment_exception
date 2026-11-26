@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_logger
+from app.core.object_auth import assert_claim_access
 from app.core.permissions import require_roles
 from app.database.connection import get_db_session
 from app.dependencies import get_current_user
@@ -143,7 +144,7 @@ async def list_claims(
 async def export_claims_csv(
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(
-        require_roles("System Administrator", "Operations Manager", "Control Tower Analyst", "Compliance Auditor")
+        require_roles("System Administrator", "Control Tower Analyst", "Compliance Auditor")
     ),
 ) -> Response:
     """Download full claims reconciliation ledger for corporate accounts payable / ERP."""
@@ -167,11 +168,13 @@ async def export_claims_csv(
 )
 async def get_claim(
     claim_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier")),
 ) -> ApiResponse[CarrierClaimResponse]:
     """Retrieve full claim record and chronological audit dispute events."""
     data = await service.get_claim(claim_id)
+    await assert_claim_access(session, current_user, data)
     return ApiResponse(
         success=True,
         data=data,

@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
-from app.core.permissions import require_permissions
+from app.core.object_auth import assert_shipment_access
+from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.integrations.mendix.client import MendixClient
+from app.modules.authentication.models import User
 from app.modules.shipments.models import Shipment
 from app.modules.shipments.repository import ShipmentRepository
 from app.modules.shipments.schemas import (
@@ -97,15 +99,17 @@ async def list_shipments(
     "/{shipment_id}",
     response_model=ApiResponse[ShipmentDetailResponse],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_permissions("shipments:read"))],
     summary="Get full shipment details by UUID",
 )
 async def get_shipment_by_id(
     shipment_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
     service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
 ) -> ApiResponse[ShipmentDetailResponse]:
     """Retrieves complete details for a single shipment including cargo items, parties, and milestones."""
     shipment = await service.get_shipment_by_id(shipment_id)
+    await assert_shipment_access(session, current_user, shipment)
     return ApiResponse(
         success=True,
         data=ShipmentDetailResponse.model_validate(shipment),
@@ -186,15 +190,18 @@ async def sync_batch_shipments(
     "/{shipment_id}/status",
     response_model=ApiResponse[ShipmentDetailResponse],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_permissions("shipments:write"))],
     summary="Update shipment operational status with state machine enforcement",
 )
 async def update_shipment_status(
     shipment_id: uuid.UUID,
     payload: ShipmentStatusUpdateRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor")),
 ) -> ApiResponse[ShipmentDetailResponse]:
     """Transitions shipment lifecycle status validating against legal state transitions."""
+    existing = await service.get_shipment_by_id(shipment_id)
+    await assert_shipment_access(session, current_user, existing)
     updated = await service.update_status(
         shipment_id=shipment_id,
         target_status=payload.status,
