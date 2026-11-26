@@ -72,10 +72,14 @@ class Settings(BaseSettings):
         default=[
             "http://localhost:3000",
             "http://localhost:3000/",
+            "http://localhost:3000/oauth/v2/callback",
             "http://127.0.0.1:3000",
             "http://127.0.0.1:3000/",
+            "http://127.0.0.1:3000/oauth/v2/callback",
             "http://127.0.0.1:8000/app",
+            "http://127.0.0.1:8000/app/oauth/v2/callback",
             "http://localhost:8000/app",
+            "http://localhost:8000/app/oauth/v2/callback",
         ],
         description="Exact-match allowlist of permitted OAuth/OIDC redirect URIs",
     )

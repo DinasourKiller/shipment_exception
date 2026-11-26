@@ -167,7 +167,8 @@ export default function Login({ onLoginSuccess }) {
         pending = null;
       }
       sessionStorage.removeItem('BRIDGES_SSO_PENDING');
-      window.history.replaceState({}, document.title, window.location.pathname);
+      const cleanPath = window.location.pathname.replace(/\/oauth\/v2\/callback\/?$/, '') || '/';
+      window.history.replaceState({}, document.title, cleanPath);
 
       if (pending?.provider && pending?.redirectUri) {
         setSsoLoadingProvider(pending.provider);
@@ -197,7 +198,10 @@ export default function Login({ onLoginSuccess }) {
     setError('');
     setSuccessMsg('');
     setSsoLoadingProvider(provider);
-    const redirectUri = `${window.location.origin}${window.location.pathname}`;
+    const basePath = window.location.pathname
+      .replace(/\/oauth\/v2\/callback\/?$/, '')
+      .replace(/\/$/, '');
+    const redirectUri = `${window.location.origin}${basePath}/oauth/v2/callback`;
     try {
       const res = await api.authorizeSso(provider, redirectUri);
       if (!res.ok || !res.data?.data?.authorization_url) {
