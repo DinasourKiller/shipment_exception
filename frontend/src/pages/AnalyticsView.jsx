@@ -413,7 +413,7 @@ export default function AnalyticsView({ onNavigate }) {
 
     return [
       { label: 'Direct Cargo Damage', value: damage, color: '#EA341F', pct: ((damage / total) * 100).toFixed(1) },
-      { label: 'Contractual SLA Fines', value: penalties, color: '#18217E', pct: ((penalties / total) * 100).toFixed(1) },
+      { label: 'Contractual SLA Fines', value: penalties, color: '#0F172A', pct: ((penalties / total) * 100).toFixed(1) },
       { label: 'Delay Transit Charges', value: delays, color: '#F59E0B', pct: ((delays / total) * 100).toFixed(1) },
       { label: 'Auto-Escalated Overhead', value: other, color: '#0D9488', pct: ((other / total) * 100).toFixed(1) },
     ];
@@ -533,8 +533,8 @@ export default function AnalyticsView({ onNavigate }) {
             style={{
               padding: '6px 12px',
               borderRadius: 6,
-              border: '1px solid #18217E',
-              background: '#18217E',
+              border: '1px solid #0F172A',
+              background: '#0F172A',
               color: '#FFFFFF',
               fontSize: 11.5,
               fontWeight: 700,
@@ -580,8 +580,8 @@ export default function AnalyticsView({ onNavigate }) {
             border: 'none',
             cursor: 'pointer',
             background: activeTab === 'overview' ? '#FFFFFF' : 'transparent',
-            color: activeTab === 'overview' ? '#18217E' : '#64748B',
-            borderBottom: activeTab === 'overview' ? '3px solid #18217E' : '3px solid transparent',
+            color: activeTab === 'overview' ? '#0F172A' : '#64748B',
+            borderBottom: activeTab === 'overview' ? '3px solid #0F172A' : '3px solid transparent',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
@@ -601,8 +601,8 @@ export default function AnalyticsView({ onNavigate }) {
             border: 'none',
             cursor: 'pointer',
             background: activeTab === 'scorecards' ? '#FFFFFF' : 'transparent',
-            color: activeTab === 'scorecards' ? '#18217E' : '#64748B',
-            borderBottom: activeTab === 'scorecards' ? '3px solid #18217E' : '3px solid transparent',
+            color: activeTab === 'scorecards' ? '#0F172A' : '#64748B',
+            borderBottom: activeTab === 'scorecards' ? '3px solid #0F172A' : '3px solid transparent',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
@@ -622,8 +622,8 @@ export default function AnalyticsView({ onNavigate }) {
             border: 'none',
             cursor: 'pointer',
             background: activeTab === 'pareto' ? '#FFFFFF' : 'transparent',
-            color: activeTab === 'pareto' ? '#18217E' : '#64748B',
-            borderBottom: activeTab === 'pareto' ? '3px solid #18217E' : '3px solid transparent',
+            color: activeTab === 'pareto' ? '#0F172A' : '#64748B',
+            borderBottom: activeTab === 'pareto' ? '3px solid #0F172A' : '3px solid transparent',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
@@ -643,8 +643,8 @@ export default function AnalyticsView({ onNavigate }) {
             border: 'none',
             cursor: 'pointer',
             background: activeTab === 'report' ? '#FFFFFF' : 'transparent',
-            color: activeTab === 'report' ? '#18217E' : '#64748B',
-            borderBottom: activeTab === 'report' ? '3px solid #18217E' : '3px solid transparent',
+            color: activeTab === 'report' ? '#0F172A' : '#64748B',
+            borderBottom: activeTab === 'report' ? '3px solid #0F172A' : '3px solid transparent',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
@@ -702,9 +702,9 @@ export default function AnalyticsView({ onNavigate }) {
             <div className="panel" style={{ padding: '14px 18px', position: 'relative', overflow: 'hidden' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>Avg Resolution Turnaround</span>
-                <Clock size={15} color="#18217E" />
+                <Clock size={15} color="#0F172A" />
               </div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#18217E', marginTop: 3 }}>
+              <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A', marginTop: 3 }}>
                 {avgResolutionHours}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
@@ -741,8 +741,8 @@ export default function AnalyticsView({ onNavigate }) {
                   <svg viewBox="0 0 540 190" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
                     <defs>
                       <linearGradient id="areaGradientBlue" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#18217E" stopOpacity="0.30" />
-                        <stop offset="100%" stopColor="#18217E" stopOpacity="0.0" />
+                        <stop offset="0%" stopColor="#0F172A" stopOpacity="0.30" />
+                        <stop offset="100%" stopColor="#0F172A" stopOpacity="0.0" />
                       </linearGradient>
                     </defs>
 
@@ -791,7 +791,7 @@ export default function AnalyticsView({ onNavigate }) {
                       return (
                         <>
                           <path d={pathTotalArea} fill="url(#areaGradientBlue)" />
-                          <path d={pathTotalLine} fill="none" stroke="#18217E" strokeWidth="2.5" strokeLinecap="round" />
+                          <path d={pathTotalLine} fill="none" stroke="#0F172A" strokeWidth="2.5" strokeLinecap="round" />
                           <path d={pathBreachLine} fill="none" stroke="#EA341F" strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" />
 
                           {pointsTotal.map((p, i) => (
@@ -801,7 +801,7 @@ export default function AnalyticsView({ onNavigate }) {
                               onMouseLeave={() => setHoveredTrendPoint(null)}
                               style={{ cursor: 'pointer' }}
                             >
-                              <circle cx={p.x} cy={p.y} r="3.5" fill="#18217E" stroke="#FFFFFF" strokeWidth="1.5" />
+                              <circle cx={p.x} cy={p.y} r="3.5" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.5" />
                               <circle cx={pointsBreach[i].x} cy={pointsBreach[i].y} r="3" fill="#EA341F" stroke="#FFFFFF" strokeWidth="1.5" />
                               <text x={p.x} y="158" fontSize="8.5" fill="#64748B" textAnchor="middle">
                                 {p.pt.label}
@@ -844,7 +844,7 @@ export default function AnalyticsView({ onNavigate }) {
               {/* Legend */}
               <div style={{ display: 'flex', justifyContent: 'center', gap: 20, marginTop: 8, fontSize: 11, color: '#64748B' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 12, height: 3, background: '#18217E', borderRadius: 2 }} />
+                  <span style={{ width: 12, height: 3, background: '#0F172A', borderRadius: 2 }} />
                   Total Disrupted Loads
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -887,7 +887,7 @@ export default function AnalyticsView({ onNavigate }) {
                           cx="50"
                           cy="50"
                           r="38"
-                          stroke="#18217E"
+                          stroke="#0F172A"
                           strokeWidth="14"
                           strokeDasharray={`${(parseFloat(dynamicFinancialSlices[1]?.pct || 0) / 100) * 238} 238`}
                           strokeDashoffset={`-${(parseFloat(dynamicFinancialSlices[0]?.pct || 0) / 100) * 238}`}
@@ -954,7 +954,7 @@ export default function AnalyticsView({ onNavigate }) {
                 </div>
                 <button
                   onClick={() => setActiveTab('scorecards')}
-                  style={{ background: 'none', border: 'none', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                  style={{ background: 'none', border: 'none', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                 >
                   Full Scorecards ({carriers.length})
                 </button>
@@ -1019,7 +1019,7 @@ export default function AnalyticsView({ onNavigate }) {
                         style={{
                           width: '100%',
                           height: `${Math.max(6, heightPct)}%`,
-                          background: isPeak ? 'linear-gradient(to top, #EA341F, #F87171)' : 'linear-gradient(to top, #18217E, #60A5FA)',
+                          background: isPeak ? 'linear-gradient(to top, #EA341F, #F87171)' : 'linear-gradient(to top, #0F172A, #60A5FA)',
                           borderRadius: '3px 3px 0 0',
                           transition: 'height 0.3s ease',
                         }}
@@ -1121,11 +1121,11 @@ export default function AnalyticsView({ onNavigate }) {
                     <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
                       <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <Truck size={15} color="#18217E" />
+                          <Truck size={15} color="#0F172A" />
                           <span>{c.carrier_name || c.carrier_code}</span>
                         </div>
                       </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 600, color: '#18217E' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>
                         {c.carrier_code}
                       </td>
                       <td style={{ padding: '12px 16px', fontWeight: 700, color: c.on_time_delivery_pct >= 90 ? '#166534' : '#DC2626' }}>
@@ -1138,7 +1138,7 @@ export default function AnalyticsView({ onNavigate }) {
                       <td style={{ padding: '12px 16px', color: '#475569' }}>
                         {c.avg_recovery_hours ? `${c.avg_recovery_hours.toFixed(1)} hrs` : '-'}
                       </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#18217E' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A' }}>
                         {c.performance_score?.toFixed(1) || '0.0'}
                       </td>
                       <td style={{ padding: '12px 16px' }}>
@@ -1163,7 +1163,7 @@ export default function AnalyticsView({ onNavigate }) {
                             borderRadius: 6,
                             border: '1px solid #CBD5E1',
                             background: '#FFFFFF',
-                            color: '#18217E',
+                            color: '#0F172A',
                             fontSize: 11,
                             fontWeight: 700,
                             cursor: 'pointer',
@@ -1239,7 +1239,7 @@ export default function AnalyticsView({ onNavigate }) {
                         style={{
                           width: `${Math.min(100, rc.percentage)}%`,
                           height: '100%',
-                          background: idx === 0 ? '#EA341F' : idx === 1 ? '#F59E0B' : '#18217E',
+                          background: idx === 0 ? '#EA341F' : idx === 1 ? '#F59E0B' : '#0F172A',
                           borderRadius: 4,
                         }}
                       />
@@ -1351,7 +1351,7 @@ export default function AnalyticsView({ onNavigate }) {
                     borderRadius: 6,
                     border: '1px solid #CBD5E1',
                     background: showFiltersDrawer ? '#EFF6FF' : '#FFFFFF',
-                    color: showFiltersDrawer ? '#18217E' : '#475569',
+                    color: showFiltersDrawer ? '#0F172A' : '#475569',
                     fontSize: 11,
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -1491,7 +1491,7 @@ export default function AnalyticsView({ onNavigate }) {
                               UUID: {ex.id ? ex.id.substring(0, 8) : 'N/A'}
                             </span>
                           </td>
-                          <td style={{ padding: '10px 14px', color: '#18217E', fontWeight: 700 }}>
+                          <td style={{ padding: '10px 14px', color: '#0F172A', fontWeight: 700 }}>
                             {carrierCode}
                           </td>
                           <td style={{ padding: '10px 14px', color: '#334155', maxWidth: 220 }}>
@@ -1546,7 +1546,7 @@ export default function AnalyticsView({ onNavigate }) {
                                 borderRadius: 5,
                                 border: '1px solid #CBD5E1',
                                 background: '#FFFFFF',
-                                color: '#18217E',
+                                color: '#0F172A',
                                 fontSize: 10.5,
                                 fontWeight: 700,
                                 cursor: 'pointer',
@@ -1655,7 +1655,7 @@ export default function AnalyticsView({ onNavigate }) {
               gap: 16,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #18217E', paddingBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #0F172A', paddingBottom: 12 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>
                   BRIDGES Operational Intelligence &amp; Analytics Report
@@ -1691,7 +1691,7 @@ export default function AnalyticsView({ onNavigate }) {
               </div>
               <div style={{ border: '1px solid #E2E8F0', padding: '10px 12px', borderRadius: 8 }}>
                 <div style={{ fontSize: 10, color: '#64748B' }}>Avg Resolution</div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: '#18217E' }}>{avgResolutionHours}</div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A' }}>{avgResolutionHours}</div>
               </div>
             </div>
 
@@ -1734,7 +1734,7 @@ export default function AnalyticsView({ onNavigate }) {
               </button>
               <button
                 onClick={() => window.print()}
-                style={{ padding: '7px 16px', borderRadius: 6, border: 'none', background: '#18217E', color: '#FFFFFF', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
+                style={{ padding: '7px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
               >
                 <Printer size={13} />
                 <span>Print Document</span>

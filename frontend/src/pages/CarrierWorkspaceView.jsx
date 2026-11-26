@@ -268,8 +268,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 style={{
                   padding: '6px 12px',
                   borderRadius: 6,
-                  border: requestFilter === f ? '1px solid #18217E' : '1px solid #CBD5E1',
-                  background: requestFilter === f ? '#18217E' : '#FFFFFF',
+                  border: requestFilter === f ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                  background: requestFilter === f ? '#0F172A' : '#FFFFFF',
                   color: requestFilter === f ? '#FFFFFF' : '#475569',
                   fontSize: 11.5,
                   fontWeight: 700,
@@ -300,7 +300,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                   <div key={plan.id} style={{ background: '#F8FAFC', padding: '16px 18px', borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
                     <div style={{ flex: 1, minWidth: 260 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 12, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
+                        <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
                           {ship?.tracking_number || plan.shipment_ref || plan.id?.slice(0, 8)}
                         </span>
                         <strong style={{ fontSize: 14, color: '#0F172A' }}>{plan.strategy || 'Recovery Assignment'}</strong>
@@ -343,7 +343,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                       ) : (
                         <button
                           onClick={() => onNavigate('carrier_execution')}
-                          style={{ padding: '7px 12px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                          style={{ padding: '7px 12px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                         >
                           Open Execution
                         </button>
@@ -485,7 +485,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                     const progressPct = s.normalizedStatus === 'DELIVERED' ? 100 : s.normalizedStatus === 'IN_TRANSIT' ? 60 : 20;
                     return (
                       <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                        <td style={{ padding: '12px', fontWeight: 800, color: '#18217E' }}>{s.tracking_number}</td>
+                        <td style={{ padding: '12px', fontWeight: 800, color: '#0F172A' }}>{s.tracking_number}</td>
                         <td style={{ padding: '12px' }}>
                           <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: s.isRecovery ? '#FEF3C7' : '#EFF6FF', color: s.isRecovery ? '#92400E' : '#1D4ED8' }}>
                             {s.isRecovery ? 'Recovery' : 'Regular'}
@@ -502,7 +502,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                         <td style={{ padding: '12px', minWidth: 120 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <div style={{ flex: 1, height: 6, background: '#E2E8F0', borderRadius: 99, overflow: 'hidden' }}>
-                              <div style={{ width: `${progressPct}%`, height: '100%', background: progressPct === 100 ? '#16A34A' : '#18217E' }} />
+                              <div style={{ width: `${progressPct}%`, height: '100%', background: progressPct === 100 ? '#16A34A' : '#0F172A' }} />
                             </div>
                             <span style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>{progressPct}%</span>
                           </div>
@@ -689,8 +689,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               style={{
                 padding: '7px 12px',
                 borderRadius: 6,
-                border: historyTab === t.id ? '1px solid #18217E' : '1px solid #CBD5E1',
-                background: historyTab === t.id ? '#18217E' : '#FFFFFF',
+                border: historyTab === t.id ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                background: historyTab === t.id ? '#0F172A' : '#FFFFFF',
                 color: historyTab === t.id ? '#FFFFFF' : '#475569',
                 fontSize: 11.5,
                 fontWeight: 700,

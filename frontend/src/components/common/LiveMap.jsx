@@ -75,7 +75,7 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       const hubIcon = L.divIcon({
         className: 'custom-hub-marker',
         html: `
-          <div style="background: #18217E; color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.35);">
+          <div style="background: #0F172A; color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.35);">
             ${hub.id}
           </div>
         `,
@@ -86,7 +86,7 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       const marker = L.marker([hub.lat, hub.lng], { icon: hubIcon }).addTo(map);
       marker.bindPopup(`
         <div style="padding: 4px; font-family: 'Plus Jakarta Sans', sans-serif;">
-          <strong style="color: #18217E; font-size: 13px;">${hub.name}</strong><br/>
+          <strong style="color: #0F172A; font-size: 13px;">${hub.name}</strong><br/>
           <span style="font-size: 11px; color: #64748B;">Type: ${hub.type}</span><br/>
           <span style="font-size: 11px; font-weight: 600; color: #0F172A;">Active Units: ${hub.activeCount}</span>
         </div>
@@ -189,7 +189,7 @@ export default function LiveMap({ height = '420px', interactive = true, selected
         }}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#18217E' }} /> Central Hubs
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#0F172A' }} /> Central Hubs
         </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }} /> Normal

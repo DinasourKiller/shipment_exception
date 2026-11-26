@@ -133,7 +133,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                   fontWeight: 700,
                   cursor: 'pointer',
                   background: filterStatus === st ? '#FFFFFF' : 'transparent',
-                  color: filterStatus === st ? '#18217E' : '#64748B',
+                  color: filterStatus === st ? '#0F172A' : '#64748B',
                   boxShadow: filterStatus === st ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
                 }}
               >
@@ -169,7 +169,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
             style={{
               padding: '8px 14px',
               borderRadius: 8,
-              background: '#18217E',
+              background: '#0F172A',
               color: '#FFFFFF',
               border: 'none',
               fontSize: 12,
@@ -208,7 +208,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
             style={{
               padding: '8px 16px',
               borderRadius: 8,
-              background: '#18217E',
+              background: '#0F172A',
               color: '#FFFFFF',
               border: 'none',
               fontSize: 12,
@@ -239,7 +239,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 <th style={{ padding: '12px 16px' }}>Status</th>
                 <th
                   onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-                  style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none', color: '#18217E', fontWeight: 800 }}
+                  style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none', color: '#0F172A', fontWeight: 800 }}
                   title="Click to toggle Newest vs Oldest"
                 >
                   Creation Time {sortOrder === 'desc' ? '↓' : '↑'}
@@ -272,9 +272,9 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                       onMouseEnter={(e) => (e.currentTarget.style.background = '#F8FAFC')}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
-                      <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <Package size={14} color="#18217E" />
+                          <Package size={14} color="#0F172A" />
                           <span>{s.tracking_number || s.external_reference || s.id}</span>
                         </div>
                       </td>
@@ -332,7 +332,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                             borderRadius: 6,
                             border: '1px solid #CBD5E1',
                             background: '#FFFFFF',
-                            color: '#18217E',
+                            color: '#0F172A',
                             fontSize: 11.5,
                             fontWeight: 700,
                             cursor: 'pointer',
@@ -604,7 +604,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Confirm &amp; Ingest Manifest
               </button>

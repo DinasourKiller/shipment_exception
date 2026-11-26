@@ -6,12 +6,12 @@
    Color Palette:
      Signal Red:       #EA341F (Delays & Critical Attention)
      Deep Red:         #8C2527 (Role accents & Urgency)
-     Royal Navy:       #18217E (Primary brand, CTA buttons, active state)
+     Royal Navy:       #0F172A (Primary brand, CTA buttons, active state)
      Light Blue-Grey:  #E5EBEE (Borders, neutral panels, surface highlights)
      Midnight:         #070724 (Primary text, dark headings)
      Slate Indigo:     #424989 (Secondary headings, metadata, table headers)
      Charcoal:         #393A50 (Body copy, muted text)
-     Deep Blue:        #09104D (Header gradient, strong emphasis)
+     Deep Blue:        #1E293B (Header gradient, strong emphasis)
      Muted Sage:       #8A9995 (Muted icons, timestamps, pending steps)
    ========================================================================== */
 
@@ -22,7 +22,7 @@
   gap: 6px;
   padding: 4px 10px;
   background: rgba(24, 33, 126, 0.08);
-  color: #18217E;
+  color: #0F172A;
   border: 1px solid rgba(24, 33, 126, 0.22);
   border-radius: 9999px;
   font-size: 11px;
@@ -152,7 +152,7 @@
 
 .cust-account-select:focus,
 .cust-account-select:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
   outline: none;
 }
 
@@ -305,7 +305,7 @@
 }
 
 .cust-shipment-card:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 4px 12px rgba(24, 33, 126, 0.06);
   transform: translateX(2px);
 }
@@ -320,7 +320,7 @@
 .cust-shipment-id-badge {
   font-size: 14px;
   font-weight: 800;
-  color: #18217E;
+  color: #0F172A;
 }
 
 .cust-order-ref {
@@ -469,8 +469,8 @@
 }
 
 .cust-step-current .cust-step-marker {
-  background: #18217E;
-  border-color: #18217E;
+  background: #0F172A;
+  border-color: #0F172A;
   color: #FFFFFF;
   box-shadow: 0 0 0 4px rgba(24, 33, 126, 0.15);
 }
@@ -539,7 +539,7 @@
 .cust-notif-unread {
   background: rgba(24, 33, 126, 0.02);
   border-color: rgba(24, 33, 126, 0.25);
-  border-left: 4px solid #18217E;
+  border-left: 4px solid #0F172A;
 }
 
 .cust-notif-icon {
@@ -551,7 +551,7 @@
   justify-content: center;
   flex-shrink: 0;
   background: rgba(229, 235, 238, 0.6);
-  color: #18217E;
+  color: #0F172A;
 }
 
 .cust-notif-content {
@@ -589,7 +589,7 @@
   gap: 4px;
   font-size: 11px;
   font-weight: 700;
-  color: #18217E;
+  color: #0F172A;
 }
 
 /* --- QUERY CONVERSATION THREAD --- */
@@ -604,7 +604,7 @@
 }
 
 .cust-query-card:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 3px 10px rgba(7, 7, 36, 0.05);
 }
 
@@ -618,7 +618,7 @@
 .cust-query-ref {
   font-size: 13px;
   font-weight: 800;
-  color: #18217E;
+  color: #0F172A;
 }
 
 .cust-query-subject {
@@ -663,7 +663,7 @@
 
 .cust-bubble-customer {
   align-self: flex-end;
-  background: #18217E;
+  background: #0F172A;
   color: #FFFFFF;
   border-bottom-right-radius: 2px;
 }
@@ -746,7 +746,7 @@
 .cust-form-select:focus,
 .cust-form-textarea:focus {
   outline: none;
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 0 0 3px rgba(24, 33, 126, 0.1);
 }
 
@@ -769,14 +769,14 @@
 }
 
 .cust-btn-primary {
-  background: #18217E;
+  background: #0F172A;
   color: #FFFFFF;
-  border-color: #18217E;
+  border-color: #0F172A;
 }
 
 .cust-btn-primary:hover {
-  background: #09104D;
-  border-color: #09104D;
+  background: #1E293B;
+  border-color: #1E293B;
   box-shadow: 0 2px 8px rgba(24, 33, 126, 0.25);
   transform: translateY(-1px);
 }
@@ -824,7 +824,7 @@
 
 .cust-tab-btn.active {
   background: #FFFFFF;
-  color: #18217E;
+  color: #0F172A;
   font-weight: 700;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
@@ -842,7 +842,7 @@
 
 .cust-badge-transit {
   background: rgba(24, 33, 126, 0.09);
-  color: #18217E;
+  color: #0F172A;
 }
 
 .cust-badge-pending {
@@ -910,7 +910,7 @@
 
 .status-in-transit {
   background: rgba(24, 33, 126, 0.08);
-  color: #18217E;
+  color: #0F172A;
 }
 
 .status-delayed {
@@ -930,7 +930,7 @@
 
 .status-in-progress {
   background: rgba(24, 33, 126, 0.1);
-  color: #18217E;
+  color: #0F172A;
 }
 
 .status-resolved {

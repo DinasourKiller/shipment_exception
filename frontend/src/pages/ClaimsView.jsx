@@ -161,7 +161,7 @@ export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' })
             fontSize: 12,
             fontWeight: 700,
             cursor: 'pointer',
-            background: viewMode === 'claims' ? '#18217E' : 'transparent',
+            background: viewMode === 'claims' ? '#0F172A' : 'transparent',
             color: viewMode === 'claims' ? '#FFFFFF' : '#64748B',
           }}
         >
@@ -176,7 +176,7 @@ export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' })
             fontSize: 12,
             fontWeight: 700,
             cursor: 'pointer',
-            background: viewMode === 'sla_rules' ? '#18217E' : 'transparent',
+            background: viewMode === 'sla_rules' ? '#0F172A' : 'transparent',
             color: viewMode === 'sla_rules' ? '#FFFFFF' : '#64748B',
           }}
         >
@@ -207,8 +207,8 @@ export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' })
             </div>
 
             <div style={{ background: '#EEF2FF', padding: 16, borderRadius: 8, border: '1px solid #C7D2FE' }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#18217E', textTransform: 'uppercase' }}>Standard Contract Penalty</span>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#18217E', marginTop: 4 }}>$12,500.00 / Breach</div>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#0F172A', textTransform: 'uppercase' }}>Standard Contract Penalty</span>
+              <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>$12,500.00 / Breach</div>
               <span style={{ fontSize: 11.5, color: '#3730A3' }}>Auto-billed to carrier on unmitigated excursion</span>
             </div>
           </div>
@@ -296,7 +296,7 @@ export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' })
               ) : (
                 claims.slice((page - 1) * pageSize, page * pageSize).map((c) => (
                 <tr key={c.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                  <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E' }}>{c.id}</td>
+                  <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>{c.id}</td>
                   <td style={{ padding: '12px 16px', fontWeight: 600 }}>{c.shipment_ref}</td>
                   <td style={{ padding: '12px 16px', color: '#334155' }}>{c.carrier_name}</td>
                   <td style={{ padding: '12px 16px', color: '#64748B', fontSize: 11 }}>{c.clause}</td>
@@ -417,7 +417,7 @@ export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' })
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Submit Dispute
               </button>

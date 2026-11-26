@@ -52,7 +52,7 @@ class ErrorBoundary extends React.Component {
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
               <button
                 onClick={() => this.setState({ hasError: false, error: null })}
-                style={{ padding: '8px 16px', background: '#0D5CE5', color: '#FFF', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', background: '#0F172A', color: '#FFF', border: 'none', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
               >
                 Reload Module
               </button>
@@ -159,7 +159,7 @@ function AppContent() {
             </p>
             <button
               onClick={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}
-              style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+              style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
             >
               Return to Authorized Workspace
             </button>

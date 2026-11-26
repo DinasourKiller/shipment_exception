@@ -207,7 +207,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
                         fontWeight: 700,
                         padding: '1px 6px',
                         borderRadius: 9999,
-                        background: item.badgeColor || '#18217E',
+                        background: item.badgeColor || '#0F172A',
                         color: '#FFFFFF',
                       }}
                     >
@@ -254,7 +254,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
           </div>
           <div style={{ padding: '6px 8px', background: '#F8FAFC', borderRadius: '6px', fontSize: '11px', color: '#334155', marginBottom: '10px' }}>
             <div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 600, textTransform: 'uppercase' }}>Assigned RBAC Role</div>
-            <div style={{ fontWeight: 700, color: '#0D5CE5', marginTop: '2px' }}>{user?.role || role}</div>
+            <div style={{ fontWeight: 700, color: '#0F172A', marginTop: '2px' }}>{user?.role || role}</div>
           </div>
           <button
             type="button"

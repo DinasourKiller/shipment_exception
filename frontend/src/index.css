@@ -9,6 +9,7 @@
 @import './styles/warehouse.css';
 @import './styles/customer_service.css';
 @import './styles/customer_portal.css';
+@import './styles/minimal_saas_theme.css';
 
 /* Global reset / base rules for React root */
 *, *::before, *::after {

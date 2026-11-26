@@ -382,7 +382,7 @@
   height: 36px;
   border-radius: 8px;
   background: #EEF2FF;
-  color: #18217E;
+  color: #0F172A;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -479,7 +479,7 @@
 }
 
 .map-search-input:focus {
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 0 0 3px rgba(24, 33, 126, 0.1);
 }
 
@@ -511,8 +511,8 @@
 }
 
 .btn-map-fullscreen-highlight {
-  background: #18217E;
-  border-color: #18217E;
+  background: #0F172A;
+  border-color: #0F172A;
   color: #FFFFFF;
 }
 
@@ -1109,7 +1109,7 @@
 
 /* Navy gradient fill matching reference image */
 .fill-navy-gradient {
-  background: linear-gradient(90deg, #18217E 0%, #09104D 100%);
+  background: linear-gradient(90deg, #0F172A 0%, #1E293B 100%);
 }
 
 /* ==========================================================================
@@ -2215,7 +2215,7 @@
 .hud-carrier-id {
   font-size: 11px;
   font-weight: 800;
-  color: #18217E;
+  color: #0F172A;
   background-color: #E0E7FF;
   padding: 2px 7px;
   border-radius: 4px;
@@ -2416,8 +2416,8 @@
 }
 
 .pagination-btn.active {
-  background-color: #18217E;
-  border-color: #18217E;
+  background-color: #0F172A;
+  border-color: #0F172A;
   color: #FFFFFF;
   font-weight: 700;
 }
@@ -2808,7 +2808,7 @@
 
 /* Subscription Overview Banner */
 .subscription-banner {
-  background: linear-gradient(135deg, #09104D 0%, #18217E 60%, #2563EB 100%);
+  background: linear-gradient(135deg, #1E293B 0%, #0F172A 60%, #2563EB 100%);
   color: #FFFFFF;
   border-radius: var(--radius-md);
   padding: 24px;

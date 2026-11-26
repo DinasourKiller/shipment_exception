@@ -129,7 +129,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               Control Tower Analyst &bull; Recovery Planning &amp; Routing
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
               Operational Mitigation
             </span>
           </div>
@@ -140,7 +140,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
 
         <button
           onClick={() => onNavigate('analyst_recoveries')}
-          style={{ padding: '8px 16px', borderRadius: 8, background: '#F8FAFC', color: '#18217E', border: '1px solid #CBD5E1', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+          style={{ padding: '8px 16px', borderRadius: 8, background: '#F8FAFC', color: '#0F172A', border: '1px solid #CBD5E1', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
         >
           View Active Tenders
         </button>
@@ -163,7 +163,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
                   {selectedException.title || selectedException.exception_type}
                 </h3>
                 <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
                     {selectedException.shipment?.external_reference || selectedException.shipment_ref || 'N/A'}
                   </span>
                   <span style={{ fontSize: 11.5, color: '#64748B' }}>
@@ -199,7 +199,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
                     style={{
                       padding: '12px 14px',
                       borderRadius: 8,
-                      border: selectedStrategy === strat.id ? '2px solid #18217E' : '1px solid #E2E8F0',
+                      border: selectedStrategy === strat.id ? '2px solid #0F172A' : '1px solid #E2E8F0',
                       background: selectedStrategy === strat.id ? '#EEF2FF' : '#F8FAFC',
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
@@ -339,7 +339,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
                 style={{
                   padding: '12px 24px',
                   borderRadius: 8,
-                  background: '#18217E',
+                  background: '#0F172A',
                   color: '#FFFFFF',
                   border: 'none',
                   fontSize: 13,

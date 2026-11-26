@@ -166,7 +166,7 @@ export default function InvestigationView({ onNavigate }) {
                 fontFamily: 'monospace',
                 fontSize: 15,
                 fontWeight: 800,
-                color: '#18217E',
+                color: '#0F172A',
                 background: '#EEF2FF',
                 padding: '2px 8px',
                 borderRadius: 6,
@@ -260,7 +260,7 @@ export default function InvestigationView({ onNavigate }) {
                 transition: 'all 0.15s ease',
               }}
             >
-              <Phone size={13} color="#18217E" />
+              <Phone size={13} color="#0F172A" />
               <span>Call Carrier Dispatch</span>
             </button>
 
@@ -291,7 +291,7 @@ export default function InvestigationView({ onNavigate }) {
               style={{
                 padding: '7px 14px',
                 borderRadius: 8,
-                background: '#18217E',
+                background: '#0F172A',
                 color: '#FFFFFF',
                 border: 'none',
                 fontSize: 12,
@@ -456,7 +456,7 @@ export default function InvestigationView({ onNavigate }) {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                 <span style={{ color: '#64748B' }}>Carrier Dispatch Hotline</span>
-                <strong style={{ color: '#18217E' }}>+1 (555) 019-5519</strong>
+                <strong style={{ color: '#0F172A' }}>+1 (555) 019-5519</strong>
               </div>
             </div>
           </div>
@@ -486,7 +486,7 @@ export default function InvestigationView({ onNavigate }) {
                 width: '100%',
                 padding: '8px',
                 borderRadius: 6,
-                background: '#18217E',
+                background: '#0F172A',
                 color: '#FFF',
                 border: 'none',
                 fontSize: 12,
@@ -523,7 +523,7 @@ export default function InvestigationView({ onNavigate }) {
             <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, marginBottom: 16 }}>
               <div style={{ fontSize: 12, color: '#475569' }}>Carrier: <strong>{carrierName}</strong></div>
               <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>Dispatcher: <strong>Norman Reedus (Direct)</strong></div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#18217E', marginTop: 8 }}>+1 (555) 019-5519</div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: '#0F172A', marginTop: 8 }}>+1 (555) 019-5519</div>
             </div>
             <button
               onClick={() => setCarrierCallOpen(false)}
@@ -531,7 +531,7 @@ export default function InvestigationView({ onNavigate }) {
                 width: '100%',
                 padding: '10px',
                 borderRadius: 8,
-                background: '#18217E',
+                background: '#0F172A',
                 color: '#FFF',
                 border: 'none',
                 fontWeight: 700,

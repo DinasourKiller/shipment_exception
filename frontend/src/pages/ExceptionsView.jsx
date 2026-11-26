@@ -316,7 +316,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
             style={{
               padding: '8px 16px',
               borderRadius: 8,
-              background: '#18217E',
+              background: '#0F172A',
               color: '#FFFFFF',
               border: 'none',
               fontSize: 12,
@@ -413,8 +413,8 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
               style={{
                 padding: '5px 12px',
                 borderRadius: 6,
-                border: filterSeverity === s.id ? '1px solid #18217E' : '1px solid #E2E8F0',
-                background: filterSeverity === s.id ? '#18217E' : '#F8FAFC',
+                border: filterSeverity === s.id ? '1px solid #0F172A' : '1px solid #E2E8F0',
+                background: filterSeverity === s.id ? '#0F172A' : '#F8FAFC',
                 color: filterSeverity === s.id ? '#FFFFFF' : '#334155',
                 fontSize: 11.5,
                 fontWeight: 700,
@@ -473,7 +473,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
             borderRadius: 6,
             border: '1px solid #CBD5E1',
             background: '#F8FAFC',
-            color: '#18217E',
+            color: '#0F172A',
             fontSize: 12,
             fontWeight: 700,
             cursor: 'pointer',
@@ -509,7 +509,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {loading ? (
           <div className="panel" style={{ padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-            <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#18217E' }} />
+            <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#0F172A' }} />
             <div style={{ fontSize: 13, fontWeight: 600 }}>Loading active exception queue from PostgreSQL...</div>
           </div>
         ) : sortedExceptions.length === 0 ? (
@@ -565,7 +565,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     <span style={{ fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
                       {exc.title || exc.exception_type}
                     </span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 6, border: '1px solid #C7D2FE' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 6, border: '1px solid #C7D2FE' }}>
                       {shipmentRef}
                     </span>
                     <span style={{ fontSize: 11, fontWeight: 600, color: '#64748B', background: '#F8FAFC', padding: '2px 8px', borderRadius: 4, border: '1px solid #E2E8F0' }}>
@@ -719,7 +719,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                         gap: 5,
                       }}
                     >
-                      <Bot size={13} color="#18217E" />
+                      <Bot size={13} color="#0F172A" />
                       <span>AI Root Cause &amp; Playbook</span>
                     </button>
 
@@ -751,9 +751,9 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                       style={{
                         padding: '6px 14px',
                         borderRadius: 6,
-                        border: '1px solid #18217E',
+                        border: '1px solid #0F172A',
                         background: '#FFFFFF',
-                        color: '#18217E',
+                        color: '#0F172A',
                         fontSize: 11.5,
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -863,7 +863,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     setActiveModal(null);
                     onNavigate('recovery');
                   }}
-                  style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
                 >
                   Dispatch Emergency Recovery Tender →
                 </button>
@@ -975,7 +975,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                   style={{
                     padding: '8px 18px',
                     borderRadius: 6,
-                    background: '#18217E',
+                    background: '#0F172A',
                     color: '#FFF',
                     border: 'none',
                     fontSize: 12.5,

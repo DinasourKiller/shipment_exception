@@ -289,7 +289,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
                 ? 'Driver Management & Certified Roster'
                 : 'Resource Overview & Fleet Asset Register'}
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
               {isVehicleMode ? 'Fleet Units' : isDriverMode ? 'Commercial Drivers' : 'Multi-Modal Registry'}
             </span>
           </div>
@@ -307,7 +307,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
           style={{
             padding: '9px 18px',
             borderRadius: 8,
-            background: '#18217E',
+            background: '#0F172A',
             color: '#FFFFFF',
             border: 'none',
             fontSize: 12.5,
@@ -329,7 +329,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 18px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Registered Vehicles</span>
-            <Truck size={16} color="#18217E" />
+            <Truck size={16} color="#0F172A" />
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 6 }}>{totalVehicles}</div>
           <span style={{ fontSize: 11, color: '#64748B' }}>Tractors, Reefers &amp; Air Charters</span>
@@ -338,7 +338,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 18px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Certified Drivers</span>
-            <Users size={16} color="#18217E" />
+            <Users size={16} color="#0F172A" />
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 6 }}>{totalDrivers}</div>
           <span style={{ fontSize: 11, color: '#64748B' }}>HAZMAT &amp; Class A Endorsements</span>
@@ -400,7 +400,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
               <option value="Driver">Drivers Only</option>
             </select>
           ) : (
-            <span style={{ fontSize: 11.5, fontWeight: 700, padding: '6px 12px', background: '#F1F5F9', color: '#18217E', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, padding: '6px 12px', background: '#F1F5F9', color: '#0F172A', borderRadius: 6, border: '1px solid #E2E8F0' }}>
               Scope: {isVehicleMode ? 'Fleet Vehicles' : 'Transport Drivers'}
             </span>
           )}
@@ -462,13 +462,13 @@ export default function ResourcesView({ onNavigate, currentView }) {
               ) : (
                 paginated.map((r) => {
                   const isVehicle = r.type === 'Vehicle';
-                  let icon = isVehicle ? <Truck size={14} color="#18217E" /> : <Users size={14} color="#059669" />;
+                  let icon = isVehicle ? <Truck size={14} color="#0F172A" /> : <Users size={14} color="#059669" />;
                   if (r.category === 'Air Unit') icon = <Plane size={14} color="#2563EB" />;
                   if (r.category === 'Sea Unit') icon = <Ship size={14} color="#0284C7" />;
 
                   return (
                     <tr key={r.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#18217E' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A' }}>
                         {r.id}
                       </td>
                       <td style={{ padding: '12px 16px' }}>
@@ -505,21 +505,21 @@ export default function ResourcesView({ onNavigate, currentView }) {
                           <button
                             onClick={() => setDocModalResource(r)}
                             title="Documents & Expiry"
-                            style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                            style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                           >
                             Docs ({(resourceDocs[r.id] || []).length})
                           </button>
                           <button
                             onClick={() => handleOpenAssign(r)}
                             title={r.type === 'Vehicle' ? 'Assign to Recovery Request' : 'Assign to Shipment'}
-                            style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                            style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                           >
                             Assign
                           </button>
                           <button
                             onClick={() => handleOpenEdit(r)}
                             title="Edit Resource"
-                            style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#18217E', cursor: 'pointer' }}
+                            style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', cursor: 'pointer' }}
                           >
                             <Edit2 size={13} />
                           </button>
@@ -706,7 +706,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
             </button>
             <button
               type="submit"
-              style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
             >
               {editingId ? 'Save Changes' : 'Register Resource'}
             </button>
@@ -746,7 +746,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
               onChange={(e) => setNewDocForm({ ...newDocForm, expiry: e.target.value })}
               style={{ height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
             />
-            <button type="submit" style={{ padding: '0 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+            <button type="submit" style={{ padding: '0 12px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
               Add
             </button>
           </form>
@@ -773,7 +773,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
           </select>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" onClick={() => setAssignModalResource(null)} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFF', fontSize: 12, cursor: 'pointer' }}>Cancel</button>
-            <button type="submit" style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Confirm Assignment</button>
+            <button type="submit" style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Confirm Assignment</button>
           </div>
         </form>
       </Modal>

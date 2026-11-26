@@ -1,0 +1,153 @@
+/* ==========================================================================
+   Global Modern Minimalist SaaS / Pill UI Theme Overlay
+   Harmonizes all 23 views, modals, forms, tables, and navigation shells
+   with the Login page's crisp #0F172A + Mint (#22C55E / #ECFDF5) aesthetic.
+   ========================================================================== */
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) body,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) #root {
+  background-color: #F8FAFC;
+  color: #0F172A;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Sidebar & Header Shell */
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) aside {
+  background-color: #FFFFFF !important;
+  border-right: 1px solid #E2E8F0 !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .header,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) header {
+  background-color: #FFFFFF !important;
+  border-bottom: 1px solid #E2E8F0 !important;
+}
+
+.nav-item,
+.sidebar-nav-item {
+  border-radius: 9999px !important;
+  transition: all 0.15s ease !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item.active,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-nav-item.active {
+  background-color: #0F172A !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14) !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item.active svg,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-nav-item.active svg {
+  color: #FFFFFF !important;
+}
+
+/* Pill Buttons across all pages */
+.btn,
+.btn-primary,
+.btn-secondary,
+.btn-outline,
+.btn-ghost,
+.btn-danger,
+.btn-sm,
+.action-btn {
+  border-radius: 9999px !important;
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  font-weight: 600 !important;
+  transition: all 0.15s ease !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .btn-primary {
+  background-color: #0F172A !important;
+  border-color: #0F172A !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14) !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .btn-primary:hover {
+  background-color: #1E293B !important;
+  transform: translateY(-1px);
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .btn-secondary,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .btn-outline {
+  background-color: #FFFFFF !important;
+  border: 1.5px solid #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .btn-secondary:hover,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .btn-outline:hover {
+  background-color: #F8FAFC !important;
+  border-color: #94A3B8 !important;
+}
+
+/* Pill Inputs & Selects (preserve textarea as rounded card) */
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="text"],
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="email"],
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="password"],
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="number"],
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="search"],
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="date"],
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) select,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .form-control,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .search-input {
+  border-radius: 9999px !important;
+  border: 1.5px solid #CBD5E1 !important;
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) input:focus,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) select:focus,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) textarea:focus {
+  border-color: #0F172A !important;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08) !important;
+  outline: none !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) textarea {
+  border-radius: 16px !important;
+  border: 1.5px solid #CBD5E1 !important;
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+/* Rounded SaaS Cards, Panels, Tables, & Modals */
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .card,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .kpi-card,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .panel,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .table-container,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .stat-card {
+  background-color: #FFFFFF !important;
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.05) !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .modal-content,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .modal-dialog {
+  border-radius: 22px !important;
+  border: 1px solid #E2E8F0 !important;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.18) !important;
+}
+
+/* Clean Table Headers & Pill Badges */
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) table thead th {
+  background-color: #F8FAFC !important;
+  color: #64748B !important;
+  border-bottom: 1px solid #E2E8F0 !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) table tbody td {
+  border-bottom: 1px solid #F1F5F9 !important;
+}
+
+.badge,
+.status-badge,
+.pill {
+  border-radius: 9999px !important;
+}

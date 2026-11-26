@@ -4,12 +4,12 @@
    Exact Color Palette:
      Signal Red:       #EA341F (Critical blockers)
      Deep Red:         #8C2527 (High-severity alerts)
-     Royal Navy:       #18217E (Primary buttons and active navigation)
+     Royal Navy:       #0F172A (Primary buttons and active navigation)
      Light Blue-Grey:  #E5EBEE (Borders and secondary surfaces)
      Midnight:         #070724 (Strong text)
      Slate Indigo:     #424989 (Secondary accents)
      Charcoal:         #393A50 (Supporting text)
-     Deep Blue:        #09104D (Emphasis)
+     Deep Blue:        #1E293B (Emphasis)
      Muted Sage:       #8A9995 (Neutral states)
    ========================================================================== */
 
@@ -20,7 +20,7 @@
   gap: 6px;
   padding: 4px 10px;
   background: rgba(24, 33, 126, 0.08);
-  color: #18217E;
+  color: #0F172A;
   border: 1px solid rgba(24, 33, 126, 0.2);
   border-radius: 9999px;
   font-size: 11px;
@@ -65,7 +65,7 @@
 }
 
 .warehouse-kpi-card:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(24, 33, 126, 0.08);
 }
@@ -90,7 +90,7 @@
   height: 26px;
   border-radius: 6px;
   background: #F4F6F8;
-  color: #18217E;
+  color: #0F172A;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -178,7 +178,7 @@
 }
 
 .dock-card:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 3px 8px rgba(7, 7, 36, 0.06);
 }
 
@@ -192,7 +192,7 @@
 .dock-card-code {
   font-size: 14px;
   font-weight: 800;
-  color: #09104D;
+  color: #1E293B;
 }
 
 .dock-status-chip {
@@ -212,7 +212,7 @@
 
 .dock-status-occupied {
   background: #EBF3FC;
-  color: #18217E;
+  color: #0F172A;
   border: 1px solid rgba(24, 33, 126, 0.2);
 }
 
@@ -302,7 +302,7 @@
 
 .badge-wh-progress {
   background: #EBF3FC;
-  color: #18217E;
+  color: #0F172A;
   font-weight: 700;
   font-size: 10.5px;
   padding: 2px 7px;
@@ -348,7 +348,7 @@
 
 .direction-tag-outbound {
   background: rgba(24, 33, 126, 0.1);
-  color: #18217E;
+  color: #0F172A;
   font-weight: 700;
   font-size: 10px;
   padding: 2px 6px;
@@ -419,7 +419,7 @@
 
 .wh-progress-bar-fill {
   height: 100%;
-  background: #18217E;
+  background: #0F172A;
   border-radius: 3px;
   transition: width 0.3s ease;
 }
@@ -439,7 +439,7 @@
 /* --- DIVERSION CARDS --- */
 .diversion-review-card {
   border: 1px solid #E5EBEE;
-  border-left: 4px solid #18217E;
+  border-left: 4px solid #0F172A;
   border-radius: 8px;
   padding: 14px 16px;
   background: #FFFFFF;
@@ -511,7 +511,7 @@
 }
 
 .warehouse-search-input:focus {
-  border-color: #18217E;
+  border-color: #0F172A;
 }
 
 .warehouse-select {
@@ -525,7 +525,7 @@
 }
 
 .warehouse-btn-primary {
-  background: #18217E;
+  background: #0F172A;
   color: #FFFFFF;
   border: none;
   border-radius: 6px;
@@ -540,7 +540,7 @@
 }
 
 .warehouse-btn-primary:hover {
-  background: #09104D;
+  background: #1E293B;
 }
 
 .warehouse-btn-secondary {
@@ -556,8 +556,8 @@
 }
 
 .warehouse-btn-secondary:hover {
-  border-color: #18217E;
-  color: #18217E;
+  border-color: #0F172A;
+  color: #0F172A;
 }
 
 .warehouse-btn-danger {
@@ -607,7 +607,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #18217E;
+  background: #0F172A;
   margin-top: 4px;
   flex-shrink: 0;
 }
@@ -738,7 +738,7 @@
 }
 
 .warehouse-filter-group select:focus {
-  border-color: #18217E;
+  border-color: #0F172A;
 }
 
 .warehouse-filter-toggle {
@@ -821,7 +821,7 @@
 }
 
 .dock-box:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 4px 12px rgba(24, 33, 126, 0.08);
 }
 
@@ -830,7 +830,7 @@
 }
 
 .dock-box-occ {
-  border-top: 3px solid #18217E;
+  border-top: 3px solid #0F172A;
   background: #FBFDFF;
 }
 
@@ -849,7 +849,7 @@
 .dock-box-id {
   font-size: 15px;
   font-weight: 800;
-  color: #09104D;
+  color: #1E293B;
 }
 
 .dock-box-type {
@@ -878,7 +878,7 @@
 
 .dock-shipment-active .dsa-id {
   font-size: 13px;
-  color: #18217E;
+  color: #0F172A;
   cursor: pointer;
 }
 
@@ -964,14 +964,14 @@
 }
 
 .readiness-shipment-item:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
   background: #F8FAFD;
 }
 
 .readiness-shipment-item.selected {
-  border-color: #18217E;
+  border-color: #0F172A;
   background: #F1F4F9;
-  box-shadow: inset 3px 0 0 #18217E;
+  box-shadow: inset 3px 0 0 #0F172A;
 }
 
 .rsi-top {
@@ -1139,7 +1139,7 @@
 }
 
 .loading-stage.active {
-  color: #18217E;
+  color: #0F172A;
   font-weight: 700;
 }
 
@@ -1170,7 +1170,7 @@
 
 .warehouse-progress-fill {
   height: 100%;
-  background: #18217E;
+  background: #0F172A;
   border-radius: 4px;
   transition: width 0.3s ease;
 }
@@ -1233,7 +1233,7 @@
 .detail-section-heading {
   font-size: 12px;
   font-weight: 800;
-  color: #09104D;
+  color: #1E293B;
   text-transform: uppercase;
   letter-spacing: 0.3px;
   margin: 0 0 8px 0;
@@ -1332,7 +1332,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #18217E;
+  background: #0F172A;
   margin-top: 3px;
   flex-shrink: 0;
   z-index: 1;
@@ -1380,7 +1380,7 @@
 
 .badge-progress {
   background: #EBF3FC;
-  color: #18217E;
+  color: #0F172A;
   border: 1px solid rgba(24, 33, 126, 0.2);
   font-weight: 700;
   font-size: 10.5px;
@@ -1401,7 +1401,7 @@
 
 .badge-outbound {
   background: rgba(24, 33, 126, 0.1);
-  color: #18217E;
+  color: #0F172A;
   border: 1px solid rgba(24, 33, 126, 0.2);
   font-weight: 700;
   font-size: 10px;
@@ -1412,7 +1412,7 @@
 
 .badge-dock {
   background: #F1F4F6;
-  color: #09104D;
+  color: #1E293B;
   border: 1px solid #E5EBEE;
   font-weight: 700;
   font-size: 10px;
@@ -1458,7 +1458,7 @@
   border-radius: 12px;
   font-size: 11px;
   font-weight: 600;
-  color: #18217E;
+  color: #0F172A;
 }
 
 .transition-pill {
@@ -1510,14 +1510,14 @@
 /* --- CARGO & TEMPERATURE REQUIREMENT BADGES --- */
 .badge-coldchain {
   background: rgba(24, 33, 126, 0.08);
-  color: #18217E;
+  color: #0F172A;
   border: 1px solid rgba(24, 33, 126, 0.25);
   font-weight: 700;
 }
 
 .badge-frozen {
   background: rgba(9, 16, 77, 0.1);
-  color: #09104D;
+  color: #1E293B;
   border: 1px solid rgba(9, 16, 77, 0.3);
   font-weight: 700;
 }
@@ -1541,7 +1541,7 @@
 
 .attached-doc-pill:hover {
   background: #F8FAFD !important;
-  border-color: #18217E !important;
+  border-color: #0F172A !important;
 }
 
 /* ==========================================================================
@@ -1637,7 +1637,7 @@
   font-family: monospace;
   font-size: 11px;
   font-weight: 700;
-  color: #18217E;
+  color: #0F172A;
   background: rgba(24, 33, 126, 0.08);
   padding: 4px 8px;
   border-radius: 4px;
@@ -1653,7 +1653,7 @@
   flex-shrink: 0;
 }
 
-.milestone-ind-dock { background: #18217E; box-shadow: 0 0 0 3px rgba(24, 33, 126, 0.15); }
+.milestone-ind-dock { background: #0F172A; box-shadow: 0 0 0 3px rgba(24, 33, 126, 0.15); }
 .milestone-ind-picking { background: #059669; box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15); }
 .milestone-ind-loading { background: #D97706; box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15); }
 .milestone-ind-dispatch { background: #4338CA; box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.15); }
@@ -1766,7 +1766,7 @@
 
 .dock-compact-shipment {
   font-size: 10.5px;
-  color: #18217E;
+  color: #0F172A;
   display: flex;
   align-items: center;
   gap: 4px;

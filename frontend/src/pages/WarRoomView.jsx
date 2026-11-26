@@ -297,7 +297,7 @@ export default function WarRoomView({ onNavigate }) {
       {/* Top Banner & Incident Selector */}
       <div
         style={{
-          background: 'linear-gradient(90deg, #18217E 0%, #09104D 100%)',
+          background: 'linear-gradient(90deg, #0F172A 0%, #1E293B 100%)',
           color: '#FFF',
           padding: '18px 24px',
           borderRadius: 14,
@@ -448,7 +448,7 @@ export default function WarRoomView({ onNavigate }) {
               style={{
                 padding: '0 16px',
                 borderRadius: 8,
-                background: '#18217E',
+                background: '#0F172A',
                 color: '#FFF',
                 border: 'none',
                 cursor: 'pointer',

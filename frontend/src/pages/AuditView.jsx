@@ -200,7 +200,7 @@ export default function AuditView() {
             style={{
               padding: '8px 16px',
               borderRadius: 8,
-              background: '#18217E',
+              background: '#0F172A',
               color: '#FFFFFF',
               border: 'none',
               fontSize: 12,
@@ -246,7 +246,7 @@ export default function AuditView() {
 
         <div className="panel" style={{ padding: '14px 18px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Last Verification Check</div>
-          <div style={{ fontSize: 16, fontWeight: 800, color: '#18217E', marginTop: 4 }}>{verificationResult.last_verified}</div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{verificationResult.last_verified}</div>
           <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Automatic per-block signature validation</div>
         </div>
       </div>
@@ -371,7 +371,7 @@ export default function AuditView() {
                 </tr>
               ) : (
                 paginatedLogs.map((log) => {
-                  let moduleColor = '#0D5CE5';
+                  let moduleColor = '#0F172A';
                   let moduleBg = '#EBF3FC';
                   if (log.module === 'Users') { moduleColor = '#7C3AED'; moduleBg = '#F5F3FF'; }
                   else if (log.module === 'Carriers') { moduleColor = '#0284C7'; moduleBg = '#F0F9FF'; }
@@ -380,7 +380,7 @@ export default function AuditView() {
 
                   return (
                     <tr key={log.id} style={{ borderBottom: '1px solid #F1F5F9', transition: 'background 0.15s ease' }}>
-                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#18217E' }}>{log.id}</td>
+                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A' }}>{log.id}</td>
                       <td style={{ padding: '12px 16px' }}>
                         <div style={{ fontWeight: 700, color: '#0F172A' }}>{log.action}</div>
                         <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>{log.details}</div>

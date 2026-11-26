@@ -4,12 +4,12 @@
    Exact Color Palette:
      Signal Red:       #EA341F (Critical alerts & SLA risk)
      Deep Red:         #8C2527 (High severity & role accent)
-     Royal Navy:       #18217E (Primary brand, buttons, active navigation)
+     Royal Navy:       #0F172A (Primary brand, buttons, active navigation)
      Light Blue-Grey:  #E5EBEE (Borders, neutral surfaces, divider lines)
      Midnight:         #070724 (Primary text, dark headings)
      Slate Indigo:     #424989 (Secondary text, table headers, accents)
      Charcoal:         #393A50 (Body copy, muted details)
-     Deep Blue:        #09104D (Card emphasis, deep contrasts)
+     Deep Blue:        #1E293B (Card emphasis, deep contrasts)
      Muted Sage:       #8A9995 (Subtle icons, secondary metadata)
    ========================================================================== */
 
@@ -63,7 +63,7 @@
 }
 
 .cs-kpi-card:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 4px 10px rgba(24, 33, 126, 0.08);
   transform: translateY(-1px);
 }
@@ -77,7 +77,7 @@
 }
 
 .cs-kpi-card.kpi-info {
-  border-left: 3px solid #18217E;
+  border-left: 3px solid #0F172A;
 }
 
 .cs-kpi-card.kpi-neutral {
@@ -271,7 +271,7 @@
 
 .cs-badge.badge-navy {
   background: rgba(24, 33, 126, 0.08);
-  color: #18217E;
+  color: #0F172A;
   border: 1px solid rgba(24, 33, 126, 0.2);
 }
 
@@ -302,7 +302,7 @@
 
 .cs-eta-approved {
   font-weight: 700;
-  color: #18217E;
+  color: #0F172A;
   font-size: 12px;
   display: inline-flex;
   align-items: center;
@@ -379,7 +379,7 @@
 }
 
 .cs-search-input:focus {
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 0 0 2px rgba(24, 33, 126, 0.1);
 }
 
@@ -395,7 +395,7 @@
 }
 
 .cs-filter-select:focus {
-  border-color: #18217E;
+  border-color: #0F172A;
 }
 
 /* --- COMMUNICATION WORKSPACE / COMPOSER --- */
@@ -432,13 +432,13 @@
 
 .cs-template-btn:hover {
   background: #E5EBEE;
-  border-color: #18217E;
-  color: #18217E;
+  border-color: #0F172A;
+  color: #0F172A;
 }
 
 .cs-template-btn.active {
-  background: #18217E;
-  border-color: #18217E;
+  background: #0F172A;
+  border-color: #0F172A;
   color: #FFFFFF;
   font-weight: 700;
 }
@@ -466,7 +466,7 @@
 }
 
 .cs-channel-btn.active {
-  background: #18217E;
+  background: #0F172A;
   color: #FFFFFF;
   font-weight: 700;
 }
@@ -502,7 +502,7 @@
 }
 
 .cs-form-input:focus, .cs-form-textarea:focus {
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 0 0 2px rgba(24, 33, 126, 0.1);
 }
 
@@ -526,7 +526,7 @@
 }
 
 .cs-email-header {
-  background: #09104D;
+  background: #1E293B;
   color: #FFFFFF;
   padding: 12px 16px;
   display: flex;
@@ -562,7 +562,7 @@
 }
 
 .cs-sms-bubble {
-  background: #18217E;
+  background: #0F172A;
   color: #FFFFFF;
   border-radius: 12px 12px 2px 12px;
   padding: 10px 12px;
@@ -607,9 +607,9 @@
 
 /* --- BUTTON STYLES --- */
 .btn-cs-primary {
-  background: #18217E;
+  background: #0F172A;
   color: #FFFFFF;
-  border: 1px solid #18217E;
+  border: 1px solid #0F172A;
   padding: 7px 14px;
   border-radius: 6px;
   font-size: 12px;
@@ -622,8 +622,8 @@
 }
 
 .btn-cs-primary:hover {
-  background: #09104D;
-  border-color: #09104D;
+  background: #1E293B;
+  border-color: #1E293B;
 }
 
 .btn-cs-secondary {
@@ -643,8 +643,8 @@
 
 .btn-cs-secondary:hover {
   background: #F8FAFC;
-  border-color: #18217E;
-  color: #18217E;
+  border-color: #0F172A;
+  color: #0F172A;
 }
 
 .btn-cs-danger {
@@ -715,7 +715,7 @@
 }
 
 .cs-milestone-dot.in_progress {
-  border-color: #18217E;
+  border-color: #0F172A;
   background: #FFFFFF;
 }
 
@@ -763,7 +763,7 @@
 
 .cs-timeline-author {
   font-weight: 700;
-  color: #18217E;
+  color: #0F172A;
   min-width: 130px;
 }
 
@@ -929,7 +929,7 @@
 .cs-search-input:focus {
   outline: none;
   background: #FFFFFF;
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 0 0 3px rgba(24, 33, 126, 0.1);
 }
 
@@ -997,12 +997,12 @@
 
 .cs-select:focus {
   outline: none;
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 0 0 3px rgba(24, 33, 126, 0.1);
 }
 
 .cs-select:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
 }
 
 /* CS Cards & Panels */
@@ -1090,7 +1090,7 @@
 
 /* Table element styling */
 .cs-comm-id {
-  color: #18217E;
+  color: #0F172A;
   font-weight: 800;
   font-size: 13px;
 }
@@ -1099,7 +1099,7 @@
   display: inline-flex;
   align-items: center;
   font-weight: 700;
-  color: #18217E;
+  color: #0F172A;
   background: rgba(24, 33, 126, 0.06);
   padding: 3px 8px;
   border-radius: 6px;
@@ -1178,20 +1178,20 @@
 .btn-outline {
   background-color: transparent;
   border-color: #CBD5E1;
-  color: #18217E;
+  color: #0F172A;
 }
 
 .btn-outline:hover {
   background-color: #EBF3FC;
-  border-color: #18217E;
-  color: #18217E;
+  border-color: #0F172A;
+  color: #0F172A;
 }
 
 /* --- AI ASSISTANT STYLING --- */
 .cs-ai-chip {
   background: #FFFFFF;
   border: 1px solid #CBD5E1;
-  color: #18217E;
+  color: #0F172A;
   border-radius: 9999px;
   padding: 6px 14px;
   font-size: 11.5px;
@@ -1205,9 +1205,9 @@
 }
 
 .cs-ai-chip:hover {
-  background: #18217E;
+  background: #0F172A;
   color: #FFFFFF;
-  border-color: #18217E;
+  border-color: #0F172A;
   box-shadow: 0 3px 8px rgba(24, 33, 126, 0.18);
   transform: translateY(-1px);
 }

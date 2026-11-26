@@ -110,7 +110,7 @@ export default function DashboardView({ onNavigate }) {
         const totalLoads = h.inbound + h.outbound;
         const pct = Math.min(100, Math.round((totalLoads / shipments.length) * 100));
         const name = `${h.city} Facility`;
-        const color = pct > 80 ? '#EA341F' : pct >= 50 ? '#18217E' : '#10B981';
+        const color = pct > 80 ? '#EA341F' : pct >= 50 ? '#0F172A' : '#10B981';
         return {
           ...h,
           name,
@@ -262,7 +262,7 @@ export default function DashboardView({ onNavigate }) {
           value={totalShipmentsDisplay}
           subtitle="All active multi-modal corridors in database"
           icon={Package}
-          color="#18217E"
+          color="#0F172A"
         />
         <StatCard
           title="Active Deliveries"
@@ -304,7 +304,7 @@ export default function DashboardView({ onNavigate }) {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#18217E',
+                  color: '#0F172A',
                   fontSize: 12,
                   fontWeight: 700,
                   cursor: 'pointer',
@@ -327,7 +327,7 @@ export default function DashboardView({ onNavigate }) {
               <div className="panel-title-wrap">
                 <span className="panel-title">Hub Capacity &amp; Dock Utilization</span>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: '#EEF2FF', color: '#18217E' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: '#EEF2FF', color: '#0F172A' }}>
                 PostgreSQL Live
               </span>
             </div>
@@ -423,7 +423,7 @@ export default function DashboardView({ onNavigate }) {
             </div>
             <button
               onClick={() => onNavigate('exceptions')}
-              style={{ background: 'none', border: 'none', color: '#18217E', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              style={{ background: 'none', border: 'none', color: '#0F172A', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
             >
               View All ({exceptions.length})
             </button>
@@ -454,7 +454,7 @@ export default function DashboardView({ onNavigate }) {
                       <strong style={{ fontSize: 12.5, color: '#0F172A' }}>{exc.exception_type}</strong>
                     </div>
                     <div style={{ fontSize: 11, color: '#64748B', marginTop: 3 }}>
-                      Shipment: <strong style={{ color: '#18217E' }}>{exc.shipment_ref || exc.id}</strong> • SLA breach in: <strong style={{ color: '#EA341F' }}>{exc.sla_countdown || '35m'}</strong>
+                      Shipment: <strong style={{ color: '#0F172A' }}>{exc.shipment_ref || exc.id}</strong> • SLA breach in: <strong style={{ color: '#EA341F' }}>{exc.sla_countdown || '35m'}</strong>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
@@ -463,7 +463,7 @@ export default function DashboardView({ onNavigate }) {
                       style={{
                         padding: '4px 10px',
                         borderRadius: 6,
-                        background: '#18217E',
+                        background: '#0F172A',
                         color: '#FFF',
                         border: 'none',
                         fontSize: 11,
@@ -503,7 +503,7 @@ export default function DashboardView({ onNavigate }) {
             </div>
             <button
               onClick={() => onNavigate('shipments')}
-              style={{ background: 'none', border: 'none', color: '#18217E', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              style={{ background: 'none', border: 'none', color: '#0F172A', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
             >
               All Shipments
             </button>
@@ -529,7 +529,7 @@ export default function DashboardView({ onNavigate }) {
                 ) : (
                   shipments.map((s) => (
                     <tr key={s.id || s.tracking_number || s.external_reference} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '8px 10px', fontWeight: 700, color: '#18217E' }}>
+                      <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0F172A' }}>
                         {s.tracking_number || s.external_reference || s.id}
                       </td>
                       <td style={{ padding: '8px 10px', color: '#334155' }}>

@@ -238,7 +238,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               {facilityDisplayName}
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: selectedFacility ? '#EEF2FF' : '#F1F5F9', color: selectedFacility ? '#18217E' : '#64748B', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: selectedFacility ? '#EEF2FF' : '#F1F5F9', color: selectedFacility ? '#0F172A' : '#64748B', border: '1px solid #C7D2FE' }}>
               {selectedFacility ? 'Facility Active' : 'No Data'}
             </span>
           </div>
@@ -250,7 +250,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {availableFacilities.length > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <MapPin size={14} color="#18217E" />
+              <MapPin size={14} color="#0F172A" />
               <select
                 value={selectedFacility}
                 onChange={(e) => setSelectedFacility(e.target.value)}
@@ -316,8 +316,8 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
               border: 'none',
               cursor: 'pointer',
               background: tab === t.id ? '#FFFFFF' : 'transparent',
-              color: tab === t.id ? '#18217E' : '#64748B',
-              borderBottom: tab === t.id ? '3px solid #18217E' : '3px solid transparent',
+              color: tab === t.id ? '#0F172A' : '#64748B',
+              borderBottom: tab === t.id ? '3px solid #0F172A' : '3px solid transparent',
             }}
           >
             {t.label}
@@ -385,7 +385,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                   <div key={d.id} style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                       <strong>Door #{d.id}</strong>
-                      <span style={{ fontSize: 10.5, fontWeight: 700, color: d.truck !== 'Empty' ? '#18217E' : '#166534' }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 700, color: d.truck !== 'Empty' ? '#0F172A' : '#166534' }}>
                         {d.truck !== 'Empty' ? 'Occupied' : 'Available'}
                       </span>
                     </div>
@@ -420,7 +420,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                   <div key={idx} style={{ background: '#F8FAFC', padding: '16px', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 12, fontWeight: 800, color: '#18217E' }}>{item.ref}</span>
+                        <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A' }}>{item.ref}</span>
                         <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: item.status === 'Passed' ? '#DCFCE7' : '#FEF3C7', color: item.status === 'Passed' ? '#15803D' : '#B45309' }}>
                           {item.status}
                         </span>
@@ -441,7 +441,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                         marginTop: 14,
                         padding: '7px 12px',
                         borderRadius: 6,
-                        background: '#18217E',
+                        background: '#0F172A',
                         color: '#FFFFFF',
                         border: 'none',
                         fontSize: 11.5,
@@ -489,7 +489,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                     key={d.id}
                     className="panel"
                     style={{
-                      borderTop: `4px solid ${isOccupied ? '#18217E' : '#10B981'}`,
+                      borderTop: `4px solid ${isOccupied ? '#0F172A' : '#10B981'}`,
                       padding: '16px 18px',
                       background: '#FFFFFF',
                       borderRadius: 10,
@@ -502,7 +502,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                         <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>Door #{d.id}</span>
-                        <span style={{ fontSize: 10.5, fontWeight: 700, color: isOccupied ? '#18217E' : '#166534', background: isOccupied ? '#EEF2FF' : '#EAF7EE', padding: '2px 8px', borderRadius: 4 }}>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, color: isOccupied ? '#0F172A' : '#166534', background: isOccupied ? '#EEF2FF' : '#EAF7EE', padding: '2px 8px', borderRadius: 4 }}>
                           {isOccupied ? 'Occupied' : 'Available'}
                         </span>
                       </div>
@@ -528,7 +528,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                         fontSize: 11.5,
                         fontWeight: 700,
                         cursor: 'pointer',
-                        color: '#18217E',
+                        color: '#0F172A',
                         width: '100%',
                       }}
                     >
@@ -548,7 +548,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
           <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <History size={16} color="#18217E" />
+                <History size={16} color="#0F172A" />
                 <span>Facility Activity History &amp; Audit Log</span>
               </h3>
               <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
@@ -580,12 +580,12 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                 ) : (
                   historyList.map((h) => (
                     <tr key={h.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#18217E' }}>
+                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#0F172A' }}>
                         {h.id}
                       </td>
                       <td style={{ padding: '12px 16px', color: '#64748B' }}>{h.timestamp}</td>
                       <td style={{ padding: '12px 16px' }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#EEF2FF', color: '#18217E' }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#EEF2FF', color: '#0F172A' }}>
                           {h.type}
                         </span>
                       </td>
@@ -657,7 +657,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#18217E', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Confirm Reschedule
               </button>
@@ -675,7 +675,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ padding: '12px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#18217E' }}>Consignment: {verifyingItem.ref}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>Consignment: {verifyingItem.ref}</div>
               <div style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>{verifyingItem.cargo}</div>
               <div style={{ fontSize: 11.5, color: '#475569' }}>
                 Temp Target: <strong>{verifyingItem.target}</strong> &bull; Core Reading: <strong style={{ color: verifyingItem.status === 'Passed' ? '#166534' : '#DC2626' }}>{verifyingItem.actual}</strong>

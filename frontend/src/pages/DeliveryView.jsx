@@ -202,7 +202,7 @@ export default function DeliveryView() {
                   style={{
                     padding: '5px 10px',
                     borderRadius: 6,
-                    background: '#18217E',
+                    background: '#0F172A',
                     color: '#FFF',
                     border: 'none',
                     fontSize: 11,
@@ -250,7 +250,7 @@ export default function DeliveryView() {
                 marginTop: 6,
                 padding: '12px',
                 borderRadius: 8,
-                background: '#18217E',
+                background: '#0F172A',
                 color: '#FFF',
                 border: 'none',
                 fontSize: 13,
@@ -349,7 +349,7 @@ export default function DeliveryView() {
               ) : (
                 shipments.slice((page - 1) * pageSize, page * pageSize).map((s) => (
                   <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '10px 14px', fontWeight: 700, color: '#18217E' }}>
+                    <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0F172A' }}>
                       {s.tracking_number || s.external_reference}
                     </td>
                     <td style={{ padding: '10px 14px', color: '#0F172A' }}>

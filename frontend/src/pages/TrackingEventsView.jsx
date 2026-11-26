@@ -196,7 +196,7 @@ export default function TrackingEventsView({ onNavigate }) {
           style={{
             padding: '9px 18px',
             borderRadius: 8,
-            background: '#18217E',
+            background: '#0F172A',
             color: '#FFFFFF',
             border: 'none',
             fontSize: 12.5,
@@ -313,11 +313,11 @@ export default function TrackingEventsView({ onNavigate }) {
                       <td style={{ padding: '12px 16px', color: '#64748B', whiteSpace: 'nowrap' }}>
                         {new Date(evt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                       </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#18217E' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A' }}>
                         {evt.id}
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
                           {evt.shipmentId}
                         </span>
                       </td>
@@ -354,7 +354,7 @@ export default function TrackingEventsView({ onNavigate }) {
                       <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                         <button
                           onClick={() => setViewPayload(evt)}
-                          style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFF', color: '#18217E', cursor: 'pointer', fontSize: 11, fontWeight: 700 }}
+                          style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFF', color: '#0F172A', cursor: 'pointer', fontSize: 11, fontWeight: 700 }}
                         >
                           View JSON
                         </button>
@@ -484,7 +484,7 @@ export default function TrackingEventsView({ onNavigate }) {
             </button>
             <button
               type="submit"
-              style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700 }}
+              style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700 }}
             >
               Simulate &amp; Ingest Event
             </button>
@@ -506,7 +506,7 @@ export default function TrackingEventsView({ onNavigate }) {
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 onClick={() => setViewPayload(null)}
-                style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700 }}
+                style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700 }}
               >
                 Close Inspector
               </button>

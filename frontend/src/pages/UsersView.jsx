@@ -200,9 +200,9 @@ export default function UsersView() {
       return <ArrowUpDown size={12} style={{ opacity: 0.35, marginLeft: 4 }} />;
     }
     return sortOrder === 'desc' ? (
-      <ArrowDown size={13} style={{ color: '#18217E', marginLeft: 4 }} />
+      <ArrowDown size={13} style={{ color: '#0F172A', marginLeft: 4 }} />
     ) : (
-      <ArrowUp size={13} style={{ color: '#18217E', marginLeft: 4 }} />
+      <ArrowUp size={13} style={{ color: '#0F172A', marginLeft: 4 }} />
     );
   };
 
@@ -364,7 +364,7 @@ export default function UsersView() {
             style={{
               padding: '8px 16px',
               borderRadius: 8,
-              background: '#18217E',
+              background: '#0F172A',
               color: '#FFFFFF',
               border: 'none',
               fontSize: 12,
@@ -423,7 +423,7 @@ export default function UsersView() {
             cursor: 'pointer',
             fontSize: 12,
             fontWeight: 700,
-            color: '#18217E',
+            color: '#0F172A',
             userSelect: 'none',
           }}
           title="Click to toggle Newest First vs Oldest First"
@@ -482,7 +482,7 @@ export default function UsersView() {
                   onClick={() => handleSort('createdAt')}
                   style={{ padding: '12px 16px', cursor: 'pointer', userSelect: 'none', background: sortField === 'createdAt' ? '#F1F5F9' : 'transparent' }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', fontWeight: sortField === 'createdAt' ? 800 : 700, color: sortField === 'createdAt' ? '#18217E' : '#64748B' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', fontWeight: sortField === 'createdAt' ? 800 : 700, color: sortField === 'createdAt' ? '#0F172A' : '#64748B' }}>
                     <span>Creation Time</span>
                     {renderSortIndicator('createdAt')}
                   </div>
@@ -500,13 +500,13 @@ export default function UsersView() {
               ) : (
                 paginatedUsers.map((u) => (
                   <tr key={u.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E', maxWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A', maxWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {u.id.length > 8 ? `${u.id.substring(0, 8)}...` : u.id}
                     </td>
                     <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>{u.name}</td>
                     <td style={{ padding: '12px 16px', color: '#475569' }}>{u.email}</td>
                     <td style={{ padding: '12px 16px' }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 6 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 6 }}>
                         {u.role}
                       </span>
                     </td>
@@ -532,7 +532,7 @@ export default function UsersView() {
                             fontSize: 11,
                             fontWeight: 600,
                             cursor: 'pointer',
-                            color: '#18217E',
+                            color: '#0F172A',
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 4,
@@ -675,7 +675,7 @@ export default function UsersView() {
                 type="checkbox"
                 checked={inviteForm.send_welcome_email}
                 onChange={(e) => setInviteForm({ ...inviteForm, send_welcome_email: e.target.checked })}
-                style={{ width: 15, height: 15, accentColor: '#18217E', cursor: 'pointer' }}
+                style={{ width: 15, height: 15, accentColor: '#0F172A', cursor: 'pointer' }}
               />
               <span>Send welcome email with portal link &amp; credentials to user</span>
             </label>
@@ -695,7 +695,7 @@ export default function UsersView() {
                 style={{
                   padding: '8px 20px',
                   borderRadius: 6,
-                  background: '#18217E',
+                  background: '#0F172A',
                   color: '#FFFFFF',
                   border: 'none',
                   fontSize: 12,
@@ -782,7 +782,7 @@ export default function UsersView() {
                 type="checkbox"
                 checked={editForm.is_active}
                 onChange={(e) => setEditForm({ ...editForm, is_active: e.target.checked })}
-                style={{ width: 15, height: 15, accentColor: '#18217E', cursor: 'pointer' }}
+                style={{ width: 15, height: 15, accentColor: '#0F172A', cursor: 'pointer' }}
               />
               <span>Account Active</span>
             </label>
@@ -802,7 +802,7 @@ export default function UsersView() {
                 style={{
                   padding: '8px 20px',
                   borderRadius: 6,
-                  background: '#18217E',
+                  background: '#0F172A',
                   color: '#FFFFFF',
                   border: 'none',
                   fontSize: 12,

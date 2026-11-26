@@ -363,7 +363,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               {isCS ? 'Customer Service & Communication Operations' : 'Enterprise Customer Shipper Portal'}
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
               {isCS ? 'Customer Service Role' : 'Shipper Self-Service'}
             </span>
           </div>
@@ -382,11 +382,11 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             onChange={(e) => setTrackingInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSearchConsignment(trackingInput)}
             placeholder="Search tracking #..."
-            style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: 12, fontWeight: 700, color: '#18217E', width: 130 }}
+            style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: 12, fontWeight: 700, color: '#0F172A', width: 130 }}
           />
           <button
             onClick={() => handleSearchConsignment(trackingInput)}
-            style={{ border: 'none', background: '#18217E', color: '#FFFFFF', borderRadius: 4, padding: '3px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+            style={{ border: 'none', background: '#0F172A', color: '#FFFFFF', borderRadius: 4, padding: '3px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
           >
             Find
           </button>
@@ -416,7 +416,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 fontSize: 12,
                 fontWeight: 700,
                 cursor: 'pointer',
-                background: tab === t.id ? '#18217E' : 'transparent',
+                background: tab === t.id ? '#0F172A' : 'transparent',
                 color: tab === t.id ? '#FFFFFF' : '#64748B',
                 transition: 'all 0.15s ease',
               }}
@@ -450,7 +450,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 fontSize: 12,
                 fontWeight: 700,
                 cursor: 'pointer',
-                background: tab === t.id ? '#18217E' : 'transparent',
+                background: tab === t.id ? '#0F172A' : 'transparent',
                 color: tab === t.id ? '#FFFFFF' : '#64748B',
                 transition: 'all 0.15s ease',
               }}
@@ -526,7 +526,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{t.id}</span>
+                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{t.id}</span>
                         <strong style={{ fontSize: 13, color: '#0F172A' }}>{t.topic}</strong>
                         <span style={{ fontSize: 11, color: '#64748B' }}>({t.consignment})</span>
                       </div>
@@ -540,7 +540,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                           setTickets((prev) => prev.map((q) => (q.id === t.id ? { ...q, status: 'Open' } : q)));
                           showToast(`Query ${t.id} reopened.`, 'info');
                         }}
-                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                       >
                         Reopen
                       </button>
@@ -571,7 +571,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
               />
               <button
                 onClick={() => handleSearchConsignment(trackingInput)}
-                style={{ padding: '0 18px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '0 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Search Shipment
               </button>
@@ -584,7 +584,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     <h4 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
                       {trackedShipment.order_number || trackedShipment.external_reference || trackedShipment.tracking_number}
                     </h4>
-                    <span style={{ fontSize: 12, color: '#18217E', fontFamily: 'monospace' }}>
+                    <span style={{ fontSize: 12, color: '#0F172A', fontFamily: 'monospace' }}>
                       Tracking: {trackedShipment.tracking_number || 'N/A'} &bull; Customer: {trackedShipment.customer_name || trackedShipment.shipper_name || 'Enterprise Shipper'}
                     </span>
                   </div>
@@ -606,7 +606,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                         ]);
                         showToast('Status & ETA update queued in Communication Queue.', 'success');
                       }}
-                      style={{ padding: '6px 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                      style={{ padding: '6px 12px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                     >
                       Queue Customer Update
                     </button>
@@ -638,7 +638,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   <div>Carrier: <strong style={{ color: '#0F172A' }}>{trackedShipment.carrier_name || trackedShipment.carrier_code || 'Unassigned'}</strong></div>
                   <div>Origin &rarr; Dest: <strong style={{ color: '#0F172A' }}>{trackedShipment.origin_city || 'N/A'} &rarr; {trackedShipment.destination_city || 'N/A'}</strong></div>
                   <div>Current Location: <strong style={{ color: '#0F172A' }}>{milestones[0]?.location || trackedShipment.last_known_location || trackedShipment.origin_city || 'In Corridor'}</strong></div>
-                  <div>Estimated Delivery: <strong style={{ color: '#18217E' }}>{trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleString() : 'Pending'}</strong></div>
+                  <div>Estimated Delivery: <strong style={{ color: '#0F172A' }}>{trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleString() : 'Pending'}</strong></div>
                 </div>
 
                 {/* Associated Exceptions & Recovery Updates */}
@@ -702,8 +702,8 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   style={{
                     padding: '6px 12px',
                     borderRadius: 6,
-                    border: queueFilter === qf ? '1px solid #18217E' : '1px solid #CBD5E1',
-                    background: queueFilter === qf ? '#18217E' : '#FFFFFF',
+                    border: queueFilter === qf ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                    background: queueFilter === qf ? '#0F172A' : '#FFFFFF',
                     color: queueFilter === qf ? '#FFFFFF' : '#475569',
                     fontSize: 11.5,
                     fontWeight: 700,
@@ -729,7 +729,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 11, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{msg.id}</span>
+                          <span style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{msg.id}</span>
                           <strong style={{ fontSize: 13, color: '#0F172A' }}>{msg.recipient}</strong>
                           <span style={{ fontSize: 11, color: '#64748B' }}>• Shipment: {msg.consignment || 'General'}</span>
                         </div>
@@ -821,11 +821,11 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 }
                 return rows.map((h) => (
                   <tr key={h.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#18217E' }}>{h.id}</td>
+                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#0F172A' }}>{h.id}</td>
                     <td style={{ padding: '12px 16px', color: '#64748B' }}>{h.timestamp}</td>
                     <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>{h.recipient}</td>
                     <td style={{ padding: '12px 16px' }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#EEF2FF', color: '#18217E' }}>{h.channel}</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#EEF2FF', color: '#0F172A' }}>{h.channel}</span>
                       <span style={{ fontSize: 11, color: '#64748B', display: 'block', marginTop: 2 }}>{h.status || 'SENT'}</span>
                     </td>
                     <td style={{ padding: '12px 16px', color: '#15803D', fontWeight: 600 }}>{h.deliveryConfirmation}</td>
@@ -889,7 +889,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                         padding: '6px 14px',
                         borderRadius: 6,
                         border: '1px solid #CBD5E1',
-                        background: aiGenerator.tone === t ? '#18217E' : '#F8FAFC',
+                        background: aiGenerator.tone === t ? '#0F172A' : '#F8FAFC',
                         color: aiGenerator.tone === t ? '#FFFFFF' : '#334155',
                         fontSize: 12,
                         fontWeight: 700,
@@ -951,7 +951,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   style={{
                     padding: '8px 16px',
                     borderRadius: 6,
-                    background: '#18217E',
+                    background: '#0F172A',
                     color: '#FFFFFF',
                     border: 'none',
                     fontSize: 12,
@@ -970,7 +970,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           <div style={{ background: '#FFFFFF', padding: 18, borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', height: 440 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, borderBottom: '1px solid #E2E8F0', paddingBottom: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Bot size={16} color="#18217E" />
+                <Bot size={16} color="#0F172A" />
                 <span style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>CS Intelligence Assistant</span>
               </div>
               <span style={{ fontSize: 11, color: '#10B981', fontWeight: 700 }}>● Online</span>
@@ -983,7 +983,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   style={{
                     alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
                     maxWidth: '85%',
-                    background: msg.sender === 'user' ? '#18217E' : '#F1F5F9',
+                    background: msg.sender === 'user' ? '#0F172A' : '#F1F5F9',
                     color: msg.sender === 'user' ? '#FFFFFF' : '#0F172A',
                     padding: '8px 12px',
                     borderRadius: 8,
@@ -1006,7 +1006,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   type="button"
                   disabled={aiLoading}
                   onClick={() => handleSendChat(null, qp)}
-                  style={{ fontSize: 10.5, padding: '4px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#18217E', fontWeight: 600, cursor: 'pointer' }}
+                  style={{ fontSize: 10.5, padding: '4px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0F172A', fontWeight: 600, cursor: 'pointer' }}
                 >
                   {qp}
                 </button>
@@ -1021,7 +1021,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 onChange={(e) => setChatInput(e.target.value)}
                 style={{ flex: 1, height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
               />
-              <button type="submit" disabled={aiLoading} style={{ padding: '0 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', cursor: 'pointer' }}>
+              <button type="submit" disabled={aiLoading} style={{ padding: '0 12px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', cursor: 'pointer' }}>
                 <Send size={13} />
               </button>
             </form>
@@ -1061,7 +1061,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Active Exceptions</span>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#18217E', marginTop: 4 }}>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
                 {allExceptions.filter((e) => (e.status || '').toUpperCase() === 'OPEN').length}
               </div>
               <span style={{ fontSize: 11, color: '#166534' }}>
@@ -1086,7 +1086,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 800, color: '#18217E' }}>{s.order_number || s.external_reference}</span>
+                      <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A' }}>{s.order_number || s.external_reference}</span>
                       <strong style={{ fontSize: 13, color: '#0F172A' }}>{s.tracking_number || 'TRK-PENDING'}</strong>
                     </div>
                     <span style={{ fontSize: 11.5, color: '#64748B', marginTop: 2, display: 'block' }}>
@@ -1126,7 +1126,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     </div>
                     <div>
                       <span style={{ color: '#64748B' }}>Delivery Window:</span>
-                      <div style={{ fontWeight: 800, color: '#18217E' }}>
+                      <div style={{ fontWeight: 800, color: '#0F172A' }}>
                         {trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleDateString() : 'Active Transit'}
                       </div>
                     </div>
@@ -1178,7 +1178,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
             <button
               onClick={() => onNavigate('customer_support')}
-              style={{ marginTop: 16, padding: '8px 14px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              style={{ marginTop: 16, padding: '8px 14px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
             >
               Inquire About this Shipment
             </button>
@@ -1281,7 +1281,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
                 type="submit"
-                style={{ padding: '8px 20px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 20px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Submit Support Ticket
               </button>
@@ -1306,7 +1306,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '14px 18px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{t.id}</span>
+                      <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{t.id}</span>
                       <strong style={{ fontSize: 13, color: '#0F172A' }}>{t.topic}</strong>
                       <span style={{ fontSize: 11, color: '#64748B' }}>({t.consignment})</span>
                     </div>
@@ -1323,7 +1323,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                           setTickets((prev) => prev.map((q) => (q.id === t.id ? { ...q, status: 'Open' } : q)));
                           showToast(`Query ${t.id} reopened.`, 'info');
                         }}
-                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#18217E', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                       >
                         Reopen
                       </button>
@@ -1369,7 +1369,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
               ) : (
                 deliveryHistory.map((d) => (
                   <tr key={d.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 700, color: '#18217E' }}>{d.consignment}</td>
+                    <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>{d.consignment}</td>
                     <td style={{ padding: '12px 16px', color: '#64748B' }}>{d.date}</td>
                     <td style={{ padding: '12px 16px', color: '#0F172A' }}>{d.origin} &rarr; {d.destination}</td>
                     <td style={{ padding: '12px 16px', color: '#334155' }}>{d.carrier}</td>
@@ -1407,7 +1407,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
         <div style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', height: 480 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, borderBottom: '1px solid #E2E8F0', paddingBottom: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Bot size={18} color="#18217E" />
+              <Bot size={18} color="#0F172A" />
               <span style={{ fontSize: 15, fontWeight: 800, color: '#0F172A' }}>24/7 AI Self-Service Assistant</span>
             </div>
             <span style={{ fontSize: 11, color: '#10B981', fontWeight: 700 }}>● Online &amp; Ready</span>
@@ -1420,7 +1420,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 style={{
                   alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
                   maxWidth: '85%',
-                  background: msg.sender === 'user' ? '#18217E' : '#F1F5F9',
+                  background: msg.sender === 'user' ? '#0F172A' : '#F1F5F9',
                   color: msg.sender === 'user' ? '#FFFFFF' : '#0F172A',
                   padding: '10px 14px',
                   borderRadius: msg.sender === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
@@ -1443,7 +1443,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             />
             <button
               type="submit"
-              style={{ padding: '0 16px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              style={{ padding: '0 16px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             >
               <Send size={14} />
             </button>

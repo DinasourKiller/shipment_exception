@@ -4,35 +4,36 @@
    ========================================================================== */
 
 :root {
-  /* Exact Specified Palette */
-  --color-signal-red: #EA341F;      /* Critical alerts and destructive actions */
-  --color-deep-red: #8C2527;        /* High-severity indicators */
-  --color-royal-navy: #18217E;      /* Primary buttons and active navigation */
-  --color-light-blue-grey: #E5EBEE; /* Borders, secondary surfaces */
-  --color-midnight: #070724;        /* Dark text and strong contrast areas */
-  --color-slate-indigo: #424989;    /* Secondary accents */
-  --color-charcoal: #393A50;        /* Secondary text and navigation */
-  --color-deep-blue: #09104D;       /* Sidebar accents and emphasis */
-  --color-muted-sage: #8A9995;      /* Neutral statuses and subdued elements */
+  /* Modern Minimalist SaaS Palette (matching Login Split-Screen) */
+  --color-signal-red: #EF4444;      /* Critical alerts and destructive actions */
+  --color-deep-red: #B91C1C;        /* High-severity indicators */
+  --color-royal-navy: #0F172A;      /* Primary buttons and active navigation */
+  --color-light-blue-grey: #E2E8F0; /* Borders, secondary surfaces */
+  --color-midnight: #0F172A;        /* Dark text and strong contrast areas */
+  --color-slate-indigo: #334155;    /* Secondary accents */
+  --color-charcoal: #475569;        /* Secondary text and navigation */
+  --color-deep-blue: #1E293B;       /* Sidebar accents and emphasis */
+  --color-muted-sage: #64748B;      /* Neutral statuses and subdued elements */
+  --color-mint-accent: #22C55E;     /* Positive live telemetry / mint accent */
 
   /* Neutral Surfaces & Functional Accents */
   --color-white: #FFFFFF;
-  --color-bg-page: #F8F9FA;
-  --color-bg-sidebar: #F9FAFB;
-  --color-border: #E8ECEF;
-  --color-border-subtle: #F1F4F6;
+  --color-bg-page: #F8FAFC;
+  --color-bg-sidebar: #FFFFFF;
+  --color-border: #E2E8F0;
+  --color-border-subtle: #F1F5F9;
   
-  /* Status Colors from Mockup */
-  --color-status-green-bg: #EAF7EE;
-  --color-status-green-text: #1E8E3E;
-  --color-status-blue-bg: #EBF3FC;
-  --color-status-blue-text: #1967D2;
-  --color-status-red-bg: #FDE8E6;
-  --color-status-red-text: #EA341F;
-  --color-status-orange-bg: #FEF3D6;
+  /* Status Colors */
+  --color-status-green-bg: #ECFDF5;
+  --color-status-green-text: #15803D;
+  --color-status-blue-bg: #F1F5F9;
+  --color-status-blue-text: #0F172A;
+  --color-status-red-bg: #FEF2F2;
+  --color-status-red-text: #DC2626;
+  --color-status-orange-bg: #FFFBEB;
   --color-status-orange-text: #B45309;
-  --color-status-grey-bg: #F1F3F5;
-  --color-status-grey-text: #5F6368;
+  --color-status-grey-bg: #F1F5F9;
+  --color-status-grey-text: #475569;
 
   /* Typography: Plus Jakarta Sans as Global Primary Font */
   --font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -40,18 +41,18 @@
   --font-heading: 'Plus Jakarta Sans', sans-serif;
   
   /* Shadows */
-  --shadow-sm: 0 1px 2px 0 rgba(16, 24, 40, 0.05);
-  --shadow-card: 0 1px 3px 0 rgba(16, 24, 40, 0.06), 0 1px 2px 0 rgba(16, 24, 40, 0.04);
-  --shadow-md: 0 4px 8px -2px rgba(16, 24, 40, 0.08), 0 2px 4px -2px rgba(16, 24, 40, 0.04);
-  --shadow-app: 0 25px 60px -15px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.12);
+  --shadow-app: 0 25px 60px -15px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(15, 23, 42, 0.06);
 
   /* Radius */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
-  --radius-app: 20px;
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-app: 24px;
   --radius-full: 9999px;
 
   /* Transitions */

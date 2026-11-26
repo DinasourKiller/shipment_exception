@@ -36,7 +36,7 @@ const SHOWCASE_SLIDES = [
     title: 'Thermal Excursion Shield',
     metricLabel: 'Fleet Compliance',
     metricPct: 98,
-    metricColor: '#0D5CE5',
+    metricColor: '#0F172A',
     tag: 'IoT Telemetry',
     headline: 'Protect temperature-sensitive freight across every corridor',
   },

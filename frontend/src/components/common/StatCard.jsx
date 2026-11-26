@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function StatCard({ title, value, change, isPositive, subtitle, icon: Icon, color = '#18217E' }) {
+export default function StatCard({ title, value, change, isPositive, subtitle, icon: Icon, color = '#0F172A' }) {
   return (
     <div className="kpi-card">
       <div className="kpi-header">

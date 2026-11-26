@@ -547,7 +547,7 @@ export default function CarriersView() {
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               Carrier Management &amp; Freight Governance
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
               Admin Scope
             </span>
           </div>
@@ -587,7 +587,7 @@ export default function CarriersView() {
               style={{
                 padding: '8px 16px',
                 borderRadius: 8,
-                background: '#18217E',
+                background: '#0F172A',
                 color: '#FFFFFF',
                 border: 'none',
                 fontSize: 12,
@@ -641,7 +641,7 @@ export default function CarriersView() {
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            background: activeTab === 'carriers' ? '#18217E' : 'transparent',
+            background: activeTab === 'carriers' ? '#0F172A' : 'transparent',
             color: activeTab === 'carriers' ? '#FFFFFF' : '#64748B',
             transition: 'all 0.15s ease',
           }}
@@ -662,7 +662,7 @@ export default function CarriersView() {
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            background: activeTab === 'shipments' ? '#18217E' : 'transparent',
+            background: activeTab === 'shipments' ? '#0F172A' : 'transparent',
             color: activeTab === 'shipments' ? '#FFFFFF' : '#64748B',
             transition: 'all 0.15s ease',
           }}
@@ -764,7 +764,7 @@ export default function CarriersView() {
           {/* Carrier Cards Grid */}
           {loading ? (
             <div className="panel" style={{ padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-              <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#18217E' }} />
+              <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#0F172A' }} />
               <div style={{ fontSize: 13, fontWeight: 600 }}>Loading certified carrier network from database...</div>
             </div>
           ) : paginatedCarriers.length === 0 ? (
@@ -797,7 +797,7 @@ export default function CarriersView() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontSize: 11, fontWeight: 800, color: '#18217E', background: '#EEF2FF', padding: '3px 8px', borderRadius: 4, border: '1px solid #C7D2FE' }}>
+                            <span style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '3px 8px', borderRadius: 4, border: '1px solid #C7D2FE' }}>
                               {c.code || c.id}
                             </span>
                             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>{c.name}</h3>
@@ -823,7 +823,7 @@ export default function CarriersView() {
                       <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, marginBottom: 14, border: '1px solid #F1F5F9' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
                           <span style={{ color: '#64748B' }}>Live Assigned Shipments:</span>
-                          <strong style={{ color: '#18217E', fontWeight: 700 }}>{c.active_shipments} active loads</strong>
+                          <strong style={{ color: '#0F172A', fontWeight: 700 }}>{c.active_shipments} active loads</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
                           <span style={{ color: '#64748B' }}>Transport Modes:</span>
@@ -932,7 +932,7 @@ export default function CarriersView() {
                               padding: '5px 8px',
                               borderRadius: 6,
                               background: '#FFFFFF',
-                              color: '#18217E',
+                              color: '#0F172A',
                               border: '1px solid #CBD5E1',
                               fontSize: 11,
                               fontWeight: 700,
@@ -1059,7 +1059,7 @@ export default function CarriersView() {
                       border: 'none',
                       cursor: 'pointer',
                       background: shipmentStatusFilter === f.id ? '#FFFFFF' : 'transparent',
-                      color: shipmentStatusFilter === f.id ? '#18217E' : '#64748B',
+                      color: shipmentStatusFilter === f.id ? '#0F172A' : '#64748B',
                       boxShadow: shipmentStatusFilter === f.id ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
                     }}
                   >
@@ -1104,7 +1104,7 @@ export default function CarriersView() {
                         <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                           <td style={{ padding: '12px 16px' }}>
                             <div style={{ fontWeight: 700, color: '#0F172A' }}>{s.order_number || s.external_reference}</div>
-                            <div style={{ fontSize: 11, color: '#18217E', fontFamily: 'monospace', marginTop: 2 }}>
+                            <div style={{ fontSize: 11, color: '#0F172A', fontFamily: 'monospace', marginTop: 2 }}>
                               {s.tracking_number || 'TRK-PENDING'}
                             </div>
                           </td>
@@ -1297,9 +1297,9 @@ export default function CarriersView() {
                       style={{
                         padding: '10px 12px',
                         borderRadius: 8,
-                        border: `1.5px solid ${isSelected ? '#18217E' : '#CBD5E1'}`,
+                        border: `1.5px solid ${isSelected ? '#0F172A' : '#CBD5E1'}`,
                         background: isSelected ? '#EEF2FF' : '#FFFFFF',
-                        color: isSelected ? '#18217E' : '#334155',
+                        color: isSelected ? '#0F172A' : '#334155',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -1308,7 +1308,7 @@ export default function CarriersView() {
                         transition: 'all 0.15s ease',
                       }}
                     >
-                      <Icon size={16} color={isSelected ? '#18217E' : '#64748B'} />
+                      <Icon size={16} color={isSelected ? '#0F172A' : '#64748B'} />
                       <div>
                         <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.2 }}>{label}</div>
                         <div style={{ fontSize: 10, color: isSelected ? '#4338CA' : '#64748B' }}>{desc}</div>
@@ -1329,7 +1329,7 @@ export default function CarriersView() {
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Register Carrier
               </button>
@@ -1399,7 +1399,7 @@ export default function CarriersView() {
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Dispatch Credentials
               </button>
@@ -1437,7 +1437,7 @@ export default function CarriersView() {
                 >
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 4, background: '#EEF2FF', color: '#18217E' }}>
+                      <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 4, background: '#EEF2FF', color: '#0F172A' }}>
                         {doc.type}
                       </span>
                       <strong style={{ fontSize: 13, color: '#0F172A' }}>{doc.name}</strong>
@@ -1475,7 +1475,7 @@ export default function CarriersView() {
               <button
                 type="button"
                 onClick={() => setDocsModalOpen(false)}
-                style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Close Compliance Window
               </button>

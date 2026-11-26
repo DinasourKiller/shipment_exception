@@ -97,7 +97,7 @@ export default function ProgressiveLoader({
             <Sparkles size={14} color="#4F46E5" />
             <span>Diagnostic Synthesis Progress</span>
           </span>
-          <span style={{ fontSize: '13px', fontWeight: 800, color: '#18217E', fontFamily: 'monospace' }}>
+          <span style={{ fontSize: '13px', fontWeight: 800, color: '#0F172A', fontFamily: 'monospace' }}>
             {clampedProgress}%
           </span>
         </div>
@@ -116,7 +116,7 @@ export default function ProgressiveLoader({
             style={{
               height: '100%',
               width: `${clampedProgress}%`,
-              background: 'linear-gradient(90deg, #18217E 0%, #4338CA 50%, #6366F1 100%)',
+              background: 'linear-gradient(90deg, #0F172A 0%, #4338CA 50%, #6366F1 100%)',
               borderRadius: '9999px',
               transition: 'width 0.25s ease-out',
             }}

@@ -4,12 +4,12 @@
    Exact Color Palette:
      Signal Red:       #EA341F (Critical alerts)
      Deep Red:         #8C2527 (High-severity states)
-     Royal Navy:       #18217E (Primary actions)
+     Royal Navy:       #0F172A (Primary actions)
      Light Blue-Grey:  #E5EBEE (Borders and secondary surfaces)
      Midnight:         #070724 (Strong text)
      Slate Indigo:     #424989 (Secondary accents)
      Charcoal:         #393A50 (Supporting text)
-     Deep Blue:        #09104D (Emphasis)
+     Deep Blue:        #1E293B (Emphasis)
      Muted Sage:       #8A9995 (Neutral states)
    ========================================================================== */
 
@@ -20,7 +20,7 @@
   gap: 6px;
   padding: 4px 10px;
   background: rgba(24, 33, 126, 0.08);
-  color: var(--color-royal-navy, #18217E);
+  color: var(--color-royal-navy, #0F172A);
   border: 1px solid rgba(24, 33, 126, 0.2);
   border-radius: var(--radius-full, 9999px);
   font-size: 11px;
@@ -63,7 +63,7 @@
 }
 
 .carrier-kpi-card:hover {
-  border-color: var(--color-royal-navy, #18217E);
+  border-color: var(--color-royal-navy, #0F172A);
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(24, 33, 126, 0.08);
 }
@@ -88,7 +88,7 @@
   height: 26px;
   border-radius: 6px;
   background: #F4F6F8;
-  color: var(--color-royal-navy, #18217E);
+  color: var(--color-royal-navy, #0F172A);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -115,7 +115,7 @@
   border-left: 3px solid var(--color-deep-red, #8C2527);
 }
 .carrier-kpi-accepted {
-  border-left: 3px solid var(--color-royal-navy, #18217E);
+  border-left: 3px solid var(--color-royal-navy, #0F172A);
 }
 .carrier-kpi-active {
   border-left: 3px solid var(--color-slate-indigo, #424989);
@@ -156,7 +156,7 @@
 }
 
 .carrier-alert-card:hover {
-  border-color: var(--color-royal-navy, #18217E);
+  border-color: var(--color-royal-navy, #0F172A);
   box-shadow: 0 2px 6px rgba(24, 33, 126, 0.06);
 }
 
@@ -171,7 +171,7 @@
 }
 
 .carrier-alert-card.alert-info {
-  border-left: 3px solid var(--color-royal-navy, #18217E);
+  border-left: 3px solid var(--color-royal-navy, #0F172A);
   background: #F8FAFD;
 }
 
@@ -212,7 +212,7 @@
 
 .carrier-badge-accepted {
   background: rgba(24, 33, 126, 0.08);
-  color: var(--color-royal-navy, #18217E);
+  color: var(--color-royal-navy, #0F172A);
   border: 1px solid rgba(24, 33, 126, 0.2);
 }
 
@@ -248,7 +248,7 @@
 
 .carrier-badge-transit {
   background: #EEF2FF;
-  color: var(--color-royal-navy, #18217E);
+  color: var(--color-royal-navy, #0F172A);
   border: 1px solid #C7D2FE;
 }
 
@@ -311,8 +311,8 @@
 }
 
 .carrier-step-item.completed .carrier-step-circle {
-  background: var(--color-royal-navy, #18217E);
-  border-color: var(--color-royal-navy, #18217E);
+  background: var(--color-royal-navy, #0F172A);
+  border-color: var(--color-royal-navy, #0F172A);
   color: var(--color-white, #FFFFFF);
 }
 
@@ -333,7 +333,7 @@
 }
 
 .carrier-step-item.completed .carrier-step-label {
-  color: var(--color-royal-navy, #18217E);
+  color: var(--color-royal-navy, #0F172A);
   font-weight: 700;
 }
 
@@ -418,7 +418,7 @@
 .carrier-form-select:focus,
 .carrier-form-textarea:focus {
   outline: none;
-  border-color: var(--color-royal-navy, #18217E);
+  border-color: var(--color-royal-navy, #0F172A);
   box-shadow: 0 0 0 2px rgba(24, 33, 126, 0.1);
 }
 
@@ -434,7 +434,7 @@
 }
 
 .carrier-pod-card:hover {
-  border-color: var(--color-royal-navy, #18217E);
+  border-color: var(--color-royal-navy, #0F172A);
   background: #F4F7FC;
 }
 
@@ -509,8 +509,8 @@
 }
 
 .carrier-btn-icon-accept {
-  background: #18217E;
-  border-color: #18217E;
+  background: #0F172A;
+  border-color: #0F172A;
   color: #FFFFFF;
 }
 

@@ -354,7 +354,7 @@ export default function Header({ currentView, onNavigate }) {
                     setSearchDropdownOpen(false);
                   }}
                 >
-                  <CheckCircle2 size={15} color="#18217E" />
+                  <CheckCircle2 size={15} color="#0F172A" />
                   <div>
                     <strong style={{ fontSize: 12, color: '#0F172A' }}>Review Claims & SLA Settlement</strong>
                     <div style={{ fontSize: 11, color: '#64748B' }}>Settlement Ledger • Carrier Penalty Recoupment</div>
@@ -512,7 +512,7 @@ export default function Header({ currentView, onNavigate }) {
                       style={{
                         background: 'none',
                         border: 'none',
-                        color: '#18217E',
+                        color: '#0F172A',
                         fontSize: 10,
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -545,7 +545,7 @@ export default function Header({ currentView, onNavigate }) {
                         padding: '8px 10px',
                         borderRadius: 8,
                         background: n.read ? '#FAFAFA' : '#F8FAFC',
-                        borderLeft: `3px solid ${n.type === 'critical' ? '#EA341F' : n.type === 'warning' ? '#F59E0B' : '#18217E'}`,
+                        borderLeft: `3px solid ${n.type === 'critical' ? '#EA341F' : n.type === 'warning' ? '#F59E0B' : '#0F172A'}`,
                         cursor: n.route ? 'pointer' : 'default',
                         transition: 'background 0.15s ease',
                         opacity: n.read ? 0.75 : 1,
@@ -576,7 +576,7 @@ export default function Header({ currentView, onNavigate }) {
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: '#18217E',
+                    color: '#0F172A',
                     fontSize: 11,
                     fontWeight: 700,
                     cursor: 'pointer',

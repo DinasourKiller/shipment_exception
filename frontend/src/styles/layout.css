@@ -458,7 +458,7 @@
 .global-search-bar:focus-within {
   width: 400px;
   background: #FFFFFF;
-  border-color: var(--color-royal-navy, #18217E);
+  border-color: var(--color-royal-navy, #0F172A);
   box-shadow: 0 0 0 3px rgba(24, 33, 126, 0.12), 0 6px 20px rgba(24, 33, 126, 0.08);
 }
 
@@ -468,7 +468,7 @@
   height: 26px;
   border-radius: 50%;
   background: rgba(24, 33, 126, 0.06);
-  color: var(--color-royal-navy, #18217E);
+  color: var(--color-royal-navy, #0F172A);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -477,7 +477,7 @@
 }
 
 .global-search-bar:focus-within .search-lens-ring {
-  background: var(--color-royal-navy, #18217E);
+  background: var(--color-royal-navy, #0F172A);
   color: #FFFFFF;
   transform: scale(1.05);
 }
@@ -490,7 +490,7 @@
   padding: 2px 7px;
   border-radius: 9999px;
   background: rgba(24, 33, 126, 0.08);
-  color: var(--color-royal-navy, #18217E);
+  color: var(--color-royal-navy, #0F172A);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.3px;
@@ -657,7 +657,7 @@
 .sugg-chip:hover {
   background: #EEF2F6;
   border-color: #CBD5E1;
-  color: var(--color-royal-navy, #18217E);
+  color: var(--color-royal-navy, #0F172A);
   transform: translateY(-1px);
 }
 
@@ -1126,7 +1126,7 @@ html[data-theme="midnight"] .suggestions-footer {
   padding: 2px 7px;
   border-radius: 4px;
   background: rgba(24, 33, 126, 0.08);
-  color: #18217E;
+  color: #0F172A;
   border: 1px solid rgba(24, 33, 126, 0.2);
 }
 
@@ -1139,7 +1139,7 @@ html[data-theme="midnight"] .suggestions-footer {
 .usecase-flow-step-pill {
   font-size: 11px;
   font-weight: 700;
-  color: #18217E;
+  color: #0F172A;
   background: #EBF3FC;
   padding: 2px 8px;
   border-radius: 12px;
@@ -1208,21 +1208,21 @@ html[data-theme="midnight"] .suggestions-footer {
 }
 
 .usecase-flow-step-item:hover {
-  border-color: #18217E;
+  border-color: #0F172A;
   background: #F0F4FF;
   transform: translateY(-1px);
 }
 
 .usecase-flow-step-item.active {
-  background: #18217E;
-  border-color: #18217E;
+  background: #0F172A;
+  border-color: #0F172A;
   color: #FFFFFF;
   box-shadow: 0 2px 6px rgba(24, 33, 126, 0.25);
 }
 
 .usecase-flow-step-item.active .usecase-step-num-pill {
   background: #FFFFFF;
-  color: #18217E;
+  color: #0F172A;
   font-weight: 800;
 }
 

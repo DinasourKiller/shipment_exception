@@ -506,7 +506,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               Governance, SLA &amp; Automated Rules Matrix
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
               Enterprise Configuration
             </span>
           </div>
@@ -536,7 +536,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               display: 'flex',
               alignItems: 'center',
               gap: 7,
-              background: tab === t.id ? '#18217E' : 'transparent',
+              background: tab === t.id ? '#0F172A' : 'transparent',
               color: tab === t.id ? '#FFFFFF' : '#64748B',
               transition: 'all 0.15s ease',
             }}
@@ -562,7 +562,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               </div>
               <button
                 onClick={handleOpenAddSlaRule}
-                style={{ padding: '7px 14px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                style={{ padding: '7px 14px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
               >
                 <Plus size={14} />
                 <span>Add SLA Rule</span>
@@ -606,7 +606,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                         <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.deliveryDeadlineHours}h</td>
                         <td style={{ padding: '14px 16px', color: '#059669', fontWeight: 600 }}>+{r.gracePeriodMinutes} mins</td>
                         <td style={{ padding: '14px 16px', fontWeight: 700, color: '#DC2626' }}>${r.delayPenaltyPerHour}/hr</td>
-                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#18217E' }}>{r.targetCompliancePct}%</td>
+                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#0F172A' }}>{r.targetCompliancePct}%</td>
                         <td style={{ padding: '14px 16px', textAlign: 'right' }}>
                           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                             <button
@@ -687,7 +687,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0D5CE5')}
+                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0F172A')}
                     onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#CBD5E1')}
                   >
                     {preset.name}
@@ -722,7 +722,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      backgroundColor: emailConfig.is_enabled ? '#0D5CE5' : '#CBD5E1',
+                      backgroundColor: emailConfig.is_enabled ? '#0F172A' : '#CBD5E1',
                       borderRadius: 24,
                       transition: '.2s',
                     }}
@@ -890,9 +890,9 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   style={{
                     padding: '8px 16px',
                     borderRadius: 8,
-                    border: '1px solid #0D5CE5',
+                    border: '1px solid #0F172A',
                     background: '#EFF6FF',
-                    color: '#0D5CE5',
+                    color: '#0F172A',
                     fontSize: 12.5,
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -912,7 +912,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                     padding: '9px 22px',
                     borderRadius: 8,
                     border: 'none',
-                    background: '#18217E',
+                    background: '#0F172A',
                     color: '#FFFFFF',
                     fontSize: 12.5,
                     fontWeight: 700,
@@ -974,7 +974,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   const isWarning = rule.action_event.includes('HIGH') || rule.action_event.includes('BREACH') || rule.action_event.includes('CLAIM');
                   const isSuccess = rule.action_event.includes('POD') || rule.action_event.includes('RESOLVED');
 
-                  const accentColor = isCritical ? '#DC2626' : isWarning ? '#D97706' : isSuccess ? '#16A34A' : '#18217E';
+                  const accentColor = isCritical ? '#DC2626' : isWarning ? '#D97706' : isSuccess ? '#16A34A' : '#0F172A';
                   const bgBadge = isCritical ? '#FEF2F2' : isWarning ? '#FEF3C7' : isSuccess ? '#DCFCE7' : '#EFF6FF';
                   const textBadge = isCritical ? '#B91C1C' : isWarning ? '#92400E' : isSuccess ? '#15803D' : '#1D4ED8';
 
@@ -1029,7 +1029,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                                 style={{
                                   fontSize: 10.5,
                                   fontWeight: 700,
-                                  color: '#18217E',
+                                  color: '#0F172A',
                                   background: '#EEF2FF',
                                   padding: '2px 7px',
                                   borderRadius: 4,
@@ -1252,7 +1252,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 type="submit"
-                style={{ padding: '9px 20px', borderRadius: 8, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '9px 20px', borderRadius: 8, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
               >
                 Save Engine Configuration
               </button>
@@ -1332,7 +1332,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   padding: '8px 18px',
                   borderRadius: 8,
                   border: 'none',
-                  background: '#0D5CE5',
+                  background: '#0F172A',
                   color: '#FFFFFF',
                   fontSize: 12,
                   fontWeight: 700,
@@ -1369,7 +1369,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                 type="checkbox"
                 checked={ruleFormState.is_active}
                 onChange={(e) => setRuleFormState({ ...ruleFormState, is_active: e.target.checked })}
-                style={{ width: 18, height: 18, accentColor: '#0D5CE5', cursor: 'pointer' }}
+                style={{ width: 18, height: 18, accentColor: '#0F172A', cursor: 'pointer' }}
               />
             </div>
 
@@ -1391,7 +1391,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                             : ruleFormState.recipient_roles.filter((r) => r !== role);
                           setRuleFormState({ ...ruleFormState, recipient_roles: updated });
                         }}
-                        style={{ accentColor: '#0D5CE5' }}
+                        style={{ accentColor: '#0F172A' }}
                       />
                       <span>{role}</span>
                     </label>
@@ -1454,7 +1454,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#18217E', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Save Action Rule
               </button>
@@ -1536,7 +1536,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                 </div>
 
                 <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                  <span style={{ display: 'inline-block', padding: '9px 20px', background: '#0D5CE5', color: '#FFF', fontSize: 12, fontWeight: 700, borderRadius: 6 }}>
+                  <span style={{ display: 'inline-block', padding: '9px 20px', background: '#0F172A', color: '#FFF', fontSize: 12, fontWeight: 700, borderRadius: 6 }}>
                     Launch Operational Workspace &rarr;
                   </span>
                 </div>
@@ -1551,7 +1551,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               <button
                 type="button"
                 onClick={() => setPreviewRule(null)}
-                style={{ padding: '8px 16px', borderRadius: 8, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', borderRadius: 8, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Close Preview
               </button>
@@ -1646,7 +1646,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             </button>
             <button
               type="submit"
-              style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#18217E', color: '#FFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
             >
               {editingRule ? 'Save Rule' : 'Create Rule'}
             </button>

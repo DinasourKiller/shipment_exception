@@ -187,7 +187,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
             <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#DCFCE7', color: '#166534', border: '1px solid #BBF7D0' }}>
               Active Fleet
             </span>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
               {tenders.length} Active Tenders
             </span>
           </div>
@@ -205,7 +205,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
           </button>
           <button
             onClick={() => onNavigate('carrier_delivery')}
-            style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
           >
             Delivery Confirmation (e-POD) &rarr;
           </button>
@@ -225,11 +225,11 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
         </div>
 
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#18217E', textTransform: 'uppercase' }}>Accepted Requests</span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#18217E', marginTop: 4 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#0F172A', textTransform: 'uppercase' }}>Accepted Requests</span>
+          <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
             {tenders.filter((t) => ['ACCEPTED', 'DISPATCHED', 'IN_PROGRESS'].includes((t.status || '').toUpperCase())).length}
           </div>
-          <span style={{ fontSize: 10, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 6px', borderRadius: 4, display: 'inline-block', marginTop: 4 }}>
+          <span style={{ fontSize: 10, fontWeight: 700, color: '#0F172A', background: '#EEF2FF', padding: '2px 6px', borderRadius: 4, display: 'inline-block', marginTop: 4 }}>
             Under Execution
           </span>
         </div>
@@ -288,7 +288,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
             fontSize: 12.5,
             fontWeight: 700,
             cursor: 'pointer',
-            background: tab === 'overview' ? '#18217E' : 'transparent',
+            background: tab === 'overview' ? '#0F172A' : 'transparent',
             color: tab === 'overview' ? '#FFFFFF' : '#64748B',
           }}
         >
@@ -303,7 +303,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
             fontSize: 12.5,
             fontWeight: 700,
             cursor: 'pointer',
-            background: tab === 'execution' ? '#18217E' : 'transparent',
+            background: tab === 'execution' ? '#0F172A' : 'transparent',
             color: tab === 'execution' ? '#FFFFFF' : '#64748B',
           }}
         >
@@ -348,7 +348,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                 ) : (
                   paginatedTenders.map((t) => (
                     <tr key={t.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#18217E' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A' }}>
                         #{t.id.substring(0, 8)}
                       </td>
                       <td style={{ padding: '12px 16px' }}>
@@ -356,7 +356,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                         <span style={{ fontSize: 11, color: '#64748B' }}>Exception: {t.exception_id?.substring(0, 8) || 'N/A'}</span>
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
                           {t.strategy || 'Standard'}
                         </span>
                       </td>
@@ -493,9 +493,9 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                       style={{
                         padding: '8px 6px',
                         borderRadius: 6,
-                        border: currentMilestone === ms ? '2px solid #18217E' : '1px solid #CBD5E1',
+                        border: currentMilestone === ms ? '2px solid #0F172A' : '1px solid #CBD5E1',
                         background: currentMilestone === ms ? '#EEF2FF' : '#FFFFFF',
-                        color: currentMilestone === ms ? '#18217E' : '#475569',
+                        color: currentMilestone === ms ? '#0F172A' : '#475569',
                         fontSize: 11.5,
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -574,7 +574,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                 style={{
                   padding: '12px',
                   borderRadius: 8,
-                  background: execState.gateDeparted ? '#166534' : '#18217E',
+                  background: execState.gateDeparted ? '#166534' : '#0F172A',
                   color: '#FFFFFF',
                   border: 'none',
                   fontSize: 13,
@@ -625,7 +625,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                       await api.updateShipmentStatus(selectedExecShipmentId, execShipmentStatus, execState.currentLocation);
                       showToast(`Shipment status updated to ${execShipmentStatus}.`, 'success');
                     }}
-                    style={{ padding: '0 12px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                    style={{ padding: '0 12px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                   >
                     Update
                   </button>
@@ -689,7 +689,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
               </button>
               <button
                 onClick={() => onNavigate('delivery')}
-                style={{ flex: 1, padding: '10px', borderRadius: 6, background: '#18217E', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ flex: 1, padding: '10px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Final Handover &amp; e-POD
               </button>

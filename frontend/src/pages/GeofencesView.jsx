@@ -138,7 +138,7 @@ export default function GeofencesView() {
                 marginTop: 6,
                 padding: '10px',
                 borderRadius: 8,
-                background: '#18217E',
+                background: '#0F172A',
                 color: '#FFF',
                 border: 'none',
                 fontSize: 12.5,
@@ -203,7 +203,7 @@ export default function GeofencesView() {
                     <tr key={g.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                       <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0F172A' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <Navigation size={13} color="#18217E" />
+                          <Navigation size={13} color="#0F172A" />
                           <span>{g.name}</span>
                         </div>
                       </td>

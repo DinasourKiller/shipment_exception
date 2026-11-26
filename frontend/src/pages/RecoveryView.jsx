@@ -300,7 +300,7 @@ export default function RecoveryView({ onNavigate }) {
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               Carrier Recovery Operations &amp; Tenders
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#18217E', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
               PostgreSQL Live Ledger
             </span>
           </div>
@@ -336,7 +336,7 @@ export default function RecoveryView({ onNavigate }) {
             style={{
               padding: '8px 16px',
               borderRadius: 8,
-              background: '#18217E',
+              background: '#0F172A',
               color: '#FFFFFF',
               border: 'none',
               fontSize: 12,
@@ -465,7 +465,7 @@ export default function RecoveryView({ onNavigate }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {loading ? (
           <div className="panel" style={{ padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
-            <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#18217E' }} />
+            <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#0F172A' }} />
             <div style={{ fontSize: 13, fontWeight: 600 }}>Loading live recovery tenders from PostgreSQL...</div>
           </div>
         ) : filteredPlans.length === 0 ? (
@@ -506,7 +506,7 @@ export default function RecoveryView({ onNavigate }) {
                     <span style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 700, color: '#0F172A', background: '#F8FAFC', padding: '2px 8px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
                       {p.id}
                     </span>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: '#18217E', background: '#EEF2FF', padding: '3px 10px', borderRadius: 6, border: '1px solid #C7D2FE' }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0F172A', background: '#EEF2FF', padding: '3px 10px', borderRadius: 6, border: '1px solid #C7D2FE' }}>
                       {formatPlanType(p.plan_type)}
                     </span>
                     {p.exception_id && (
@@ -616,7 +616,7 @@ export default function RecoveryView({ onNavigate }) {
                         style={{
                           padding: '6px 16px',
                           borderRadius: 6,
-                          background: '#18217E',
+                          background: '#0F172A',
                           color: '#FFFFFF',
                           border: 'none',
                           fontSize: 12,
@@ -750,7 +750,7 @@ export default function RecoveryView({ onNavigate }) {
                         style={{
                           padding: '6px 12px',
                           borderRadius: 6,
-                          background: '#18217E',
+                          background: '#0F172A',
                           color: '#FFFFFF',
                           border: 'none',
                           fontSize: 12,
@@ -922,7 +922,7 @@ export default function RecoveryView({ onNavigate }) {
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 Create Recovery Plan
               </button>
