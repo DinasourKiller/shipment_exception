@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set
 from fastapi import WebSocket, status
 
+from app.core.exceptions import ForbiddenException, ValidationException
 from app.core.logging import get_logger
 from app.modules.realtime.schemas import (
     CHANNEL_ALERTS_ALL,
@@ -17,6 +18,16 @@ from app.modules.realtime.schemas import (
 )
 
 logger = get_logger("control_tower.realtime.manager")
+
+MAX_TOTAL_CONNECTIONS = 500
+MAX_CONNECTIONS_PER_USER = 5
+GLOBAL_OPERATOR_ROLES = {
+    "System Administrator",
+    "Control Tower Analyst",
+    "Warehouse Supervisor",
+    "Customer Service",
+}
+AUDIT_STREAM_ROLES = {"System Administrator", "Compliance Auditor"}
 
 
 class ConnectionManager:
@@ -35,25 +46,42 @@ class ConnectionManager:
 
     async def connect(
         self, websocket: WebSocket, user_info: Dict[str, Any]
-    ) -> None:
-        """Accept WebSocket handshake and register client session."""
+    ) -> List[str]:
+        """Accept WebSocket handshake, enforce connection limits, and bind authorized channels."""
+        user_id = str(user_info.get("sub") or "")
+        roles = set(user_info.get("roles", []))
+
+        async with self._lock:
+            if len(self._active_connections) >= MAX_TOTAL_CONNECTIONS:
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Server connection limit reached")
+                raise ValidationException("WebSocket server connection limit reached.")
+
+            user_conns = sum(
+                1 for meta in self._active_connections.values() if str(meta.get("user_id")) == user_id
+            )
+            if user_conns >= MAX_CONNECTIONS_PER_USER:
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Per-user connection limit reached")
+                raise ValidationException("Maximum concurrent WebSocket connections per user reached.")
+
         await websocket.accept()
+        auto_channels: List[str] = []
         async with self._lock:
             self._active_connections[websocket] = {
-                "user_id": user_info.get("sub"),
+                "user_id": user_id,
                 "email": user_info.get("email"),
-                "roles": user_info.get("roles", []),
+                "roles": list(roles),
+                "exp": user_info.get("exp"),
                 "connected_at": datetime.now(timezone.utc).isoformat(),
                 "client_ip": websocket.client.host if websocket.client else "unknown",
             }
-            # Automatically subscribe to standard global channels
-            self._add_subscription_unsafe(websocket, CHANNEL_ALERTS_ALL)
-            self._add_subscription_unsafe(websocket, CHANNEL_TELEMETRY_ALL)
+            if roles & GLOBAL_OPERATOR_ROLES:
+                self._add_subscription_unsafe(websocket, CHANNEL_ALERTS_ALL)
+                self._add_subscription_unsafe(websocket, CHANNEL_TELEMETRY_ALL)
+                auto_channels.extend([CHANNEL_ALERTS_ALL, CHANNEL_TELEMETRY_ALL])
 
-            # Auto-subscribe Admins and Auditors to live audit trail
-            roles = user_info.get("roles", [])
-            if any(r in ["System Administrator", "Compliance Auditor"] for r in roles):
+            if roles & AUDIT_STREAM_ROLES:
                 self._add_subscription_unsafe(websocket, CHANNEL_AUDIT_LIVE)
+                auto_channels.append(CHANNEL_AUDIT_LIVE)
 
         logger.info(
             "WebSocket connected: user=%s, ip=%s, active_clients=%d",
@@ -61,6 +89,7 @@ class ConnectionManager:
             websocket.client.host if websocket.client else "unknown",
             len(self._active_connections),
         )
+        return auto_channels
 
     async def disconnect(self, websocket: WebSocket) -> None:
         """Unregister client and cleanup all channel bindings."""
@@ -85,16 +114,36 @@ class ConnectionManager:
             self._subscriptions[channel] = set()
         self._subscriptions[channel].add(websocket)
 
-    async def subscribe(self, websocket: WebSocket, channel: str) -> None:
-        """Subscribe client socket to a specific topic or shipment room."""
+    @staticmethod
+    def is_channel_authorized(roles: List[str], channel: str) -> bool:
+        """Enforce channel-level authorization before allowing WebSocket subscriptions."""
+        role_set = set(roles or [])
+        if channel == CHANNEL_AUDIT_LIVE:
+            return bool(role_set & AUDIT_STREAM_ROLES)
+        if channel in {CHANNEL_ALERTS_ALL, CHANNEL_TELEMETRY_ALL}:
+            return bool(role_set & GLOBAL_OPERATOR_ROLES)
+        return len(channel) <= 128
+
+    async def subscribe(self, websocket: WebSocket, channel: str) -> bool:
+        """Subscribe client socket to an authorized topic or shipment room."""
         async with self._lock:
-            if websocket in self._active_connections:
-                self._add_subscription_unsafe(websocket, channel)
-                logger.debug(
-                    "Client subscribed: user=%s, channel=%s",
-                    self._active_connections[websocket].get("email"),
+            meta = self._active_connections.get(websocket)
+            if not meta:
+                return False
+            if not self.is_channel_authorized(meta.get("roles", []), channel):
+                logger.warning(
+                    "Denied unauthorized WebSocket subscription: user=%s, channel=%s",
+                    meta.get("email"),
                     channel,
                 )
+                return False
+            self._add_subscription_unsafe(websocket, channel)
+            logger.debug(
+                "Client subscribed: user=%s, channel=%s",
+                meta.get("email"),
+                channel,
+            )
+            return True
 
     async def unsubscribe(self, websocket: WebSocket, channel: str) -> None:
         """Unsubscribe client socket from a specific topic."""

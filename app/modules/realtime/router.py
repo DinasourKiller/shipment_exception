@@ -1,11 +1,14 @@
 """Real-Time Streaming WebSocket and Event Broadcast Router."""
 
+import json
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
+from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, status
 from pydantic import ValidationError
 
 from app.common.schemas import ApiResponse
+from app.config import get_settings
 from app.core.exceptions import UnauthorizedException
 from app.core.jwt import decode_access_token
 from app.core.logging import get_logger
@@ -41,6 +44,24 @@ async def websocket_stream_endpoint(
 
     Clients must authenticate by providing a valid JWT Bearer token in the `?token=` query parameter.
     """
+    # 0. Validate Origin header against ALLOWED_ORIGINS (CSWSH protection)
+    origin = websocket.headers.get("origin")
+    if origin:
+        settings = get_settings()
+        allowed = (
+            settings.ALLOWED_ORIGINS
+            if isinstance(settings.ALLOWED_ORIGINS, list)
+            else [o.strip() for o in str(settings.ALLOWED_ORIGINS).split(",") if o.strip()]
+        )
+        allowed_netlocs = {urlparse(o).netloc.lower() for o in allowed if urlparse(o).netloc}
+        host_hdr = (websocket.headers.get("host") or "").strip().lower()
+        if host_hdr:
+            allowed_netlocs.add(host_hdr)
+        if urlparse(origin).netloc.lower() not in allowed_netlocs:
+            logger.warning("WebSocket connection rejected: untrusted Origin %s", origin)
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Untrusted origin")
+            return
+
     # 1. Authenticate connection handshake
     auth_token = token
     if not auth_token:
@@ -66,12 +87,16 @@ async def websocket_stream_endpoint(
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Token invalid")
         return
 
-    # 2. Accept and bind to multi-channel pub/sub
-    await connection_manager.connect(websocket, token_payload)
+    # 2. Accept and bind to authorized channels (with connection limits)
+    try:
+        auto_channels = await connection_manager.connect(websocket, token_payload)
+    except Exception:
+        return
 
     # Send initial connection handshake confirmation
     user_email = token_payload.get("email", "unknown")
     roles = token_payload.get("roles", [])
+    token_exp = token_payload.get("exp")
     initial_frame = {
         "event_type": "CONNECTED",
         "channel": "system",
@@ -79,17 +104,32 @@ async def websocket_stream_endpoint(
             "message": "Connected to Shipment Exception Control Tower Real-Time Stream",
             "user": user_email,
             "roles": roles,
-            "subscribed_channels": [CHANNEL_ALERTS_ALL, CHANNEL_TELEMETRY_ALL],
+            "subscribed_channels": auto_channels,
         },
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "correlation_id": None,
     }
     await websocket.send_json(initial_frame)
 
-    # 3. Message loop handling client commands
+    # 3. Message loop handling bounded client commands & session expiration
+    MAX_WS_MESSAGE_BYTES = 16384
     try:
         while True:
-            data = await websocket.receive_json()
+            raw_text = await websocket.receive_text()
+            if token_exp and datetime.now(timezone.utc).timestamp() >= float(token_exp):
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Session expired")
+                await connection_manager.disconnect(websocket)
+                return
+
+            if len(raw_text.encode("utf-8")) > MAX_WS_MESSAGE_BYTES:
+                await websocket.close(code=status.WS_1009_MESSAGE_TOO_BIG, reason="Message too large")
+                await connection_manager.disconnect(websocket)
+                return
+
+            try:
+                data = json.loads(raw_text)
+            except Exception:
+                continue
             if not isinstance(data, dict):
                 continue
 
@@ -109,12 +149,15 @@ async def websocket_stream_endpoint(
 
             elif action == "subscribe":
                 channel = data.get("channel")
-                if channel and isinstance(channel, str):
-                    await connection_manager.subscribe(websocket, channel)
+                if channel and isinstance(channel, str) and len(channel) <= 128:
+                    ok = await connection_manager.subscribe(websocket, channel)
                     await websocket.send_json({
-                        "event_type": EVENT_SUBSCRIPTION_CONFIRMED,
+                        "event_type": EVENT_SUBSCRIPTION_CONFIRMED if ok else "SUBSCRIPTION_DENIED",
                         "channel": channel,
-                        "payload": {"status": "subscribed", "channel": channel},
+                        "payload": {
+                            "status": "subscribed" if ok else "denied",
+                            "channel": channel,
+                        },
                         "timestamp": datetime.now(timezone.utc).isoformat(),
                         "correlation_id": data.get("correlation_id"),
                     })

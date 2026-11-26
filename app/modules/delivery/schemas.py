@@ -26,7 +26,7 @@ class PodSubmissionRequest(BaseModel):
     """Payload to record an electronic Proof of Delivery (e-POD) handover."""
 
     recipient_name: str = Field(..., min_length=2, max_length=150, description="Full legal name of the person receiving cargo")
-    recipient_signature_svg: Optional[str] = Field(default=None, description="SVG vector or Base64 string of the digital signature")
+    recipient_signature_svg: Optional[str] = Field(default=None, max_length=100000, description="SVG vector or Base64 string of the digital signature")
     photo_url: Optional[str] = Field(default=None, max_length=500, description="URL of photo proof of drop-off or doorstep delivery")
     photo_metadata: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Camera, EXIF, or device metadata")
     otp_code: Optional[str] = Field(default=None, min_length=6, max_length=6, description="6-digit recipient release code")

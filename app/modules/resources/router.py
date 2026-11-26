@@ -117,8 +117,10 @@ async def update_resource(
     if not resource:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fleet resource not found.")
     await assert_resource_access(session, current_user, resource)
-    for k, v in payload.model_dump(exclude_unset=True).items():
-        setattr(resource, k, v)
+    from app.core.object_safety import safe_setattr_update
+
+    updates = payload.model_dump(exclude_unset=True)
+    safe_setattr_update(resource, updates, allowed_fields=updates.keys())
     await session.commit()
     await session.refresh(resource)
     return ApiResponse(

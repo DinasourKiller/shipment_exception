@@ -146,29 +146,36 @@ class AIService:
 
     @staticmethod
     def _sanitize_llm_output(text: Optional[str]) -> Optional[str]:
-        """Strip active HTML/script tags from LLM output before returning to clients."""
+        """Strip active HTML/script tags from LLM output with bounded input against ReDoS."""
         if text is None:
             return None
-        cleaned = re.sub(r"<\s*script[^>]*>.*?<\s*/\s*script\s*>", "", str(text), flags=re.IGNORECASE | re.DOTALL)
-        cleaned = re.sub(r"<[^>]+>", "", cleaned)
+        bounded = str(text)[:20000]
+        cleaned = re.sub(
+            r"<\s*script\b[^<]{0,500}>[\s\S]{0,10000}?<\s*/\s*script\s*>",
+            "",
+            bounded,
+            flags=re.IGNORECASE,
+        )
+        cleaned = re.sub(r"<[^<>]{0,500}>", "", cleaned)
         return cleaned.strip()
 
     @staticmethod
     def _extract_json_from_llm(raw_text: str) -> Optional[Dict[str, Any]]:
-        """Cleans and extracts JSON object from raw LLM output."""
+        """Cleans and extracts JSON object from raw LLM output without catastrophic backtracking."""
         if not raw_text:
             return None
+        bounded = raw_text.strip()[:32000]
         # Strip potential markdown fences
-        cleaned = re.sub(r"^```(?:json)?", "", raw_text.strip(), flags=re.MULTILINE)
+        cleaned = re.sub(r"^```(?:json)?", "", bounded, flags=re.MULTILINE)
         cleaned = re.sub(r"```$", "", cleaned.strip(), flags=re.MULTILINE).strip()
         try:
             return json.loads(cleaned)
         except Exception:
-            # Fallback regex search for JSON object {}
-            match = re.search(r"(\{.*\})", cleaned, re.DOTALL)
-            if match:
+            start = cleaned.find("{")
+            end = cleaned.rfind("}")
+            if start != -1 and end > start:
                 try:
-                    return json.loads(match.group(1))
+                    return json.loads(cleaned[start : end + 1])
                 except Exception:
                     pass
         return None

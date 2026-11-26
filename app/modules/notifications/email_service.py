@@ -92,7 +92,11 @@ def render_corporate_html_email(
             </tr>
             """
 
-    cta_url = context.get("actionUrl") or "http://localhost:3000"
+    raw_cta_url = str(context.get("actionUrl") or "http://localhost:3000").strip()
+    if not (raw_cta_url.lower().startswith("https://") or raw_cta_url.lower().startswith("http://")):
+        raw_cta_url = "http://localhost:3000"
+    cta_url = html.escape(raw_cta_url, quote=True)
+    safe_title = html.escape(title, quote=True)
 
     return f"""<!DOCTYPE html>
 <html>

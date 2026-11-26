@@ -82,8 +82,10 @@ async def update_sla_rule(
     rule = (await session.execute(select(SLARule).where(SLARule.id == rule_id))).scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SLA rule not found.")
-    for k, v in payload.model_dump(exclude_unset=True).items():
-        setattr(rule, k, v)
+    from app.core.object_safety import safe_setattr_update
+
+    updates = payload.model_dump(exclude_unset=True)
+    safe_setattr_update(rule, updates, allowed_fields=updates.keys())
     await session.commit()
     await session.refresh(rule)
     return ApiResponse(
