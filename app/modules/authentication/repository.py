@@ -11,7 +11,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.modules.authentication.models import LoginAttempt, RefreshToken, User
+from app.modules.authentication.models import LoginAttempt, PasswordResetToken, RefreshToken, User
 
 
 class AuthenticationRepository:
@@ -107,3 +107,30 @@ class AuthenticationRepository:
         self.session.add(attempt)
         await self.session.flush()
         return attempt
+
+    # ================= Password Reset Token Operations =================
+
+    async def invalidate_user_reset_tokens(self, user_id: uuid.UUID) -> None:
+        """Invalidate any prior unused password reset tokens for a user."""
+        now = datetime.now(timezone.utc)
+        stmt = (
+            update(PasswordResetToken)
+            .where(
+                PasswordResetToken.user_id == user_id,
+                PasswordResetToken.is_used == False,  # noqa: E712
+            )
+            .values(is_used=True, used_at=now)
+        )
+        await self.session.execute(stmt)
+
+    async def create_password_reset_token(self, token: PasswordResetToken) -> PasswordResetToken:
+        """Persist a new hashed password reset token."""
+        self.session.add(token)
+        await self.session.flush()
+        return token
+
+    async def get_password_reset_token_by_hash(self, token_hash: str) -> Optional[PasswordResetToken]:
+        """Lookup password reset token by SHA-256 hash."""
+        stmt = select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)
+        res = await self.session.execute(stmt)
+        return res.scalar_one_or_none()

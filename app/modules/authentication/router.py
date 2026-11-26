@@ -36,6 +36,7 @@ from app.modules.authentication.schemas import (
     LoginRequest,
     MessageResponse,
     RegisterRequest,
+    ResetPasswordRequest,
     SsoAuthorizeRequest,
     SsoAuthorizeResponse,
     SsoCallbackRequest,
@@ -468,14 +469,40 @@ async def change_password(
 )
 async def forgot_password(
     payload: ForgotPasswordRequest,
+    service: AuthenticationService = Depends(get_auth_service),
 ) -> ApiResponse[MessageResponse]:
-    # In enterprise systems, return generic success to prevent user enumeration
-    logger.info(f"Password reset requested for email: {payload.email}")
+    await service.request_password_reset(
+        email=payload.email,
+        reset_base_url=payload.reset_base_url,
+    )
     return ApiResponse(
         success=True,
         data=MessageResponse(
             message="If an account exists with this email, password reset instructions have been dispatched."
         ),
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/reset-password",
+    response_model=ApiResponse[MessageResponse],
+    summary="Complete password reset using single-use token",
+)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    response: Response,
+    service: AuthenticationService = Depends(get_auth_service),
+    settings: Settings = Depends(get_app_settings),
+) -> ApiResponse[MessageResponse]:
+    await service.reset_password(
+        raw_token=payload.token,
+        new_password=payload.new_password,
+    )
+    _clear_refresh_token_cookie(response, settings)
+    return ApiResponse(
+        success=True,
+        data=MessageResponse(message="Password has been reset successfully. Please sign in with your new password."),
         correlation_id=get_correlation_id(),
     )
 

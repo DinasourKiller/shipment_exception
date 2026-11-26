@@ -95,11 +95,16 @@ export default function Login({ onLoginSuccess }) {
     adminConfirmPassword: false,
   });
 
-  // Forgot password modal state
+  // Forgot / Reset password modal state
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotMsg, setForgotMsg] = useState('');
+  const [forgotError, setForgotError] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
+  const [resetMode, setResetMode] = useState('request'); // 'request' | 'confirm'
+  const [resetTokenInput, setResetTokenInput] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
 
   // Feedback states
   const [error, setError] = useState('');
@@ -152,6 +157,16 @@ export default function Login({ onLoginSuccess }) {
     const code = params.get('code');
     const state = params.get('state');
     const oauthError = params.get('error');
+    const resetTokenParam = params.get('reset_token');
+
+    if (resetTokenParam) {
+      setResetTokenInput(resetTokenParam);
+      setResetMode('confirm');
+      setForgotMsg('');
+      setForgotError('');
+      setShowForgotModal(true);
+      window.history.replaceState({}, document.title, window.location.pathname || '/');
+    }
 
     if (oauthError) {
       setError(`Customer SSO failed: ${params.get('error_description') || oauthError}`);
@@ -337,22 +352,72 @@ export default function Login({ onLoginSuccess }) {
   // Handle Password Reset Request
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
+    setForgotError('');
     if (!forgotEmail.trim() || !EMAIL_REGEX.test(forgotEmail.trim())) {
-      setForgotMsg('Please provide a valid email address.');
+      setForgotError('Please provide a valid email address.');
       return;
     }
     setForgotLoading(true);
     try {
       const res = await api.request('/auth/forgot-password', {
         method: 'POST',
-        body: JSON.stringify({ email: forgotEmail.trim() }),
+        body: JSON.stringify({
+          email: forgotEmail.trim(),
+          reset_base_url: window.location.origin,
+        }),
       });
-      setForgotMsg(
-        res.data?.data?.message ||
-          'If an account exists with this email, password reset instructions have been dispatched.'
-      );
+      if (!res.ok) {
+        setForgotError(res.data?.error?.message || 'Unable to process password reset request.');
+      } else {
+        setForgotMsg(
+          res.data?.data?.message ||
+            'If an account exists with this email, password reset instructions have been dispatched.'
+        );
+      }
     } catch (e) {
-      setForgotMsg('Password reset instructions dispatched to your corporate email.');
+      setForgotError('Network error while requesting password reset.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  // Handle Password Reset Completion (Token + New Password)
+  const handleResetConfirmSubmit = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+    if (!resetTokenInput.trim() || resetTokenInput.trim().length < 16) {
+      setForgotError('Please enter a valid password reset token.');
+      return;
+    }
+    if (resetNewPassword.length < 8) {
+      setForgotError('New password must be at least 8 characters.');
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setForgotError('Passwords do not match.');
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await api.request('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          token: resetTokenInput.trim(),
+          new_password: resetNewPassword,
+        }),
+      });
+      if (!res.ok) {
+        setForgotError(res.data?.error?.message || 'Invalid or expired password reset token.');
+      } else {
+        setForgotMsg(
+          res.data?.data?.message || 'Password has been reset successfully. You can now sign in.'
+        );
+        setResetTokenInput('');
+        setResetNewPassword('');
+        setResetConfirmPassword('');
+      }
+    } catch (e) {
+      setForgotError('Network error while resetting password.');
     } finally {
       setForgotLoading(false);
     }
@@ -1297,23 +1362,203 @@ export default function Login({ onLoginSuccess }) {
               </h3>
             </div>
             <p style={{ fontSize: '12.5px', color: '#64748B', lineHeight: 1.5, margin: '0 0 16px 0' }}>
-              Enter your corporate email address to receive secure password reset instructions.
+              {resetMode === 'confirm'
+                ? 'Enter your reset token and choose a new password (minimum 8 characters).'
+                : 'Enter your registered email address to receive secure password reset instructions.'}
             </p>
 
-            {forgotMsg ? (
+            {forgotError && (
               <div
                 style={{
-                  padding: '12px',
+                  padding: '10px 12px',
                   borderRadius: '12px',
-                  backgroundColor: '#ECFDF5',
-                  color: '#065F46',
+                  backgroundColor: '#FEF2F2',
+                  color: '#991B1B',
                   fontSize: '12px',
-                  marginBottom: '16px',
+                  marginBottom: '12px',
                   lineHeight: 1.4,
                 }}
               >
-                {forgotMsg}
+                {forgotError}
               </div>
+            )}
+
+            {forgotMsg ? (
+              <div>
+                <div
+                  style={{
+                    padding: '12px',
+                    borderRadius: '12px',
+                    backgroundColor: '#ECFDF5',
+                    color: '#065F46',
+                    fontSize: '12px',
+                    marginBottom: '16px',
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {forgotMsg}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  {resetMode === 'request' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotMsg('');
+                        setForgotError('');
+                        setResetMode('confirm');
+                      }}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: '9999px',
+                        border: '1px solid #CBD5E1',
+                        backgroundColor: '#FFFFFF',
+                        color: '#0F172A',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Enter Reset Token
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowForgotModal(false);
+                      setForgotMsg('');
+                      setForgotError('');
+                      setResetMode('request');
+                    }}
+                    style={{
+                      padding: '8px 18px',
+                      borderRadius: '9999px',
+                      border: 'none',
+                      backgroundColor: '#0F172A',
+                      color: '#FFFFFF',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : resetMode === 'confirm' ? (
+              <form onSubmit={handleResetConfirmSubmit}>
+                <input
+                  type="text"
+                  required
+                  value={resetTokenInput}
+                  onChange={(e) => setResetTokenInput(e.target.value)}
+                  placeholder="Paste reset token"
+                  style={{
+                    width: '100%',
+                    height: '40px',
+                    padding: '0 16px',
+                    borderRadius: '9999px',
+                    border: '1.5px solid #CBD5E1',
+                    fontSize: '13px',
+                    marginBottom: '10px',
+                    boxSizing: 'border-box',
+                    outline: 'none',
+                  }}
+                />
+                <input
+                  type="password"
+                  required
+                  value={resetNewPassword}
+                  onChange={(e) => setResetNewPassword(e.target.value)}
+                  placeholder="New password (min. 8 characters)"
+                  style={{
+                    width: '100%',
+                    height: '40px',
+                    padding: '0 16px',
+                    borderRadius: '9999px',
+                    border: '1.5px solid #CBD5E1',
+                    fontSize: '13px',
+                    marginBottom: '10px',
+                    boxSizing: 'border-box',
+                    outline: 'none',
+                  }}
+                />
+                <input
+                  type="password"
+                  required
+                  value={resetConfirmPassword}
+                  onChange={(e) => setResetConfirmPassword(e.target.value)}
+                  placeholder="Confirm new password"
+                  style={{
+                    width: '100%',
+                    height: '40px',
+                    padding: '0 16px',
+                    borderRadius: '9999px',
+                    border: '1.5px solid #CBD5E1',
+                    fontSize: '13px',
+                    marginBottom: '14px',
+                    boxSizing: 'border-box',
+                    outline: 'none',
+                  }}
+                />
+                <div style={{ display: 'flex', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetMode('request');
+                      setForgotError('');
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      fontSize: '12px',
+                      color: '#64748B',
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Back
+                  </button>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowForgotModal(false);
+                        setResetMode('request');
+                        setForgotError('');
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        borderRadius: '9999px',
+                        border: '1px solid #CBD5E1',
+                        backgroundColor: '#FFFFFF',
+                        color: '#475569',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={forgotLoading}
+                      style={{
+                        padding: '8px 18px',
+                        borderRadius: '9999px',
+                        border: 'none',
+                        backgroundColor: '#0F172A',
+                        color: '#FFFFFF',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: forgotLoading ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      {forgotLoading ? 'Updating...' : 'Reset Password'}
+                    </button>
+                  </div>
+                </div>
+              </form>
             ) : (
               <form onSubmit={handleForgotSubmit}>
                 <input
@@ -1329,44 +1574,67 @@ export default function Login({ onLoginSuccess }) {
                     borderRadius: '9999px',
                     border: '1.5px solid #CBD5E1',
                     fontSize: '13px',
-                    marginBottom: '16px',
+                    marginBottom: '12px',
                     boxSizing: 'border-box',
                     outline: 'none',
                   }}
                 />
-                <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                <div style={{ display: 'flex', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
                   <button
                     type="button"
-                    onClick={() => setShowForgotModal(false)}
-                    style={{
-                      padding: '8px 16px',
-                      borderRadius: '9999px',
-                      border: '1px solid #CBD5E1',
-                      backgroundColor: '#FFFFFF',
-                      color: '#475569',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
+                    onClick={() => {
+                      setResetMode('confirm');
+                      setForgotError('');
                     }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={forgotLoading}
                     style={{
-                      padding: '8px 18px',
-                      borderRadius: '9999px',
+                      background: 'none',
                       border: 'none',
-                      backgroundColor: '#0F172A',
-                      color: '#FFFFFF',
-                      fontSize: '12px',
+                      padding: 0,
+                      fontSize: '11.5px',
+                      color: '#0F172A',
+                      cursor: 'pointer',
                       fontWeight: 600,
-                      cursor: forgotLoading ? 'not-allowed' : 'pointer',
                     }}
                   >
-                    {forgotLoading ? 'Sending...' : 'Send Reset Link'}
+                    Have a reset token?
                   </button>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowForgotModal(false);
+                        setForgotError('');
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        borderRadius: '9999px',
+                        border: '1px solid #CBD5E1',
+                        backgroundColor: '#FFFFFF',
+                        color: '#475569',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={forgotLoading}
+                      style={{
+                        padding: '8px 18px',
+                        borderRadius: '9999px',
+                        border: 'none',
+                        backgroundColor: '#0F172A',
+                        color: '#FFFFFF',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: forgotLoading ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      {forgotLoading ? 'Sending...' : 'Send Reset Link'}
+                    </button>
+                  </div>
                 </div>
               </form>
             )}

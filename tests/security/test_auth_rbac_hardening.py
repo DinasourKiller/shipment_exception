@@ -8,9 +8,9 @@ from sqlalchemy import delete, select
 
 from app.common.constants import REFRESH_TOKEN_COOKIE_NAME
 from app.core.exceptions import ValidationException
-from app.core.security import hash_password
+from app.core.security import generate_opaque_token, hash_password, hash_token
 from app.database.connection import get_db_session
-from app.modules.authentication.models import RefreshToken, User
+from app.modules.authentication.models import PasswordResetToken, RefreshToken, User
 from app.modules.roles.models import Role, user_roles
 from app.modules.authentication.repository import AuthenticationRepository
 from app.modules.delivery.models import DeliveryOtp, ProofOfDelivery
@@ -45,6 +45,7 @@ async def _delete_temp_user_by_email(email: str) -> None:
         user = res.scalar_one_or_none()
         if user:
             await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
+            await session.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
             await session.execute(delete(user_roles).where(user_roles.c.user_id == user.id))
             await session.delete(user)
             await session.commit()
@@ -283,3 +284,73 @@ async def test_delivery_otp_expiry_attempt_limit_and_single_use():
                 await session.execute(delete(DeliveryOtp).where(DeliveryOtp.shipment_id == shipment_id))
                 await session.execute(delete(Shipment).where(Shipment.id == shipment_id))
                 await session.commit()
+
+
+async def test_forgot_and_reset_password_single_use_and_session_revocation(async_client: AsyncClient):
+    """Forgot-password issues hashed single-use token; reset-password updates password and revokes sessions."""
+    user = await _create_temp_user(role_name="Carrier", password="OldPassword123!")
+    try:
+        # Login first to get an active refresh cookie
+        login_resp = await async_client.post(
+            "/api/v1/auth/login",
+            json={"email": user.email, "password": "OldPassword123!"},
+        )
+        assert login_resp.status_code == 200
+        old_cookie = login_resp.cookies.get(REFRESH_TOKEN_COOKIE_NAME)
+
+        # Request password reset (returns generic non-enumerating success)
+        forgot_resp = await async_client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": user.email, "reset_base_url": "http://localhost:3000"},
+        )
+        assert forgot_resp.status_code == 200
+
+        # Non-existent email also returns generic 200 (no user enumeration)
+        enum_resp = await async_client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "nobody_here@controltower.corp"},
+        )
+        assert enum_resp.status_code == 200
+
+        # Replace DB token hash with a known test token for deterministic end-to-end verification
+        known_raw = generate_opaque_token(32)
+        async for session in get_db_session():
+            res = await session.execute(
+                select(PasswordResetToken).where(
+                    PasswordResetToken.user_id == user.id,
+                    PasswordResetToken.is_used == False,  # noqa: E712
+                )
+            )
+            prt = res.scalar_one()
+            prt.token_hash = hash_token(known_raw)
+            await session.commit()
+
+        # Complete reset
+        reset_resp = await async_client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": known_raw, "new_password": "NewStrongPassword456!"},
+        )
+        assert reset_resp.status_code == 200
+
+        # Replaying the same reset token must fail with 401
+        replay_resp = await async_client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": known_raw, "new_password": "AnotherPassword789!"},
+        )
+        assert replay_resp.status_code == 401
+
+        # Prior refresh token session must be revoked
+        refresh_resp = await async_client.post(
+            "/api/v1/auth/refresh",
+            cookies={REFRESH_TOKEN_COOKIE_NAME: old_cookie},
+        )
+        assert refresh_resp.status_code == 401
+
+        # New password works
+        new_login = await async_client.post(
+            "/api/v1/auth/login",
+            json={"email": user.email, "password": "NewStrongPassword456!"},
+        )
+        assert new_login.status_code == 200
+    finally:
+        await _delete_temp_user_by_email(user.email)

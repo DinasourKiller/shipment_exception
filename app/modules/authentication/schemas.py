@@ -55,6 +55,14 @@ class ForgotPasswordRequest(BaseModel):
     """Payload to initiate a password reset flow."""
 
     email: EmailStr = Field(..., description="Registered user email address")
+    reset_base_url: Optional[str] = Field(default=None, max_length=255, description="Frontend origin for reset link")
+
+
+class ResetPasswordRequest(BaseModel):
+    """Complete password reset using single-use token."""
+
+    token: str = Field(..., min_length=16, max_length=256)
+    new_password: str = Field(..., min_length=8, max_length=128)
 
 
 class SystemStatusResponse(BaseModel):
