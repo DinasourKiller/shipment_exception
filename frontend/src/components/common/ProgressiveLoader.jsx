@@ -3,7 +3,8 @@ import { CheckCircle2, Clock, Cpu, Sparkles } from 'lucide-react';
 
 export default function ProgressiveLoader({
   progress = 0,
-  currentStep = 0,
+  currentStep,
+  step,
   elapsedSeconds = 0,
   steps = [],
   modelName = 'Gemma-2:2b (Local Ollama)',
@@ -29,6 +30,12 @@ export default function ProgressiveLoader({
 
   const activeSteps = steps.length > 0 ? steps : defaultSteps;
   const clampedProgress = Math.min(Math.max(Math.round(progress), 0), 100);
+  const resolvedStep =
+    typeof currentStep === 'number'
+      ? currentStep
+      : typeof step === 'number'
+      ? step
+      : Math.min(activeSteps.length - 1, Math.floor((clampedProgress / 100) * activeSteps.length));
 
   return (
     <div
@@ -119,10 +126,10 @@ export default function ProgressiveLoader({
 
       {/* Progressive Stage Steps Checklist */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        {activeSteps.map((step, idx) => {
-          const isDone = idx < currentStep || clampedProgress >= 100;
-          const isCurrent = idx === currentStep && clampedProgress < 100;
-          const isPending = idx > currentStep && clampedProgress < 100;
+        {activeSteps.map((stepItem, idx) => {
+          const isDone = idx < resolvedStep || clampedProgress >= 100;
+          const isCurrent = idx === resolvedStep && clampedProgress < 100;
+          const isPending = idx > resolvedStep && clampedProgress < 100;
 
           return (
             <div
@@ -214,7 +221,7 @@ export default function ProgressiveLoader({
                     gap: '6px',
                   }}
                 >
-                  <span>{step.title}</span>
+                  <span>{stepItem.title}</span>
                   {isCurrent && (
                     <span
                       style={{
@@ -254,7 +261,7 @@ export default function ProgressiveLoader({
                     lineHeight: 1.4,
                   }}
                 >
-                  {step.description}
+                  {stepItem.description}
                 </div>
               </div>
             </div>

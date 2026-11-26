@@ -891,7 +891,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           {loaderProgress < 100 && !aiAnalysis ? (
             <ProgressiveLoader
               progress={loaderProgress}
-              step={loaderStep}
+              currentStep={loaderStep}
               elapsedSeconds={elapsedSeconds}
               modelName="Gemma-2 (Local Ollama Engine)"
             />
