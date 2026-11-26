@@ -226,6 +226,14 @@ class ClaimService:
         if claim.status in ("SETTLED", "REJECTED"):
             raise ValidationException(f"Cannot dispute a claim that is already {claim.status}.")
 
+        if request.counter_offer_amount_usd is not None:
+            if request.counter_offer_amount_usd < 0:
+                raise ValidationException("Counter-offer amount cannot be negative.")
+            if request.counter_offer_amount_usd > claim.claimed_amount_usd:
+                raise ValidationException(
+                    f"Counter-offer (${request.counter_offer_amount_usd:,.2f}) cannot exceed claimed amount (${claim.claimed_amount_usd:,.2f})."
+                )
+
         old_status = claim.status
         now_utc = datetime.now(timezone.utc)
 
@@ -309,12 +317,18 @@ class ClaimService:
         if not claim:
             raise EntityNotFoundException("CarrierClaim", str(claim_id))
 
-        if claim.status == "SETTLED":
-            raise ValidationException("Claim is already settled.")
+        if claim.status in ("SETTLED", "REJECTED"):
+            raise ValidationException(f"Cannot settle a claim that is already {claim.status}.")
 
         old_status = claim.status
         now_utc = datetime.now(timezone.utc)
         settled_amt = round(request.settled_amount_usd, 2)
+        if settled_amt < 0:
+            raise ValidationException("Settled amount cannot be negative.")
+        if settled_amt > claim.claimed_amount_usd:
+            raise ValidationException(
+                f"Settled amount (${settled_amt:,.2f}) cannot exceed server-assessed claimed amount (${claim.claimed_amount_usd:,.2f})."
+            )
 
         claim.status = "SETTLED"
         claim.settled_amount_usd = settled_amt

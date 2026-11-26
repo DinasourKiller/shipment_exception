@@ -92,6 +92,11 @@ class RecoveryService:
         if exception.status == ExceptionStatus.CLOSED.value:
             raise ValidationException("Cannot initiate recovery for a closed exception.")
 
+        if float(request.estimated_cost) < 0:
+            raise ValidationException("Estimated recovery cost cannot be negative.")
+        if float(request.estimated_recovery_hours) <= 0:
+            raise ValidationException("Estimated recovery hours must be greater than zero.")
+
         plan = RecoveryPlan(
             id=uuid.uuid4(),
             exception_id=exception.id,
@@ -190,8 +195,18 @@ class RecoveryService:
 
         if request.accepted:
             if request.revised_estimated_cost is not None:
-                plan.estimated_cost = round(float(request.revised_estimated_cost), 2)
+                revised_cost = round(float(request.revised_estimated_cost), 2)
+                if revised_cost < 0:
+                    raise ValidationException("Revised recovery cost cannot be negative.")
+                max_allowed = round(float(plan.estimated_cost) * 1.25, 2) if plan.estimated_cost > 0 else 0.0
+                if plan.estimated_cost > 0 and revised_cost > max_allowed:
+                    raise ValidationException(
+                        f"Unauthorized pricing change: revised cost (${revised_cost:,.2f}) exceeds authorized +25% ceiling (${max_allowed:,.2f})."
+                    )
+                plan.estimated_cost = revised_cost
             if request.revised_recovery_hours is not None:
+                if float(request.revised_recovery_hours) <= 0:
+                    raise ValidationException("Revised recovery hours must be greater than zero.")
                 plan.estimated_recovery_hours = round(float(request.revised_recovery_hours), 2)
             comment = f"Carrier {plan.carrier_name} accepted recovery request."
         else:
