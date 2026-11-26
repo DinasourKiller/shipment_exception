@@ -271,9 +271,9 @@ class AuthenticationService:
                     f"If you did not request this change, you can safely ignore this email."
                 )
                 html_content = render_corporate_html_email(
-                    subject=subject,
+                    title=subject,
                     body_text=body_text,
-                    category="SECURITY_PASSWORD_RESET",
+                    action_event="SECURITY_PASSWORD_RESET",
                     context={"actionUrl": reset_link},
                 )
                 ok, msg, _ = await asyncio.to_thread(
