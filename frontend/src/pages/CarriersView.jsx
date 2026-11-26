@@ -362,6 +362,14 @@ export default function CarriersView() {
     );
   };
 
+  // Generate cryptographically random temporary password
+  const generateSecureTempPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
+    const arr = new Uint32Array(16);
+    window.crypto.getRandomValues(arr);
+    return Array.from(arr, (x) => chars[x % chars.length]).join('');
+  };
+
   // Open Account Creation Modal
   const handleOpenAccountModal = (carrier) => {
     setSelectedCarrier(carrier);
@@ -370,7 +378,7 @@ export default function CarriersView() {
       carrier_code: carrier.code,
       contact_name: carrier.contact,
       email: carrier.email || `ops@${carrier.code.toLowerCase()}.corp`,
-      temp_password: `Pass-${carrier.code}-2026!`,
+      temp_password: generateSecureTempPassword(),
       role_code: 'carrier',
     });
     setAccountModalOpen(true);

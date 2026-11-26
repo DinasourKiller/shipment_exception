@@ -6,7 +6,7 @@ Strictly avoids hardcoded credentials and provides validated defaults for develo
 
 from functools import lru_cache
 from typing import List, Union
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -112,6 +112,19 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         """Helper to determine whether the app is running in production."""
         return self.ENVIRONMENT.lower() in ("production", "prod")
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        """Fail fast in production if default/placeholder secrets are still configured."""
+        if self.is_production:
+            insecure_prefixes = ("dev-insecure", "replace-with", "mendix-placeholder", "mendix-test")
+            if len(self.SECRET_KEY) < 32 or self.SECRET_KEY.lower().startswith(insecure_prefixes):
+                raise ValueError("Production requires a strong, non-default SECRET_KEY (min 32 chars).")
+            if self.POSTGRES_PASSWORD in ("postgres", "root", "CHANGE_ME", ""):
+                raise ValueError("Production requires a non-default POSTGRES_PASSWORD.")
+            if self.MENDIX_API_KEY.lower().startswith(insecure_prefixes):
+                raise ValueError("Production requires a non-default MENDIX_API_KEY.")
+        return self
 
 
 @lru_cache()
