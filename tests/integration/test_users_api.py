@@ -71,7 +71,7 @@ async def user_management_fixtures():
         await role_repo.assign_role_to_user(carrier_user.id, carrier_role.id)
 
         # Look up Dispatcher role ID for tests
-        dispatcher_role = await role_repo.get_role_by_name("Dispatcher / Planner")
+        dispatcher_role = await role_repo.get_role_by_name("Control Tower Analyst")
         assert dispatcher_role is not None
 
         await session.commit()
@@ -111,7 +111,7 @@ async def test_admin_create_user_with_roles(async_client: AsyncClient, user_mana
     assert payload["data"]["email"] == new_email
     assert payload["data"]["full_name"] == "New Dispatcher Specialist"
     role_names = [r["name"] for r in payload["data"]["roles"]]
-    assert "Dispatcher / Planner" in role_names
+    assert "Control Tower Analyst" in role_names
 
 
 async def test_create_user_duplicate_email_conflict(async_client: AsyncClient, user_management_fixtures: dict):
@@ -254,7 +254,7 @@ async def test_sync_user_roles(async_client: AsyncClient, user_management_fixtur
     assert response.status_code == 200
     payload = response.json()
     role_names = [r["name"] for r in payload["data"]["roles"]]
-    assert "Dispatcher / Planner" in role_names
+    assert "Control Tower Analyst" in role_names
     assert "Carrier" not in role_names
 
 

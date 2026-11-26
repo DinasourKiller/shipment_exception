@@ -63,7 +63,7 @@ def test_websocket_connection_and_handshake(client):
     token = create_access_token(
         user_id=uuid.uuid4(),
         email="operator@test.local",
-        roles=["Operations Manager"],
+        roles=["Control Tower Analyst"],
     )
 
     with client.websocket_connect(f"/api/v1/ws/stream?token={token}") as websocket:

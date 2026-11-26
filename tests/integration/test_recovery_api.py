@@ -27,7 +27,7 @@ async def recovery_test_setup():
 
     mock_mendix = MendixClient(
         base_url="http://testserver/api/v1/mock/mendix",
-        api_key="valid-test-key",
+        api_key=__import__("app.config", fromlist=["get_settings"]).get_settings().MENDIX_API_KEY,
         timeout_seconds=5.0,
         max_retries=1,
         transport=transport,
@@ -55,7 +55,7 @@ async def recovery_test_setup():
         carrier_user = User(
             email=f"rec_carrier_{uuid.uuid4().hex[:6]}@controltower.corp",
             hashed_password=hash_password("CarrierPass123!"),
-            full_name="Recovery Carrier",
+            full_name="Apex Logistics",
             is_active=True,
             is_verified=True,
         )
@@ -73,7 +73,7 @@ async def recovery_test_setup():
             is_verified=True,
         )
         await auth_repo.create_user(dispatcher_user)
-        dispatcher_role = await role_repo.get_role_by_name("Dispatcher / Planner")
+        dispatcher_role = await role_repo.get_role_by_name("Control Tower Analyst")
         assert dispatcher_role is not None
         await role_repo.assign_role_to_user(dispatcher_user.id, dispatcher_role.id)
 
@@ -81,7 +81,7 @@ async def recovery_test_setup():
 
         admin_token = create_access_token(admin.id, admin.email, roles=["System Administrator"])
         carrier_token = create_access_token(carrier_user.id, carrier_user.email, roles=["Carrier"])
-        dispatcher_token = create_access_token(dispatcher_user.id, dispatcher_user.email, roles=["Dispatcher / Planner"])
+        dispatcher_token = create_access_token(dispatcher_user.id, dispatcher_user.email, roles=["Control Tower Analyst"])
 
         return {
             "app": app,
@@ -244,8 +244,9 @@ async def test_recovery_carrier_rejection_workflow(recovery_test_setup):
                 "exception_id": exception_id,
                 "plan_type": "CROSS_DOCK",
                 "carrier_code": "SKYCARGO",
-                "carrier_name": "Skyward Air Cargo",
+                "carrier_name": "Apex Logistics",
                 "estimated_cost": 5000.0,
+                "estimated_recovery_hours": 4.0,
             },
         )
         plan_id = draft_res.json()["data"]["id"]

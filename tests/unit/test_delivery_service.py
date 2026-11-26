@@ -52,7 +52,7 @@ async def test_generate_otp_success(mock_session, sample_shipment):
     assert resp.shipment_id == sample_shipment.id
     assert len(resp.otp_code) == 6
     assert resp.otp_code.isdigit()
-    assert resp.expires_in_minutes == 30
+    assert resp.expires_in_minutes == 10
     service.repository.create_otp.assert_awaited_once()
 
 

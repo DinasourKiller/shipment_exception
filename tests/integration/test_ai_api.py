@@ -27,7 +27,7 @@ async def ai_test_setup():
 
     mock_mendix = MendixClient(
         base_url="http://testserver/api/v1/mock/mendix",
-        api_key="valid-test-key",
+        api_key=__import__("app.config", fromlist=["get_settings"]).get_settings().MENDIX_API_KEY,
         timeout_seconds=5.0,
         max_retries=1,
         transport=transport,
@@ -73,7 +73,7 @@ async def ai_test_setup():
             is_verified=True,
         )
         await auth_repo.create_user(dispatcher_user)
-        dispatcher_role = await role_repo.get_role_by_name("Dispatcher / Planner")
+        dispatcher_role = await role_repo.get_role_by_name("Control Tower Analyst")
         assert dispatcher_role is not None
         await role_repo.assign_role_to_user(dispatcher_user.id, dispatcher_role.id)
 
@@ -81,7 +81,7 @@ async def ai_test_setup():
 
         admin_token = create_access_token(admin.id, admin.email, roles=["System Administrator"])
         carrier_token = create_access_token(carrier_user.id, carrier_user.email, roles=["Carrier"])
-        dispatcher_token = create_access_token(dispatcher_user.id, dispatcher_user.email, roles=["Dispatcher / Planner"])
+        dispatcher_token = create_access_token(dispatcher_user.id, dispatcher_user.email, roles=["Control Tower Analyst"])
 
         return {
             "app": app,

@@ -33,7 +33,7 @@ async def test_connection_manager_connect_and_auto_subscribe(mock_ws):
     user_info = {
         "sub": "user-uuid-1",
         "email": "operator@logistics.com",
-        "roles": ["Operations Manager"],
+        "roles": ["Control Tower Analyst"],
     }
 
     await manager.connect(mock_ws, user_info)
@@ -79,7 +79,7 @@ async def test_connection_manager_subscribe_and_unsubscribe(mock_ws):
 @pytest.mark.asyncio
 async def test_connection_manager_broadcast_to_channel(mock_ws):
     manager = ConnectionManager()
-    await manager.connect(mock_ws, {"sub": "user-1", "email": "u1@test.com", "roles": []})
+    await manager.connect(mock_ws, {"sub": "user-1", "email": "u1@test.com", "roles": ["Control Tower Analyst"]})
 
     msg = {"event_type": "TEST_EVENT", "data": "hello"}
     sent = await manager.broadcast_to_channel(CHANNEL_ALERTS_ALL, msg)
@@ -120,7 +120,7 @@ async def test_connection_manager_handles_failing_socket():
     failing_ws.send_json = AsyncMock(side_effect=RuntimeError("Broken pipe"))
     failing_ws.client.host = "127.0.0.1"
 
-    await manager.connect(failing_ws, {"sub": "user-1", "email": "fail@test.com", "roles": []})
+    await manager.connect(failing_ws, {"sub": "user-1", "email": "fail@test.com", "roles": ["Control Tower Analyst"]})
     assert manager.active_connections_count == 1
 
     # Broadcast should catch the exception and cleanup the dead socket
@@ -132,7 +132,7 @@ async def test_connection_manager_handles_failing_socket():
 @pytest.mark.asyncio
 async def test_broadcaster_publishes_event(mock_ws):
     manager = ConnectionManager()
-    await manager.connect(mock_ws, {"sub": "user-1", "email": "b@test.com", "roles": []})
+    await manager.connect(mock_ws, {"sub": "user-1", "email": "b@test.com", "roles": ["Control Tower Analyst"]})
 
     broadcaster = Broadcaster(manager=manager)
     sent = await broadcaster.broadcast_event(

@@ -27,7 +27,7 @@ async def analytics_test_setup():
 
     mock_mendix = MendixClient(
         base_url="http://testserver/api/v1/mock/mendix",
-        api_key="valid-test-key",
+        api_key=__import__("app.config", fromlist=["get_settings"]).get_settings().MENDIX_API_KEY,
         timeout_seconds=5.0,
         max_retries=1,
         transport=transport,

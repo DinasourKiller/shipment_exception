@@ -23,7 +23,7 @@ async def geofence_test_setup():
 
     mock_mendix = MendixClient(
         base_url="http://testserver/api/v1/mock/mendix",
-        api_key="valid-test-key",
+        api_key=__import__("app.config", fromlist=["get_settings"]).get_settings().MENDIX_API_KEY,
         timeout_seconds=5.0,
         max_retries=1,
         transport=transport,
@@ -47,7 +47,7 @@ async def geofence_test_setup():
         assert admin_role is not None
         await role_repo.assign_role_to_user(admin.id, admin_role.id)
 
-        # 2. Operations Manager
+        # 2. Control Tower Analyst
         mgr = User(
             email=f"gf_mgr_{uuid.uuid4().hex[:6]}@controltower.corp",
             hashed_password=hash_password("MgrPass123!"),
@@ -56,7 +56,7 @@ async def geofence_test_setup():
             is_verified=True,
         )
         await auth_repo.create_user(mgr)
-        mgr_role = await role_repo.get_role_by_name("Operations Manager")
+        mgr_role = await role_repo.get_role_by_name("Control Tower Analyst")
         assert mgr_role is not None
         await role_repo.assign_role_to_user(mgr.id, mgr_role.id)
 
@@ -76,7 +76,7 @@ async def geofence_test_setup():
         await session.commit()
 
         admin_token = create_access_token(admin.id, admin.email, roles=["System Administrator"])
-        mgr_token = create_access_token(mgr.id, mgr.email, roles=["Operations Manager"])
+        mgr_token = create_access_token(mgr.id, mgr.email, roles=["Control Tower Analyst"])
         carrier_token = create_access_token(carrier.id, carrier.email, roles=["Carrier"])
 
         return {
@@ -140,18 +140,18 @@ async def test_geofence_crud_lifecycle(geofence_test_setup):
         # 3. List Geofences with search
         list_res = await client.get(
             f"/api/v1/geofences?search={code_suffix}",
-            headers=env["carrier_headers"],
+            headers=env["mgr_headers"],
         )
         assert list_res.status_code == 200
         items = list_res.json()["data"]["items"]
         assert len(items) >= 2
 
         # 4. Get Geofence by ID
-        get_res = await client.get(f"/api/v1/geofences/{circ_id}", headers=env["carrier_headers"])
+        get_res = await client.get(f"/api/v1/geofences/{circ_id}", headers=env["mgr_headers"])
         assert get_res.status_code == 200
         assert get_res.json()["data"]["name"] == "O'Hare Air Freight Hub"
 
-        # 5. Update Geofence (Operations Manager)
+        # 5. Update Geofence (Control Tower Analyst)
         upd_res = await client.put(
             f"/api/v1/geofences/{circ_id}",
             headers=env["mgr_headers"],
@@ -205,7 +205,7 @@ async def test_geofence_rbac_enforcement(geofence_test_setup):
         assert admin_res.status_code == 201
         zone_id = admin_res.json()["data"]["id"]
 
-        # Operations Manager attempts to DELETE the zone -> 403 Forbidden (Admin only)
+        # Control Tower Analyst attempts to DELETE the zone -> 403 Forbidden (Admin only)
         mgr_del = await client.delete(f"/api/v1/geofences/{zone_id}", headers=env["mgr_headers"])
         assert mgr_del.status_code == 403
 

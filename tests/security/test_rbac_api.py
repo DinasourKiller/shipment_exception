@@ -146,7 +146,7 @@ async def test_role_assignment_lifecycle(async_client: AsyncClient, rbac_test_us
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     dispatcher_role = next(
-        r for r in roles_resp.json()["data"] if r["name"] == "Dispatcher / Planner"
+        r for r in roles_resp.json()["data"] if r["name"] == "Control Tower Analyst"
     )
     dispatcher_role_id = dispatcher_role["id"]
 
@@ -158,7 +158,7 @@ async def test_role_assignment_lifecycle(async_client: AsyncClient, rbac_test_us
     )
     assert assign_resp.status_code == 200
     assigned_roles = [r["name"] for r in assign_resp.json()["data"]["roles"]]
-    assert "Dispatcher / Planner" in assigned_roles
+    assert "Control Tower Analyst" in assigned_roles
 
     # 3. Remove role from plain user
     remove_resp = await async_client.delete(
@@ -167,7 +167,7 @@ async def test_role_assignment_lifecycle(async_client: AsyncClient, rbac_test_us
     )
     assert remove_resp.status_code == 200
     remaining_roles = [r["name"] for r in remove_resp.json()["data"]["roles"]]
-    assert "Dispatcher / Planner" not in remaining_roles
+    assert "Control Tower Analyst" not in remaining_roles
 
 
 async def test_jwt_claims_contain_roles_after_login(async_client: AsyncClient, rbac_test_users: dict):

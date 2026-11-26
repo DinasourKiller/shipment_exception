@@ -23,7 +23,7 @@ async def claims_test_setup():
 
     mock_mendix = MendixClient(
         base_url="http://testserver/api/v1/mock/mendix",
-        api_key="valid-test-key",
+        api_key=__import__("app.config", fromlist=["get_settings"]).get_settings().MENDIX_API_KEY,
         timeout_seconds=5.0,
         max_retries=1,
         transport=transport,
@@ -47,7 +47,7 @@ async def claims_test_setup():
         assert admin_role is not None
         await role_repo.assign_role_to_user(admin.id, admin_role.id)
 
-        # 2. Operations Manager
+        # 2. Control Tower Analyst
         mgr = User(
             email=f"claim_mgr_{uuid.uuid4().hex[:6]}@controltower.corp",
             hashed_password=hash_password("MgrPass123!"),
@@ -56,7 +56,7 @@ async def claims_test_setup():
             is_verified=True,
         )
         await auth_repo.create_user(mgr)
-        mgr_role = await role_repo.get_role_by_name("Operations Manager")
+        mgr_role = await role_repo.get_role_by_name("Control Tower Analyst")
         assert mgr_role is not None
         await role_repo.assign_role_to_user(mgr.id, mgr_role.id)
 
@@ -76,7 +76,7 @@ async def claims_test_setup():
         await session.commit()
 
         admin_token = create_access_token(admin.id, admin.email, roles=["System Administrator"])
-        mgr_token = create_access_token(mgr.id, mgr.email, roles=["Operations Manager"])
+        mgr_token = create_access_token(mgr.id, mgr.email, roles=["Control Tower Analyst"])
         carrier_token = create_access_token(carrier.id, carrier.email, roles=["Carrier"])
 
         return {
@@ -144,10 +144,10 @@ async def test_claims_end_to_end_lifecycle(claims_test_setup):
         assert disputed_claim["status"] == "CARRIER_DISPUTED"
         assert disputed_claim["counter_offer_amount_usd"] == 450.0
 
-        # 5. Operations Manager settles the claim
+        # 5. System Administrator settles the claim
         settle_res = await client.post(
             f"/api/v1/claims/{claim_id}/settle",
-            headers=env["mgr_headers"],
+            headers=env["admin_headers"],
             json={
                 "settled_amount_usd": 650.0,
                 "settlement_method": "INVOICE_OFFSET",

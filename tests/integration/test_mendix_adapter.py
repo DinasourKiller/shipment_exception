@@ -13,6 +13,7 @@ from app.integrations.base.exceptions import (
     IntegrationAuthenticationException,
     IntegrationException,
 )
+from app.config import get_settings
 from app.integrations.mendix.client import MendixClient
 from app.main import create_application
 
@@ -24,7 +25,7 @@ def mendix_adapter():
     transport = httpx.ASGITransport(app=test_app)
     client = MendixClient(
         base_url="http://testserver/api/v1/mock/mendix",
-        api_key="valid-test-key",
+        api_key=get_settings().MENDIX_API_KEY,
         timeout_seconds=5.0,
         max_retries=1,
         transport=transport,

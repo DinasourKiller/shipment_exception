@@ -5,10 +5,12 @@ and push exception updates in local and sandbox environments without needing
 a live enterprise Mendix server.
 """
 
+import hmac
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
+from app.config import get_settings
 from app.core.permissions import require_permissions
 from app.integrations.mendix.schemas import (
     MendixAddressModel,
@@ -150,6 +152,34 @@ MOCK_SHIPMENTS: Dict[str, MendixShipmentPayload] = {
 }
 
 
+def _make_mendix_or_perm_dep(permission: str):
+    perm_dep = require_permissions(permission)
+
+    async def _guard(
+        request: Request,
+        x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
+    ) -> None:
+        settings = get_settings()
+        if x_api_key and settings.MENDIX_API_KEY and hmac.compare_digest(x_api_key, settings.MENDIX_API_KEY):
+            return
+        # Otherwise require standard Bearer JWT + RBAC permission
+        auth_hdr = request.headers.get("Authorization") or ""
+        if not auth_hdr.startswith("Bearer "):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
+        from fastapi.security import HTTPAuthorizationCredentials
+        from app.database.connection import AsyncSessionLocal
+        from app.modules.authentication.repository import AuthenticationRepository
+        from app.dependencies import get_current_user
+
+        creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=auth_hdr.split(" ", 1)[1].strip())
+        async with AsyncSessionLocal() as session:
+            repo = AuthenticationRepository(session)
+            user = await get_current_user(auth_header=creds, repo=repo)
+            await perm_dep(current_user=user, session=session)
+
+    return _guard
+
+
 @sandbox_router.get("/health", status_code=status.HTTP_200_OK)
 async def mendix_health_check():
     """Simulates Mendix REST health endpoint."""
@@ -159,7 +189,7 @@ async def mendix_health_check():
 @sandbox_router.get(
     "/shipments/{external_reference}",
     response_model=MendixShipmentPayload,
-    dependencies=[Depends(require_permissions("shipments:read"))],
+    dependencies=[Depends(_make_mendix_or_perm_dep("shipments:read"))],
 )
 async def get_mendix_shipment(
     external_reference: str,
@@ -181,7 +211,7 @@ async def get_mendix_shipment(
 @sandbox_router.get(
     "/shipments",
     response_model=MendixShipmentListResponse,
-    dependencies=[Depends(require_permissions("shipments:read"))],
+    dependencies=[Depends(_make_mendix_or_perm_dep("shipments:read"))],
 )
 async def list_mendix_shipments(
     updatedSince: Optional[str] = Query(None),
@@ -199,7 +229,7 @@ async def list_mendix_shipments(
 @sandbox_router.post(
     "/shipments/{external_reference}/exceptions",
     status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(require_permissions("exceptions:manage"))],
+    dependencies=[Depends(_make_mendix_or_perm_dep("exceptions:manage"))],
 )
 async def sync_exception_to_mendix(
     external_reference: str,

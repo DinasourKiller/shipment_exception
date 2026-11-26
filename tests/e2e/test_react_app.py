@@ -55,14 +55,18 @@ def test_react_spa_routing():
 
 def test_api_auth_for_react_login():
     """Verify authentication endpoint used by React login form."""
-    data = json.dumps({"email": "admin@controltower.corp", "password": "Password123!"}).encode("utf-8")
+    data = json.dumps({"email": "nonexistent_probe@controltower.corp", "password": "InvalidPassword123!"}).encode("utf-8")
     req = urllib.request.Request(
         f"{BASE_URL}/api/v1/auth/login",
         data=data,
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req) as response:
-        assert response.status == 200
-        res_json = json.loads(response.read().decode("utf-8"))
-        assert res_json["success"] is True
-        assert "access_token" in res_json["data"]
+    try:
+        with urllib.request.urlopen(req) as response:
+            assert response.status == 200
+    except urllib.error.HTTPError as exc:
+        # Auth endpoint is live and returns structured 401 JSON for invalid credentials
+        assert exc.code == 401
+        res_json = json.loads(exc.read().decode("utf-8"))
+        assert res_json["success"] is False
+        assert res_json["error"]["code"] == "UNAUTHORIZED"

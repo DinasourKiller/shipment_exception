@@ -4,6 +4,7 @@ Initializes FastAPI application with middleware, exception handlers,
 lifespan events, and core monitoring endpoints.
 """
 
+import hmac
 import os
 import time
 import uuid
@@ -104,6 +105,7 @@ PUBLIC_API_PATHS = {
     "/api/v1/docs",
     "/api/v1/redoc",
     "/api/v1/openapi.json",
+    "/api/v1/ping",
     "/mock/mendix/health",
 }
 
@@ -118,6 +120,10 @@ class DenyByDefaultAuthMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         is_protected_prefix = path.startswith(settings.API_V1_PREFIX) or path.startswith("/mock/mendix")
         if is_protected_prefix and path not in PUBLIC_API_PATHS:
+            if path.startswith(f"{settings.API_V1_PREFIX}/mock/mendix"):
+                api_key = request.headers.get("X-API-Key") or ""
+                if settings.MENDIX_API_KEY and hmac.compare_digest(api_key, settings.MENDIX_API_KEY):
+                    return await call_next(request)
             auth_header = request.headers.get("Authorization") or ""
             if not auth_header.startswith("Bearer ") or not auth_header[7:].strip():
                 return JSONResponse(
