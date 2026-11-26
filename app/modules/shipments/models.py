@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -156,6 +157,8 @@ class Shipment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __table_args__ = (
         Index("ix_shipments_status_mode", "status", "transport_mode"),
         Index("ix_shipments_est_delivery", "estimated_delivery"),
+        CheckConstraint("total_packages >= 1 AND total_packages <= 10000", name="ck_shipments_total_packages_range"),
+        CheckConstraint("total_weight_kg >= 0 AND total_weight_kg <= 1000000", name="ck_shipments_total_weight_range"),
     )
 
 
@@ -276,6 +279,11 @@ class CargoItem(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     shipment: Mapped["Shipment"] = relationship(
         "Shipment",
         back_populates="cargo_items",
+    )
+
+    __table_args__ = (
+        CheckConstraint("quantity >= 1 AND quantity <= 100000", name="ck_cargo_items_quantity_range"),
+        CheckConstraint("weight_kg >= 0 AND weight_kg <= 1000000", name="ck_cargo_items_weight_range"),
     )
 
 

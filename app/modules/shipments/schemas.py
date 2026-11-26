@@ -31,10 +31,10 @@ class CargoItemSchema(BaseModel):
     id: Optional[uuid.UUID] = None
     sku: Optional[str] = None
     description: str
-    quantity: int = 1
-    weight_kg: float = 0.0
-    volume_cbm: Optional[float] = None
-    declared_value: Optional[float] = None
+    quantity: int = Field(default=1, ge=1, le=100000, description="Positive integer item quantity (1 to 100,000)")
+    weight_kg: float = Field(default=0.0, ge=0.0, le=1000000.0)
+    volume_cbm: Optional[float] = Field(default=None, ge=0.0, le=100000.0)
+    declared_value: Optional[float] = Field(default=None, ge=0.0, le=100000000.0)
     currency: str = "USD"
 
 
@@ -140,8 +140,8 @@ class ManualShipmentCreateRequest(BaseModel):
     destination_country: str = Field(default="USA", max_length=100)
     shipper_name: str = Field(default="Enterprise Shipper")
     consignee_name: str = Field(default="Enterprise Consignee")
-    total_packages: int = Field(default=1, ge=1)
-    total_weight_kg: float = Field(default=100.0, ge=0.0)
+    total_packages: int = Field(default=1, ge=1, le=10000, description="Positive integer package count (1 to 10,000)")
+    total_weight_kg: float = Field(default=100.0, gt=0.0, le=1000000.0, description="Positive weight in kg (up to 1,000,000)")
     cargo_description: str = Field(default="Standard Freight Cargo")
     estimated_delivery: Optional[datetime] = None
     transport_mode: str = Field(default="ROAD")
