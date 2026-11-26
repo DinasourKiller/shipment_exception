@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_logger
-from app.core.permissions import require_roles
+from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.dependencies import get_current_user
 from app.modules.authentication.models import User
@@ -39,7 +39,7 @@ def get_geofence_service(session: AsyncSession = Depends(get_db_session)) -> Geo
 )
 async def create_geofence_zone(
     payload: GeofenceZoneCreateRequest,
-    current_user: User = Depends(require_roles("System Administrator", "Operations Manager")),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
     service: GeofenceService = Depends(get_geofence_service),
 ) -> ApiResponse[GeofenceZoneResponse]:
     """Create a new circular or polygonal geofence perimeter boundary."""
@@ -62,7 +62,7 @@ async def list_geofence_zones(
     search: Optional[str] = Query(None, description="Search zone code or name"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permissions("shipments:read")),
     service: GeofenceService = Depends(get_geofence_service),
 ) -> ApiResponse[PaginatedGeofenceResponse]:
     """Retrieve paginated list of geofence zones."""
@@ -86,7 +86,7 @@ async def list_geofence_zones(
 )
 async def get_geofence_zone(
     zone_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permissions("shipments:read")),
     service: GeofenceService = Depends(get_geofence_service),
 ) -> ApiResponse[GeofenceZoneResponse]:
     """Fetch details for a specific geofence perimeter."""
@@ -105,7 +105,7 @@ async def get_geofence_zone(
 async def update_geofence_zone(
     zone_id: uuid.UUID,
     payload: GeofenceZoneUpdateRequest,
-    current_user: User = Depends(require_roles("System Administrator", "Operations Manager")),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
     service: GeofenceService = Depends(get_geofence_service),
 ) -> ApiResponse[GeofenceZoneResponse]:
     """Update geofence zone radius, coordinates, or permitted dwell limits."""
@@ -143,7 +143,7 @@ async def delete_geofence_zone(
 )
 async def evaluate_spatial_telemetry(
     payload: SpatialEvaluationRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permissions("shipments:read")),
     service: GeofenceService = Depends(get_geofence_service),
 ) -> ApiResponse[SpatialEvaluationResponse]:
     """Execute spatial evaluation on an incoming GPS telemetry coordinate.
@@ -168,7 +168,7 @@ async def evaluate_spatial_telemetry(
 )
 async def list_shipment_dwell_events(
     shipment_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permissions("shipments:read")),
     service: GeofenceService = Depends(get_geofence_service),
 ) -> ApiResponse[List[ShipmentDwellEventResponse]]:
     """Retrieve full stationary dwell and detention history for a shipment."""

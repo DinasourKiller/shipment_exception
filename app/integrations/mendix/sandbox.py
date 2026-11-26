@@ -7,8 +7,9 @@ a live enterprise Mendix server.
 
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
+from app.core.permissions import require_permissions
 from app.integrations.mendix.schemas import (
     MendixAddressModel,
     MendixCargoItemModel,
@@ -155,7 +156,11 @@ async def mendix_health_check():
     return {"status": "UP", "system": "Mendix Logistics REST API", "timestamp": datetime.now(timezone.utc).isoformat()}
 
 
-@sandbox_router.get("/shipments/{external_reference}", response_model=MendixShipmentPayload)
+@sandbox_router.get(
+    "/shipments/{external_reference}",
+    response_model=MendixShipmentPayload,
+    dependencies=[Depends(require_permissions("shipments:read"))],
+)
 async def get_mendix_shipment(
     external_reference: str,
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
@@ -173,7 +178,11 @@ async def get_mendix_shipment(
     return shipment
 
 
-@sandbox_router.get("/shipments", response_model=MendixShipmentListResponse)
+@sandbox_router.get(
+    "/shipments",
+    response_model=MendixShipmentListResponse,
+    dependencies=[Depends(require_permissions("shipments:read"))],
+)
 async def list_mendix_shipments(
     updatedSince: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=100),
@@ -187,7 +196,11 @@ async def list_mendix_shipments(
     return MendixShipmentListResponse(totalCount=len(items), items=items)
 
 
-@sandbox_router.post("/shipments/{external_reference}/exceptions", status_code=status.HTTP_202_ACCEPTED)
+@sandbox_router.post(
+    "/shipments/{external_reference}/exceptions",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_permissions("exceptions:manage"))],
+)
 async def sync_exception_to_mendix(
     external_reference: str,
     payload: MendixExceptionSyncRequest,

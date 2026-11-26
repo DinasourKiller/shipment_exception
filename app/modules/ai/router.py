@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
-from app.core.permissions import require_permissions
+from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.dependencies import get_current_user
 from app.modules.ai.schemas import (
@@ -41,7 +41,7 @@ def get_ai_service(session: AsyncSession = Depends(get_db_session)) -> AIService
 )
 async def get_ai_health(
     service: AIService = Depends(get_ai_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
 ) -> ApiResponse[AIHealthResponse]:
     health_data = await service.check_health()
     return ApiResponse(

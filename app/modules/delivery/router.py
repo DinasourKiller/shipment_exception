@@ -40,7 +40,7 @@ async def generate_delivery_otp(
     shipment_id: uuid.UUID,
     service: DeliveryService = Depends(get_delivery_service),
     current_user: User = Depends(
-        require_roles("System Administrator", "Operations Manager", "Control Tower Analyst", "Carrier", "Customer Service")
+        require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Customer Service")
     ),
 ) -> ApiResponse[DeliveryOtpGenerateResponse]:
     """Issue a 6-digit delivery release OTP valid for 30 minutes."""
@@ -62,7 +62,7 @@ async def submit_proof_of_delivery(
     shipment_id: uuid.UUID,
     request: PodSubmissionRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
 ) -> ApiResponse[ProofOfDeliveryResponse]:
     """Record signed e-POD handover, verify OTP, mark shipment DELIVERED, and resolve exceptions."""
     data = await service.submit_pod(
@@ -86,7 +86,7 @@ async def submit_proof_of_delivery(
 async def get_proof_of_delivery(
     shipment_id: uuid.UUID,
     service: DeliveryService = Depends(get_delivery_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
 ) -> ApiResponse[ProofOfDeliveryResponse]:
     """Retrieve recorded e-POD certificate including digital signature and handover coordinates."""
     data = await service.get_pod(shipment_id)
@@ -107,7 +107,7 @@ async def record_failed_delivery_attempt(
     shipment_id: uuid.UUID,
     request: FailedDeliveryAttemptRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
 ) -> ApiResponse[DeliveryAttemptResponse]:
     """Log an unsuccessful delivery attempt and trigger automated exception if attempts >= 2."""
     data = await service.record_failed_attempt(
@@ -131,7 +131,7 @@ async def record_failed_delivery_attempt(
 async def get_delivery_history(
     shipment_id: uuid.UUID,
     service: DeliveryService = Depends(get_delivery_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
 ) -> ApiResponse[DeliveryHistoryResponse]:
     """Retrieve full delivery lifecycle audit history, all attempts, and final e-POD if confirmed."""
     data = await service.get_delivery_history(shipment_id)

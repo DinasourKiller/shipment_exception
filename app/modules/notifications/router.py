@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
-from app.core.permissions import require_permissions
+from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.dependencies import get_current_user
 from app.modules.authentication.models import User
@@ -192,7 +192,7 @@ async def broadcast_alert(
 )
 async def get_email_config(
     service: EmailService = Depends(get_email_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[EmailConfigResponse]:
     config = await service.get_or_create_config()
     resp = EmailConfigResponse(
@@ -226,7 +226,7 @@ async def get_email_config(
 async def update_email_config(
     payload: EmailConfigUpdateRequest,
     service: EmailService = Depends(get_email_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[EmailConfigResponse]:
     config = await service.update_config(payload)
     resp = EmailConfigResponse(
@@ -260,7 +260,7 @@ async def update_email_config(
 async def test_email_connection(
     payload: SendTestEmailRequest,
     service: EmailService = Depends(get_email_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[TestEmailResponse]:
     result = await service.test_connection(payload)
     return ApiResponse(
@@ -280,7 +280,7 @@ async def test_email_connection(
 )
 async def list_action_rules(
     service: EmailService = Depends(get_email_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[List[ActionEmailRuleResponse]]:
     rules = await service.list_action_rules()
     data = [
@@ -317,7 +317,7 @@ async def update_action_rule(
     rule_id: uuid.UUID,
     payload: ActionEmailRuleUpdateRequest,
     service: EmailService = Depends(get_email_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[ActionEmailRuleResponse]:
     rule = await service.update_action_rule(rule_id=rule_id, payload=payload)
     resp = ActionEmailRuleResponse(

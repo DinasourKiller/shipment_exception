@@ -43,7 +43,7 @@ async def create_claim(
     request: ClaimCreateRequest,
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(
-        require_roles("System Administrator", "Operations Manager", "Control Tower Analyst")
+        require_roles("System Administrator", "Control Tower Analyst")
     ),
 ) -> ApiResponse[CarrierClaimResponse]:
     """Manually register a financial claim or contractual penalty against a carrier."""
@@ -71,7 +71,7 @@ async def auto_create_claim_from_exception(
     request: AutoClaimFromExceptionRequest,
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(
-        require_roles("System Administrator", "Operations Manager", "Control Tower Analyst")
+        require_roles("System Administrator", "Control Tower Analyst")
     ),
 ) -> ApiResponse[CarrierClaimResponse]:
     """Derive an automated carrier penalty based on calculated impact and SLA breach duration."""
@@ -96,7 +96,7 @@ async def auto_create_claim_from_exception(
 )
 async def get_claims_summary(
     service: ClaimService = Depends(get_claim_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier")),
 ) -> ApiResponse[ClaimsSummaryResponse]:
     """Retrieve financial aggregations of total claims filed, disputed amounts, and settled recoveries."""
     data = await service.get_summary()
@@ -119,7 +119,7 @@ async def list_claims(
     status: Optional[str] = Query(default=None),
     claim_type: Optional[str] = Query(default=None),
     service: ClaimService = Depends(get_claim_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier")),
 ) -> ApiResponse[PaginatedClaimsResponse]:
     """Search and filter claims by carrier, status, and classification."""
     data = await service.list_claims(
@@ -168,7 +168,7 @@ async def export_claims_csv(
 async def get_claim(
     claim_id: uuid.UUID,
     service: ClaimService = Depends(get_claim_service),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier")),
 ) -> ApiResponse[CarrierClaimResponse]:
     """Retrieve full claim record and chronological audit dispute events."""
     data = await service.get_claim(claim_id)

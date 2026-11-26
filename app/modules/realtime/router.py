@@ -9,7 +9,7 @@ from app.common.schemas import ApiResponse
 from app.core.exceptions import UnauthorizedException
 from app.core.jwt import decode_access_token
 from app.core.logging import get_logger
-from app.core.permissions import require_roles
+from app.core.permissions import require_permissions, require_roles
 from app.dependencies import get_current_user
 from app.modules.authentication.models import User
 from app.modules.realtime.broadcaster import broadcaster
@@ -147,7 +147,7 @@ async def get_stream_status(
 @router.post("/simulate/telemetry", response_model=ApiResponse[Dict[str, Any]])
 async def simulate_telemetry_event(
     body: SimulateTelemetryRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permissions("shipments:write")),
 ) -> ApiResponse[Dict[str, Any]]:
     """Inject a synthetic real-time telemetry breadcrumb and broadcast to active subscribers.
 
@@ -190,7 +190,7 @@ async def simulate_telemetry_event(
 @router.post("/broadcast/alert", response_model=ApiResponse[Dict[str, Any]])
 async def broadcast_system_alert(
     body: SystemAlertBroadcastRequest,
-    current_user: User = Depends(require_roles("System Administrator", "Operations Manager")),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Customer Service")),
 ) -> ApiResponse[Dict[str, Any]]:
     """Broadcast an urgent operational banner or toast alert across all connected client consoles."""
     alert_payload = {

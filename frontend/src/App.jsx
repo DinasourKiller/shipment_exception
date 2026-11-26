@@ -74,8 +74,57 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+function getAllowedViewsForRole(roleName) {
+  const r = (roleName || '').toLowerCase();
+  if (r.includes('admin') || r.includes('system')) {
+    return new Set([
+      'dashboard', 'users', 'carriers', 'analytics', 'exceptions',
+      'sla_rules', 'notifications_config', 'ai_config', 'audit',
+      'shipments', 'recovery', 'claims', 'geofences', 'tracking',
+      'delivery', 'resources', 'diagnostics', 'investigation', 'war_room',
+    ]);
+  }
+  if (r.includes('analyst') || r.includes('control tower')) {
+    return new Set([
+      'analyst_dashboard', 'analyst_shipments', 'analyst_queue',
+      'analyst_recoveries', 'analyst_history', 'analyst_planning',
+      'analyst_tracking', 'analyst_carriers', 'analyst_investigation',
+      'analyst_war_room', 'analyst_onboarding', 'analyst_events',
+      'investigation', 'war_room', 'delivery',
+    ]);
+  }
+  if (r.includes('carrier')) {
+    return new Set([
+      'carrier_dashboard', 'carrier_requests', 'carrier_shipments',
+      'carrier_vehicles', 'carrier_drivers', 'carrier_execution',
+      'carrier_disruptions', 'carrier_history', 'carrier_delivery', 'delivery',
+    ]);
+  }
+  if (r.includes('warehouse')) {
+    return new Set([
+      'warehouse_dashboard', 'warehouse_readiness', 'warehouse_docks',
+      'warehouse_history', 'warehouse_shipments', 'warehouse_diverted',
+      'warehouse_picking', 'warehouse_loading', 'warehouse',
+    ]);
+  }
+  if (r.includes('customer service') || r.includes('support') || r.includes('cs')) {
+    return new Set([
+      'cs_dashboard', 'cs_shipments', 'cs_history', 'cs_ai_assistant',
+      'cs_escalations',
+    ]);
+  }
+  if (r.includes('customer') || r.includes('shipper')) {
+    return new Set([
+      'customer_home', 'customer_track', 'customer_notifications',
+      'customer_support', 'cust_queries', 'customer_history', 'cust_ai_assistant',
+    ]);
+  }
+  // Deny by default for unknown roles
+  return new Set();
+}
+
 function AppContent() {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, role } = useAuth();
   const [currentView, setCurrentView] = useState('dashboard');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
@@ -89,7 +138,36 @@ function AppContent() {
     return <Login onLoginSuccess={(route) => setCurrentView(route || 'dashboard')} />;
   }
 
+  const allowedViews = getAllowedViewsForRole(role || user?.role);
+  const handleGuardedNavigate = (nextView) => {
+    if (allowedViews.has(nextView)) {
+      setCurrentView(nextView);
+    } else if (user?.defaultRoute && allowedViews.has(user.defaultRoute)) {
+      setCurrentView(user.defaultRoute);
+    }
+  };
+
   const renderActiveView = () => {
+    // Deny-by-default frontend route guard
+    if (!allowedViews.has(currentView)) {
+      return (
+        <div style={{ padding: '40px 24px', textAlign: 'center' }}>
+          <div style={{ maxWidth: 460, margin: '0 auto', background: '#FFFFFF', padding: 28, borderRadius: 12, border: '1px solid #FECACA' }}>
+            <h2 style={{ margin: '0 0 8px', fontSize: 18, color: '#B91C1C' }}>Access Denied (403)</h2>
+            <p style={{ margin: '0 0 16px', fontSize: 13, color: '#475569' }}>
+              Your role ({role || 'Unknown'}) is not authorized to access this page.
+            </p>
+            <button
+              onClick={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}
+              style={{ padding: '8px 16px', borderRadius: 6, background: '#18217E', color: '#FFFFFF', border: 'none', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+            >
+              Return to Authorized Workspace
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     switch (currentView) {
       // 1. Dashboards
       case 'dashboard':
@@ -231,14 +309,14 @@ function AppContent() {
     <div className={`app-layout ${isSidebarCollapsed ? 'sidebar-is-collapsed' : ''}`} style={{ height: '100%', width: '100%', display: 'flex', overflow: 'hidden', boxSizing: 'border-box' }}>
       <Sidebar
         currentView={currentView}
-        onNavigate={setCurrentView}
+        onNavigate={handleGuardedNavigate}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
       />
       <div className="app-main-wrapper" style={{ flex: 1, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', boxSizing: 'border-box' }}>
-        <Header currentView={currentView} onNavigate={setCurrentView} />
+        <Header currentView={currentView} onNavigate={handleGuardedNavigate} />
         <main className="page-content app-main-content" style={{ flex: 1, minWidth: 0, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)', boxSizing: 'border-box' }}>
-          <ErrorBoundary key={currentView} onReset={() => setCurrentView('dashboard')}>
+          <ErrorBoundary key={currentView} onReset={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}>
             <div style={{ flex: 1, minHeight: '100%', width: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
               {renderActiveView()}
             </div>

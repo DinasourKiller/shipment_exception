@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
+from app.core.permissions import require_permissions
 from app.database.connection import get_db_session
 from app.modules.webhooks.schemas import (
     WebhookConversionResult,
@@ -18,7 +19,7 @@ from app.modules.webhooks.schemas import (
 )
 from app.modules.webhooks.service import WebhookService
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_permissions("shipments:write"))])
 
 
 def get_webhook_service(session: AsyncSession = Depends(get_db_session)) -> WebhookService:

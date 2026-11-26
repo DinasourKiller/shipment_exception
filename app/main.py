@@ -14,7 +14,7 @@ from typing import AsyncGenerator
 from fastapi import FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -23,10 +23,12 @@ from app.common.schemas import ApiResponse, HealthStatus
 from app.config import get_settings
 from app.core.exceptions import (
     AppException,
+    UnauthorizedException,
     app_exception_handler,
     unhandled_exception_handler,
     validation_exception_handler,
 )
+from app.core.jwt import decode_access_token
 from app.core.logging import (
     get_correlation_id,
     get_logger,
@@ -82,6 +84,74 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
             )
 
         return response
+
+
+PUBLIC_API_PATHS = {
+    "/api/v1/auth/login",
+    "/api/v1/auth/register",
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/logout",
+    "/api/v1/auth/roles",
+    "/api/v1/auth/system-status",
+    "/api/v1/auth/initialize-admin",
+    "/api/v1/auth/forgot-password",
+    "/api/v1/auth/reset-password",
+    "/api/v1/docs",
+    "/api/v1/redoc",
+    "/api/v1/openapi.json",
+    "/mock/mendix/health",
+}
+
+
+class DenyByDefaultAuthMiddleware(BaseHTTPMiddleware):
+    """Enforces deny-by-default JWT authentication on all protected API and sandbox routes."""
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        if request.method == "OPTIONS":
+            return await call_next(request)
+
+        path = request.url.path
+        is_protected_prefix = path.startswith(settings.API_V1_PREFIX) or path.startswith("/mock/mendix")
+        if is_protected_prefix and path not in PUBLIC_API_PATHS:
+            auth_header = request.headers.get("Authorization") or ""
+            if not auth_header.startswith("Bearer ") or not auth_header[7:].strip():
+                return JSONResponse(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    content={
+                        "success": False,
+                        "error": {
+                            "code": "UNAUTHORIZED",
+                            "message": "Authentication token is required (deny-by-default).",
+                        },
+                    },
+                )
+            token = auth_header.split(" ", 1)[1].strip()
+            try:
+                decode_access_token(token)
+            except UnauthorizedException as exc:
+                return JSONResponse(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    content={
+                        "success": False,
+                        "error": {
+                            "code": "UNAUTHORIZED",
+                            "message": exc.message,
+                        },
+                    },
+                )
+            except Exception:
+                return JSONResponse(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    content={
+                        "success": False,
+                        "error": {
+                            "code": "UNAUTHORIZED",
+                            "message": "Invalid authentication token.",
+                        },
+                    },
+                )
+
+        return await call_next(request)
 
 
 @asynccontextmanager
@@ -236,8 +306,9 @@ def create_application() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Middleware Configuration
+    # Middleware Configuration (CORS outer, Deny-by-Default Auth, CorrelationId inner)
     app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(DenyByDefaultAuthMiddleware)
 
     # Configure CORS
     allowed_origins = (
