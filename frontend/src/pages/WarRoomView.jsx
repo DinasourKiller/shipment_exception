@@ -298,32 +298,34 @@ export default function WarRoomView({ onNavigate }) {
       <div
         style={{
           background: 'linear-gradient(90deg, #0F172A 0%, #1E293B 100%)',
-          color: '#FFF',
+          color: '#FFFFFF',
           padding: '18px 24px',
-          borderRadius: 14,
+          borderRadius: 18,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          boxShadow: '0 4px 14px rgba(9, 16, 77, 0.25)',
+          flexWrap: 'wrap',
+          gap: 16,
+          boxShadow: '0 4px 14px rgba(15, 23, 42, 0.25)',
         }}
       >
-        <div>
+        <div style={{ minWidth: 0, flex: '1 1 320px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ background: '#EA341F', color: '#FFF', padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 800 }}>
+            <span style={{ background: '#EA341F', color: '#FFFFFF', padding: '4px 10px', borderRadius: 9999, fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0, letterSpacing: '0.04em' }}>
               LIVE WAR ROOM
             </span>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#FFFFFF', lineHeight: 1.35 }}>
               {activeException
                 ? `Incident #${(activeException.id || '').substring(0, 8)}: ${activeException.title || activeException.exception_type}`
                 : 'Incident Command Center: Multi-Stakeholder War Room'}
             </h2>
           </div>
-          <p style={{ margin: '4px 0 0', fontSize: 12, opacity: 0.85 }}>
+          <p style={{ margin: '6px 0 0', fontSize: 12, color: 'rgba(255, 255, 255, 0.82)' }}>
             Consignment: {trackingNumber} • Type: {activeException?.exception_type || 'INCIDENT_TRIAGE'} • Status: {activeException?.status || 'OPEN'}
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {/* Dynamic Incident Selector Dropdown */}
           {exceptionsList.length > 0 && (
             <select
@@ -334,9 +336,10 @@ export default function WarRoomView({ onNavigate }) {
                 color: '#FFF',
                 border: '1px solid rgba(255, 255, 255, 0.3)',
                 padding: '6px 12px',
-                borderRadius: 8,
+                borderRadius: 9999,
                 fontSize: 12,
                 fontWeight: 600,
+                maxWidth: 320,
                 outline: 'none',
                 cursor: 'pointer',
               }}
@@ -355,9 +358,13 @@ export default function WarRoomView({ onNavigate }) {
               alignItems: 'center',
               gap: 6,
               fontSize: 12,
+              fontWeight: 600,
+              color: '#FFFFFF',
               background: 'rgba(255,255,255,0.12)',
-              padding: '6px 12px',
-              borderRadius: 8,
+              padding: '7px 14px',
+              borderRadius: 9999,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
           >
             <Users size={14} />
