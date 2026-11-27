@@ -307,6 +307,16 @@ function AppContent() {
     }
   };
 
+  const getErrorBoundaryKey = (view) => {
+    if (view.startsWith('cs_')) return 'cs_portal';
+    if (view.startsWith('customer_') || view.startsWith('cust_')) return 'customer_portal';
+    if (view.startsWith('warehouse_')) return 'warehouse_hub';
+    if (['sla_rules', 'notifications_config', 'ai_config', 'database_config'].includes(view)) return 'settings_config';
+    if (['carrier_dashboard', 'carrier_execution'].includes(view)) return 'carrier_dashboard';
+    if (['carrier_shipments', 'carrier_disruptions', 'carrier_requests', 'carrier_history'].includes(view)) return 'carrier_workspace';
+    return view;
+  };
+
   return (
     <div className={`app-layout ${isSidebarCollapsed ? 'sidebar-is-collapsed' : ''}`} style={{ height: '100%', width: '100%', display: 'flex', overflow: 'hidden', boxSizing: 'border-box' }}>
       <Sidebar
@@ -318,8 +328,8 @@ function AppContent() {
       <div className="app-main-wrapper" style={{ flex: 1, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', boxSizing: 'border-box' }}>
         <Header currentView={currentView} onNavigate={handleGuardedNavigate} />
         <main className="page-content app-main-content" style={{ flex: 1, minWidth: 0, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)', boxSizing: 'border-box' }}>
-          <ErrorBoundary key={currentView} onReset={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}>
-            <div style={{ flex: 1, minHeight: '100%', width: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
+          <ErrorBoundary key={getErrorBoundaryKey(currentView)} onReset={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}>
+            <div className="view-transition-wrap" style={{ flex: 1, minHeight: '100%', width: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
               {renderActiveView()}
             </div>
           </ErrorBoundary>

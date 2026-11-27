@@ -28,7 +28,26 @@
 .nav-link,
 .sidebar-nav-item {
   border-radius: 9999px !important;
-  transition: all 0.15s ease !important;
+  transition: background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease !important;
+}
+
+.app-sidebar {
+  transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.22s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+@keyframes viewFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.view-transition-wrap {
+  animation: viewFadeIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item.active,
