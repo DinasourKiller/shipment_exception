@@ -89,7 +89,28 @@ export default function CarriersView() {
 
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const CARRIER_CODE_REGEX = /^[A-Z0-9][A-Z0-9-_]{1,23}$/;
-  const PHONE_REGEX = /^\+?[\d\s\-().]{7,20}$/;
+  const PHONE_CHARS_REGEX = /^\+?[\d\s\-()]+$/;
+
+  const validatePhoneNumber = (rawPhone) => {
+    const phone = (rawPhone || '').trim();
+    if (!phone) return 'Dispatcher phone number is required.';
+    if (!PHONE_CHARS_REGEX.test(phone)) {
+      return 'Only digits, spaces, hyphens, parentheses, and a leading + are allowed.';
+    }
+    const compact = phone.replace(/[\s\-()]/g, '');
+    const digits = compact.replace(/\D/g, '');
+    if (/^(\d)\1+$/.test(digits)) {
+      return 'Enter a real phone number (cannot be all identical digits).';
+    }
+    if (compact.startsWith('+')) {
+      if (!/^\+[1-9]\d{6,14}$/.test(compact)) {
+        return 'International format must be E.164: + followed by 7–15 digits (e.g. +91 9876543210).';
+      }
+    } else if (!/^\d{10}$/.test(compact)) {
+      return 'Enter a 10-digit local number (e.g. 9876543210) or include country code with + (e.g. +1 555 234 5678).';
+    }
+    return undefined;
+  };
 
   const validateOnboardForm = (form) => {
     const errs = {};
@@ -128,11 +149,9 @@ export default function CarriersView() {
       errs.contact = 'Enter a valid contact person name (minimum 2 letters).';
     }
 
-    const digitsOnly = phone.replace(/\D/g, '');
-    if (!phone) {
-      errs.phone = 'Dispatcher phone number is required.';
-    } else if (!PHONE_REGEX.test(phone) || digitsOnly.length < 7 || digitsOnly.length > 15) {
-      errs.phone = 'Enter a valid phone number with 7–15 digits (e.g. +1 555 234 5678).';
+    const phoneErr = validatePhoneNumber(phone);
+    if (phoneErr) {
+      errs.phone = phoneErr;
     }
 
     if (email && !EMAIL_REGEX.test(email)) {
@@ -1380,13 +1399,21 @@ export default function CarriersView() {
                 </label>
                 <input
                   type="tel"
+                  maxLength={20}
+                  aria-invalid={!!onboardErrors.phone}
                   placeholder="e.g. +1 (555) 234-5678"
                   value={onboardForm.phone}
                   onChange={(e) => {
-                    setOnboardForm({ ...onboardForm, phone: e.target.value });
-                    if (onboardErrors.phone) setOnboardErrors((prev) => ({ ...prev, phone: undefined }));
+                    const cleaned = e.target.value.replace(/[^0-9+\s\-()]/g, '');
+                    setOnboardForm({ ...onboardForm, phone: cleaned });
+                    if (onboardErrors.phone) {
+                      setOnboardErrors((prev) => ({ ...prev, phone: validatePhoneNumber(cleaned) }));
+                    }
                   }}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${onboardErrors.phone ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
+                  onBlur={() => {
+                    setOnboardErrors((prev) => ({ ...prev, phone: validatePhoneNumber(onboardForm.phone) }));
+                  }}
+                  style={{ width: '100%', height: 36, padding: '0 14px', borderRadius: 9999, border: `1.5px solid ${onboardErrors.phone ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
                 />
                 {onboardErrors.phone && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{onboardErrors.phone}</span>}
               </div>

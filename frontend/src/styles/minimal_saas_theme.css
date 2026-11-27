@@ -113,6 +113,7 @@ main button:not(.search-clear-btn):not(.leaflet-control-zoom-in):not(.leaflet-co
 /* Pill Inputs & Selects (preserve textarea as rounded card) */
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="text"],
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="email"],
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="tel"],
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="password"],
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="number"],
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) input[type="search"],
@@ -125,6 +126,11 @@ main button:not(.search-clear-btn):not(.leaflet-control-zoom-in):not(.leaflet-co
   background-color: #FFFFFF !important;
   color: #0F172A !important;
   transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) input[aria-invalid="true"],
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) select[aria-invalid="true"] {
+  border-color: #EF4444 !important;
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) input:focus,
