@@ -726,7 +726,7 @@ class AIService:
     async def get_user_chat_session_messages(self, user_id: uuid.UUID, session_id: str) -> list:
         """Load messages for a specific chat session owned by `user_id` if not expired (>7 days)."""
         from datetime import datetime, timedelta, timezone
-        from app.core.exceptions import BadRequestException, NotFoundException
+        from fastapi import HTTPException, status
         from app.modules.ai.models import UserCommunicationHistory
 
         stmt = (
@@ -740,13 +740,14 @@ class AIService:
         )
         rows = list((await self.db.execute(stmt)).scalars().all())
         if not rows:
-            raise NotFoundException("Chat session not found.")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat session not found.")
         last_dt = rows[-1].created_at
         if last_dt.tzinfo is None:
             last_dt = last_dt.replace(tzinfo=timezone.utc)
         if datetime.now(timezone.utc) - last_dt > timedelta(days=7):
-            raise BadRequestException(
-                "This chat session has expired after 7 days. Please start a new chat (all messages remain saved in Communication History)."
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This chat session has expired after 7 days. Please start a new chat (all messages remain saved in Communication History).",
             )
         return rows
 
@@ -828,7 +829,7 @@ class AIService:
         if payload.mode == "chat":
             if active_session_id and current_user is not None:
                 from datetime import datetime, timedelta, timezone
-                from app.core.exceptions import BadRequestException
+                from fastapi import HTTPException, status
                 from app.modules.ai.models import UserCommunicationHistory
 
                 last_msg = (
@@ -848,8 +849,9 @@ class AIService:
                     if last_dt.tzinfo is None:
                         last_dt = last_dt.replace(tzinfo=timezone.utc)
                     if datetime.now(timezone.utc) - last_dt > timedelta(days=7):
-                        raise BadRequestException(
-                            "This chat session has expired after 7 days. Please start a new chat."
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="This chat session has expired after 7 days. Please start a new chat.",
                         )
             elif not active_session_id:
                 active_session_id = f"chat-{uuid.uuid4().hex[:12]}"
