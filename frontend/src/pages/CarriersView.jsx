@@ -78,6 +78,7 @@ export default function CarriersView() {
   const [onboardErrors, setOnboardErrors] = useState({});
   const [createLoginOnOnboard, setCreateLoginOnOnboard] = useState(false);
   const [onboardTempPassword, setOnboardTempPassword] = useState('');
+  const [submittingOnboard, setSubmittingOnboard] = useState(false);
   const [creatingAccount, setCreatingAccount] = useState(false);
 
   const [accountForm, setAccountForm] = useState({
@@ -372,7 +373,24 @@ export default function CarriersView() {
     const name = onboardForm.name.trim();
     const contactStr = `${onboardForm.contact.trim()} | ${onboardForm.phone.trim()}`;
 
+    setSubmittingOnboard(true);
     try {
+      if (!editingCarrier && createLoginOnOnboard) {
+        const normalizedEmail = onboardForm.email.trim().toLowerCase();
+        const existingCheck = await api.getUsers({ search: normalizedEmail, page_size: 20 });
+        if (existingCheck.ok && existingCheck.data) {
+          const existingList = existingCheck.data.items || existingCheck.data.data?.items || existingCheck.data.data || [];
+          if (existingList.some((u) => (u.email || '').toLowerCase() === normalizedEmail)) {
+            setOnboardErrors((prev) => ({
+              ...prev,
+              email: 'A user account with this email already exists. Use a different email or uncheck Create Login.',
+            }));
+            showToast('That email already has a user account.', 'warning');
+            return;
+          }
+        }
+      }
+
       let saveRes;
       if (editingCarrier?.dbId) {
         saveRes = await api.updateResource(editingCarrier.dbId, {
@@ -413,7 +431,9 @@ export default function CarriersView() {
             const carrierRole = rolesList.find((r) => (r.name || '').toLowerCase().includes('carrier'));
             if (carrierRole?.id) carrierRoleIds = [carrierRole.id];
           }
-          if (carrierRoleIds.length > 0) {
+          if (carrierRoleIds.length === 0) {
+            showToast(`Carrier "${name}" saved, but Carrier role was not found in database.`, 'warning');
+          } else {
             const loginRes = await api.createUser({
               email: onboardForm.email.trim().toLowerCase(),
               full_name: `${name} (${onboardForm.contact.trim() || 'Carrier Operator'})`,
@@ -460,6 +480,8 @@ export default function CarriersView() {
       setOnboardForm(emptyOnboardForm);
     } catch (err) {
       showToast('Network error saving carrier to database', 'error');
+    } finally {
+      setSubmittingOnboard(false);
     }
   };
 
@@ -1633,9 +1655,10 @@ export default function CarriersView() {
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                disabled={submittingOnboard}
+                style={{ padding: '8px 18px', borderRadius: 6, background: submittingOnboard ? '#64748B' : '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: submittingOnboard ? 'not-allowed' : 'pointer' }}
               >
-                {editingCarrier ? 'Save Carrier Changes' : 'Register Carrier'}
+                {submittingOnboard ? 'Saving...' : (editingCarrier ? 'Save Carrier Changes' : 'Register Carrier')}
               </button>
             </div>
           </form>

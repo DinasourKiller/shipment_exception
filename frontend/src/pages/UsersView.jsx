@@ -69,7 +69,13 @@ export default function UsersView() {
       const res = await api.getUsers({ page_size: 100 });
       if (res.ok && res.data) {
         const rawItems = res.data.items || res.data.data?.items || res.data.data || [];
-        const formatted = rawItems.map((u) => {
+        const nonCarrierUsers = rawItems.filter((u) => {
+          const roleNames = Array.isArray(u.roles)
+            ? u.roles.map((r) => String(typeof r === 'object' ? r.name : r).toLowerCase())
+            : [String(u.role || '').toLowerCase()];
+          return !roleNames.some((rn) => rn === 'carrier' || rn.includes('carrier'));
+        });
+        const formatted = nonCarrierUsers.map((u) => {
             const createdDate = u.created_at ? new Date(u.created_at) : new Date(0);
             return {
               id: u.id,
