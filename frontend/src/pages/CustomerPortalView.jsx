@@ -86,27 +86,31 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
   const [deliveryHistory, setDeliveryHistory] = useState([]);
 
   // Customer & CS: AI Chat messages
-  const [chatMessages, setChatMessages] = useState([
-    {
-      sender: 'ai',
-      text: isCS
-        ? 'Hello Customer Service Team. I can draft automated customer delay explanations, analyze communication tone, and formulate instant updates.'
-        : 'Welcome! I am your 24/7 Logistics Intelligence Copilot. How may I assist you with your active shipments or delivery windows today?',
-    },
-  ]);
+  const welcomeChatMessage = {
+    sender: 'ai',
+    text: isCS
+      ? 'Hello Customer Service Team. I can draft automated customer delay explanations, analyze communication tone, and formulate instant updates.'
+      : 'Welcome! I am your 24/7 Logistics Intelligence Copilot. How may I assist you with your active shipments or delivery windows today?',
+  };
+  const [chatMessages, setChatMessages] = useState([welcomeChatMessage]);
   const [chatInput, setChatInput] = useState('');
+  const [chatSessions, setChatSessions] = useState([]);
+  const [activeChatSessionId, setActiveChatSessionId] = useState(
+    () => `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+  );
 
   // Load backend shipments, exceptions, recoveries & notifications
   useEffect(() => {
     async function fetchShipments() {
       setLoading(true);
       try {
-        const [shipRes, excRes, recRes, notifRes, userHistRes] = await Promise.allSettled([
+        const [shipRes, excRes, recRes, notifRes, userHistRes, chatSessRes] = await Promise.allSettled([
           api.getShipments({ page_size: 50 }),
           api.getExceptions({ page_size: 50 }),
           api.getRecoveryPlans({ page_size: 50 }),
           api.getNotifications(),
           api.getUserCommunicationHistory({ limit: 100 }),
+          api.getChatSessions(),
         ]);
 
         if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value.data) {
@@ -204,6 +208,10 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           }
         }
 
+        if (chatSessRes.status === 'fulfilled' && chatSessRes.value?.ok && Array.isArray(chatSessRes.value.data?.data)) {
+          setChatSessions(chatSessRes.value.data.data);
+        }
+
         setCommHistory(combinedHistory);
       } catch (e) {
         console.warn('Error loading customer service data:', e);
@@ -266,6 +274,38 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     }
   };
 
+  const handleStartNewChat = () => {
+    const newId = `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    setActiveChatSessionId(newId);
+    setChatMessages([welcomeChatMessage]);
+    showToast('Started a new AI chat session.', 'info');
+  };
+
+  const handleSelectChatSession = async (sessionId) => {
+    if (!sessionId) {
+      handleStartNewChat();
+      return;
+    }
+    try {
+      const res = await api.getChatSessionMessages(sessionId);
+      if (res.ok && Array.isArray(res.data?.data)) {
+        setActiveChatSessionId(sessionId);
+        setChatMessages([
+          welcomeChatMessage,
+          ...res.data.data.flatMap((c) => [
+            { sender: 'user', text: c.question_or_subject },
+            { sender: 'ai', text: c.response_or_content, provider: c.provider, fromCache: c.from_cache },
+          ]),
+        ]);
+      } else {
+        const msg = res.data?.error?.message || res.data?.detail || 'Chat session has expired or could not be loaded.';
+        showToast(msg, 'warning');
+      }
+    } catch {
+      showToast('Failed to load chat session.', 'error');
+    }
+  };
+
   // AI Copilot Send Message (real backend /api/v1/ai/cs-assistant)
   const handleSendChat = async (e, overrideQuestion = null) => {
     if (e) e.preventDefault();
@@ -285,14 +325,19 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
         shipment_ref: ref,
         tone: aiGenerator.tone || 'Empathetic',
         mode: 'chat',
+        session_id: activeChatSessionId,
       });
 
       if (res.ok && res.data?.data) {
         const data = res.data.data;
+        if (data.session_id) setActiveChatSessionId(data.session_id);
         setChatMessages((prev) => [
           ...prev,
           { sender: 'ai', text: data.reply, provider: data.provider, fromCache: !!data.from_cache },
         ]);
+        api.getChatSessions().then((sRes) => {
+          if (sRes.ok && Array.isArray(sRes.data?.data)) setChatSessions(sRes.data.data);
+        });
         setCommHistory((prev) => [
           {
             id: `AI-${Date.now().toString().slice(-5)}`,
@@ -1066,13 +1111,51 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           </div>
 
           {/* AI Assistant Chat pane */}
-          <div style={{ background: '#FFFFFF', padding: 18, borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', height: 440 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, borderBottom: '1px solid #E2E8F0', paddingBottom: 8 }}>
+          <div style={{ background: '#FFFFFF', padding: 18, borderRadius: 14, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', height: 460 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, borderBottom: '1px solid #E2E8F0', paddingBottom: 8, flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Bot size={16} color="#0F172A" />
                 <span style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>CS Intelligence Assistant</span>
+                <span style={{ fontSize: 10.5, color: '#10B981', fontWeight: 700 }}>● Online</span>
               </div>
-              <span style={{ fontSize: 11, color: '#10B981', fontWeight: 700 }}>● Online</span>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <select
+                  value={chatSessions.some((s) => s.session_id === activeChatSessionId) ? activeChatSessionId : ''}
+                  onChange={(e) => handleSelectChatSession(e.target.value)}
+                  title="Resume an active chat from the last 7 days"
+                  style={{ height: 28, padding: '0 10px', fontSize: 11, maxWidth: 165 }}
+                >
+                  <option value="">Previous Chats ({chatSessions.length})</option>
+                  {chatSessions.map((s) => (
+                    <option key={s.session_id} value={s.session_id}>
+                      {s.title} ({s.days_remaining}d left)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleStartNewChat}
+                  style={{
+                    padding: '4px 10px',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    background: '#0F172A',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <Plus size={12} />
+                  <span>New Chat</span>
+                </button>
+              </div>
+            </div>
+            <div style={{ fontSize: 10.5, color: '#64748B', marginBottom: 8 }}>
+              Active chats remain resumable for 7 days • Full history preserved in Communication History
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>

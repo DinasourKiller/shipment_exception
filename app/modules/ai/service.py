@@ -639,6 +639,8 @@ class AIService:
         provider: Optional[str] = None,
         from_cache: bool = False,
         status_val: str = "RECORDED",
+        session_id: Optional[str] = None,
+        session_title: Optional[str] = None,
     ) -> None:
         """Persist a user-scoped communication / AI interaction row."""
         if current_user is None:
@@ -648,6 +650,8 @@ class AIService:
         entry = UserCommunicationHistory(
             user_id=current_user.id,
             user_email=getattr(current_user, "email", None),
+            session_id=session_id,
+            session_title=(session_title or question_or_subject[:80]) if session_id else None,
             channel=channel,
             shipment_ref=shipment_ref,
             recipient=recipient or getattr(current_user, "email", "Customer Service"),
@@ -660,6 +664,91 @@ class AIService:
         )
         self.db.add(entry)
         await self.db.commit()
+
+    async def list_user_chat_sessions(self, user_id: uuid.UUID) -> list:
+        """Return active (last 7 days) AI chat sessions for `user_id`."""
+        from datetime import datetime, timedelta, timezone
+        from app.modules.ai.models import UserCommunicationHistory
+        from app.modules.ai.schemas import ChatSessionSummary
+
+        cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+        stmt = (
+            select(UserCommunicationHistory)
+            .where(
+                UserCommunicationHistory.user_id == user_id,
+                UserCommunicationHistory.channel == "AI_CHAT",
+                UserCommunicationHistory.session_id.isnot(None),
+            )
+            .order_by(UserCommunicationHistory.created_at.asc())
+        )
+        rows = list((await self.db.execute(stmt)).scalars().all())
+        grouped: Dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            sid = r.session_id
+            if not sid:
+                continue
+            if sid not in grouped:
+                grouped[sid] = {
+                    "session_id": sid,
+                    "title": r.session_title or r.question_or_subject[:60] or "Chat Session",
+                    "message_count": 0,
+                    "last_message_at": r.created_at,
+                }
+            grouped[sid]["message_count"] += 1
+            if r.created_at and r.created_at > grouped[sid]["last_message_at"]:
+                grouped[sid]["last_message_at"] = r.created_at
+
+        now = datetime.now(timezone.utc)
+        active_sessions = []
+        for g in grouped.values():
+            last_dt = g["last_message_at"]
+            if last_dt.tzinfo is None:
+                last_dt = last_dt.replace(tzinfo=timezone.utc)
+            if last_dt < cutoff:
+                # Expired after 7 days (history remains preserved in user_communication_history)
+                continue
+            expires_at = last_dt + timedelta(days=7)
+            days_left = max(0, (expires_at - now).days)
+            active_sessions.append(
+                ChatSessionSummary(
+                    session_id=g["session_id"],
+                    title=g["title"],
+                    message_count=g["message_count"],
+                    last_message_at=last_dt,
+                    expires_at=expires_at,
+                    is_expired=False,
+                    days_remaining=days_left,
+                )
+            )
+        active_sessions.sort(key=lambda s: s.last_message_at, reverse=True)
+        return active_sessions
+
+    async def get_user_chat_session_messages(self, user_id: uuid.UUID, session_id: str) -> list:
+        """Load messages for a specific chat session owned by `user_id` if not expired (>7 days)."""
+        from datetime import datetime, timedelta, timezone
+        from app.core.exceptions import BadRequestException, NotFoundException
+        from app.modules.ai.models import UserCommunicationHistory
+
+        stmt = (
+            select(UserCommunicationHistory)
+            .where(
+                UserCommunicationHistory.user_id == user_id,
+                UserCommunicationHistory.session_id == session_id,
+                UserCommunicationHistory.channel == "AI_CHAT",
+            )
+            .order_by(UserCommunicationHistory.created_at.asc())
+        )
+        rows = list((await self.db.execute(stmt)).scalars().all())
+        if not rows:
+            raise NotFoundException("Chat session not found.")
+        last_dt = rows[-1].created_at
+        if last_dt.tzinfo is None:
+            last_dt = last_dt.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - last_dt > timedelta(days=7):
+            raise BadRequestException(
+                "This chat session has expired after 7 days. Please start a new chat (all messages remain saved in Communication History)."
+            )
+        return rows
 
     async def list_user_communication_history(
         self,
@@ -734,6 +823,37 @@ class AIService:
                 is_carrier_scoped = True
                 carrier_tokens = await get_carrier_identity_tokens(self.db, current_user)
 
+        # 0. Resolve & validate chat session (7-day active TTL; history stays preserved)
+        active_session_id = payload.session_id.strip() if payload.session_id else None
+        if payload.mode == "chat":
+            if active_session_id and current_user is not None:
+                from datetime import datetime, timedelta, timezone
+                from app.core.exceptions import BadRequestException
+                from app.modules.ai.models import UserCommunicationHistory
+
+                last_msg = (
+                    await self.db.execute(
+                        select(UserCommunicationHistory)
+                        .where(
+                            UserCommunicationHistory.user_id == current_user.id,
+                            UserCommunicationHistory.session_id == active_session_id,
+                            UserCommunicationHistory.channel == "AI_CHAT",
+                        )
+                        .order_by(UserCommunicationHistory.created_at.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if last_msg is not None:
+                    last_dt = last_msg.created_at
+                    if last_dt.tzinfo is None:
+                        last_dt = last_dt.replace(tzinfo=timezone.utc)
+                    if datetime.now(timezone.utc) - last_dt > timedelta(days=7):
+                        raise BadRequestException(
+                            "This chat session has expired after 7 days. Please start a new chat."
+                        )
+            elif not active_session_id:
+                active_session_id = f"chat-{uuid.uuid4().hex[:12]}"
+
         # 1. Policy guardrail: never disclose app configuration, .env, DB credentials, or keys
         if _is_sensitive_config_query(payload.question):
             refusal = (
@@ -751,6 +871,8 @@ class AIService:
                 provider="policy_guard",
                 from_cache=False,
                 status_val="BLOCKED",
+                session_id=active_session_id,
+                session_title=payload.session_title,
             )
             return CSAssistantResponse(
                 reply=refusal,
@@ -758,6 +880,7 @@ class AIService:
                 shipment_summary=None,
                 provider="policy_guard",
                 from_cache=False,
+                session_id=active_session_id,
             )
 
         q_clean = (payload.question or "").strip().lower().rstrip("!.?")
@@ -775,6 +898,8 @@ class AIService:
                 provider="assistant",
                 from_cache=True,
                 status_val="RECORDED",
+                session_id=active_session_id,
+                session_title=payload.session_title,
             )
             return CSAssistantResponse(
                 reply=reply,
@@ -782,6 +907,7 @@ class AIService:
                 shipment_summary=None,
                 provider="assistant",
                 from_cache=True,
+                session_id=active_session_id,
             )
 
         if payload.mode == "chat" and q_clean in thanks_set:
@@ -795,6 +921,8 @@ class AIService:
                 provider="assistant",
                 from_cache=True,
                 status_val="RECORDED",
+                session_id=active_session_id,
+                session_title=payload.session_title,
             )
             return CSAssistantResponse(
                 reply=reply,
@@ -802,6 +930,7 @@ class AIService:
                 shipment_summary=None,
                 provider="assistant",
                 from_cache=True,
+                session_id=active_session_id,
             )
 
         shipment: Optional[Shipment] = None
@@ -893,6 +1022,8 @@ class AIService:
                 provider=f"cache ({cached.provider})",
                 from_cache=True,
                 status_val="RECORDED",
+                session_id=active_session_id,
+                session_title=payload.session_title,
             )
             return CSAssistantResponse(
                 reply=cached.reply,
@@ -900,6 +1031,7 @@ class AIService:
                 shipment_summary=cached.shipment_summary,
                 provider=f"cache ({cached.provider})",
                 from_cache=True,
+                session_id=active_session_id,
             )
 
         prompt = (
@@ -989,6 +1121,8 @@ class AIService:
             provider=final_provider,
             from_cache=False,
             status_val="RECORDED",
+            session_id=active_session_id,
+            session_title=payload.session_title,
         )
 
         return CSAssistantResponse(
@@ -997,4 +1131,5 @@ class AIService:
             shipment_summary=shipment_summary,
             provider=final_provider,
             from_cache=False,
+            session_id=active_session_id,
         )

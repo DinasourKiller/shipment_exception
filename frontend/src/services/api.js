@@ -695,6 +695,14 @@ class ApiService {
     });
   }
 
+  async getChatSessions() {
+    return this.request('/ai/chat-sessions');
+  }
+
+  async getChatSessionMessages(sessionId) {
+    return this.request(`/ai/chat-sessions/${encodeURIComponent(sessionId)}`);
+  }
+
   async broadcastAlert(payload) {
     return this.request('/notifications/broadcast', {
       method: 'POST',

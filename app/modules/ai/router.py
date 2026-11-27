@@ -19,6 +19,7 @@ from app.modules.ai.schemas import (
     AIHealthResponse,
     AIRecoveryRecommendationResponse,
     AIRootCauseResponse,
+    ChatSessionSummary,
     CommunicationHistoryCreate,
     CommunicationHistoryResponse,
     CSAssistantRequest,
@@ -183,5 +184,47 @@ async def create_communication_history(
         success=True,
         data=CommunicationHistoryResponse.model_validate(saved),
         message="Communication history recorded.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.get(
+    "/chat-sessions",
+    response_model=ApiResponse[List[ChatSessionSummary]],
+    status_code=status.HTTP_200_OK,
+    summary="List active AI chat sessions from the last 7 days",
+)
+async def list_chat_sessions(
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[List[ChatSessionSummary]]:
+    sessions = await service.list_user_chat_sessions(user_id=current_user.id)
+    return ApiResponse(
+        success=True,
+        data=sessions,
+        message="Active chat sessions retrieved.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.get(
+    "/chat-sessions/{session_id}",
+    response_model=ApiResponse[List[CommunicationHistoryResponse]],
+    status_code=status.HTTP_200_OK,
+    summary="Get messages for a specific active chat session",
+)
+async def get_chat_session_messages(
+    session_id: str,
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[List[CommunicationHistoryResponse]]:
+    rows = await service.get_user_chat_session_messages(
+        user_id=current_user.id,
+        session_id=session_id,
+    )
+    return ApiResponse(
+        success=True,
+        data=[CommunicationHistoryResponse.model_validate(r) for r in rows],
+        message="Chat session messages retrieved.",
         correlation_id=get_correlation_id(),
     )

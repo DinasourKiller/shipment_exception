@@ -38,6 +38,8 @@ class UserCommunicationHistory(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
     )
     user_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    session_id: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    session_title: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
     channel: Mapped[str] = mapped_column(String(32), nullable=False, default="AI_CHAT")
     shipment_ref: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     recipient: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)

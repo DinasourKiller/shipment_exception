@@ -73,6 +73,8 @@ class CSAssistantRequest(BaseModel):
     shipment_ref: Optional[str] = Field(default=None, max_length=120)
     tone: str = Field(default="Empathetic", max_length=32)
     mode: str = Field(default="chat", description="chat, draft, or summary")
+    session_id: Optional[str] = Field(default=None, max_length=64)
+    session_title: Optional[str] = Field(default=None, max_length=160)
 
 
 class CSAssistantResponse(BaseModel):
@@ -82,6 +84,7 @@ class CSAssistantResponse(BaseModel):
     shipment_summary: Optional[str] = None
     provider: str
     from_cache: bool = False
+    session_id: Optional[str] = None
 
 
 class CommunicationHistoryCreate(BaseModel):
@@ -104,6 +107,8 @@ class CommunicationHistoryResponse(BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
     user_email: Optional[str] = None
+    session_id: Optional[str] = None
+    session_title: Optional[str] = None
     channel: str
     shipment_ref: Optional[str] = None
     recipient: Optional[str] = None
@@ -114,3 +119,14 @@ class CommunicationHistoryResponse(BaseModel):
     from_cache: bool = False
     status: str
     created_at: datetime
+
+
+class ChatSessionSummary(BaseModel):
+    """Active or expired chat session metadata (7-day active TTL)."""
+    session_id: str
+    title: str
+    message_count: int
+    last_message_at: datetime
+    expires_at: datetime
+    is_expired: bool = False
+    days_remaining: int = 7
