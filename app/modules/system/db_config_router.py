@@ -106,7 +106,7 @@ def _merge_with_active_password(payload: DatabaseConfigTestRequest) -> dict:
     summary="Get non-secret PostgreSQL connection configuration",
 )
 async def get_database_config(
-    current_user: User = Depends(require_roles("admin")),
+    current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[DatabaseConfigResponse]:
     cfg = load_runtime_db_config()
     ok, _ = await check_database_health()
@@ -139,7 +139,7 @@ async def get_database_config(
 )
 async def test_database_config(
     payload: DatabaseConfigTestRequest,
-    current_user: User = Depends(require_roles("admin")),
+    current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[DatabaseTestResult]:
     cfg = _merge_with_active_password(payload)
     ok, latency_ms, msg = await test_database_connection(cfg)
@@ -161,7 +161,7 @@ async def update_database_config(
     payload: DatabaseConfigTestRequest,
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-    current_user: User = Depends(require_roles("admin")),
+    current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[DatabaseConfigResponse]:
     previous = load_runtime_db_config()
     cfg = _merge_with_active_password(payload)
