@@ -79,12 +79,12 @@ const AVAILABLE_ROLES = [
 
 export default function SettingsConfigView({ onNavigate, activeTab: initialTab = 'sla_rules' }) {
   const { showToast } = useToast();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
+  const effectiveRole = (role || user?.role || user?.role_code || user?.role_name || '').toLowerCase();
   const isSystemAdmin =
-    user?.role === 'admin' ||
-    user?.role_code === 'admin' ||
-    (Array.isArray(user?.roles) && user.roles.includes('admin')) ||
-    (user?.role_name || '').toLowerCase().includes('admin');
+    effectiveRole.includes('admin') ||
+    effectiveRole.includes('system') ||
+    (Array.isArray(user?.roles) && user.roles.some((r) => String(r).toLowerCase().includes('admin')));
   const [tab, setTab] = useState(initialTab || 'sla_rules');
 
   useEffect(() => {
@@ -643,7 +643,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               Governance, SLA &amp; Automated Rules Matrix
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 9999, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
               Enterprise Configuration
             </span>
           </div>
