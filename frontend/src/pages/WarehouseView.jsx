@@ -298,7 +298,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
       </div>
 
       {/* Warehouse Navigation Tabs */}
-      <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #E2E8F0' }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', background: '#FFFFFF', padding: '6px 10px', borderRadius: 16, border: '1px solid #E2E8F0' }}>
         {[
           { id: 'overview', label: 'Facility Dashboard & Capacity' },
           { id: 'readiness', label: `Loading Readiness Ledger (${readinessItems.length})` },
@@ -312,12 +312,11 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
               padding: '8px 16px',
               fontSize: 12.5,
               fontWeight: 700,
-              borderRadius: '6px 6px 0 0',
+              borderRadius: 9999,
               border: 'none',
               cursor: 'pointer',
-              background: tab === t.id ? '#FFFFFF' : 'transparent',
-              color: tab === t.id ? '#0F172A' : '#64748B',
-              borderBottom: tab === t.id ? '3px solid #0F172A' : '3px solid transparent',
+              background: tab === t.id ? '#0F172A' : 'transparent',
+              color: tab === t.id ? '#FFFFFF' : '#64748B',
             }}
           >
             {t.label}

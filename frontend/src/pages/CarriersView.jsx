@@ -547,7 +547,7 @@ export default function CarriersView() {
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               Carrier Management &amp; Freight Governance
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 9999, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
               Admin Scope
             </span>
           </div>
@@ -607,8 +607,8 @@ export default function CarriersView() {
               onClick={() => setManualShipmentModalOpen(true)}
               style={{
                 padding: '8px 16px',
-                borderRadius: 8,
-                background: '#B45309',
+                borderRadius: 9999,
+                background: '#0F172A',
                 color: '#FFFFFF',
                 border: 'none',
                 fontSize: 12,
@@ -617,7 +617,7 @@ export default function CarriersView() {
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
-                boxShadow: '0 1px 2px rgba(180, 83, 9, 0.2)',
+                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.14)',
               }}
             >
               <Plus size={15} />
@@ -628,7 +628,7 @@ export default function CarriersView() {
       </div>
 
       {/* Primary Scope Tabs */}
-      <div style={{ display: 'flex', gap: 10, background: '#FFFFFF', padding: '6px 10px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+      <div style={{ display: 'flex', gap: 10, background: '#FFFFFF', padding: '6px 10px', borderRadius: 16, border: '1px solid #E2E8F0' }}>
         <button
           onClick={() => setActiveTab('carriers')}
           style={{

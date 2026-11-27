@@ -569,19 +569,18 @@ export default function AnalyticsView({ onNavigate }) {
       </div>
 
       {/* 2. TAB NAVIGATION (Prominently Placed at the Top) */}
-      <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #E2E8F0', paddingBottom: 2 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', background: '#FFFFFF', padding: '6px 10px', borderRadius: 16, border: '1px solid #E2E8F0' }}>
         <button
           onClick={() => setActiveTab('overview')}
           style={{
-            padding: '7px 16px',
+            padding: '8px 16px',
             fontSize: 12.5,
             fontWeight: 700,
-            borderRadius: '6px 6px 0 0',
+            borderRadius: 9999,
             border: 'none',
             cursor: 'pointer',
-            background: activeTab === 'overview' ? '#FFFFFF' : 'transparent',
-            color: activeTab === 'overview' ? '#0F172A' : '#64748B',
-            borderBottom: activeTab === 'overview' ? '3px solid #0F172A' : '3px solid transparent',
+            background: activeTab === 'overview' ? '#0F172A' : 'transparent',
+            color: activeTab === 'overview' ? '#FFFFFF' : '#64748B',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
@@ -594,15 +593,14 @@ export default function AnalyticsView({ onNavigate }) {
         <button
           onClick={() => setActiveTab('scorecards')}
           style={{
-            padding: '7px 16px',
+            padding: '8px 16px',
             fontSize: 12.5,
             fontWeight: 700,
-            borderRadius: '6px 6px 0 0',
+            borderRadius: 9999,
             border: 'none',
             cursor: 'pointer',
-            background: activeTab === 'scorecards' ? '#FFFFFF' : 'transparent',
-            color: activeTab === 'scorecards' ? '#0F172A' : '#64748B',
-            borderBottom: activeTab === 'scorecards' ? '3px solid #0F172A' : '3px solid transparent',
+            background: activeTab === 'scorecards' ? '#0F172A' : 'transparent',
+            color: activeTab === 'scorecards' ? '#FFFFFF' : '#64748B',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
@@ -615,15 +613,14 @@ export default function AnalyticsView({ onNavigate }) {
         <button
           onClick={() => setActiveTab('pareto')}
           style={{
-            padding: '7px 16px',
+            padding: '8px 16px',
             fontSize: 12.5,
             fontWeight: 700,
-            borderRadius: '6px 6px 0 0',
+            borderRadius: 9999,
             border: 'none',
             cursor: 'pointer',
-            background: activeTab === 'pareto' ? '#FFFFFF' : 'transparent',
-            color: activeTab === 'pareto' ? '#0F172A' : '#64748B',
-            borderBottom: activeTab === 'pareto' ? '3px solid #0F172A' : '3px solid transparent',
+            background: activeTab === 'pareto' ? '#0F172A' : 'transparent',
+            color: activeTab === 'pareto' ? '#FFFFFF' : '#64748B',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
@@ -636,15 +633,14 @@ export default function AnalyticsView({ onNavigate }) {
         <button
           onClick={() => setActiveTab('report')}
           style={{
-            padding: '7px 16px',
+            padding: '8px 16px',
             fontSize: 12.5,
             fontWeight: 700,
-            borderRadius: '6px 6px 0 0',
+            borderRadius: 9999,
             border: 'none',
             cursor: 'pointer',
-            background: activeTab === 'report' ? '#FFFFFF' : 'transparent',
-            color: activeTab === 'report' ? '#0F172A' : '#64748B',
-            borderBottom: activeTab === 'report' ? '3px solid #0F172A' : '3px solid transparent',
+            background: activeTab === 'report' ? '#0F172A' : 'transparent',
+            color: activeTab === 'report' ? '#FFFFFF' : '#64748B',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
