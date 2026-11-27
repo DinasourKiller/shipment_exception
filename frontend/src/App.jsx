@@ -109,8 +109,8 @@ function getAllowedViewsForRole(roleName) {
   }
   if (r.includes('customer service') || r.includes('support') || r.includes('cs')) {
     return new Set([
-      'cs_dashboard', 'cs_shipments', 'cs_history', 'cs_ai_assistant',
-      'cs_escalations',
+      'cs_dashboard', 'cs_shipments', 'cs_queue', 'cs_history', 'cs_ai_assistant',
+      'cs_escalations', 'cs_shipment_detail', 'cs_compose',
     ]);
   }
   if (r.includes('customer') || r.includes('shipper')) {
