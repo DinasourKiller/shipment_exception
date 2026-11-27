@@ -76,6 +76,9 @@ export default function CarriersView() {
 
   const [onboardForm, setOnboardForm] = useState(emptyOnboardForm);
   const [onboardErrors, setOnboardErrors] = useState({});
+  const [createLoginOnOnboard, setCreateLoginOnOnboard] = useState(false);
+  const [onboardTempPassword, setOnboardTempPassword] = useState('');
+  const [creatingAccount, setCreatingAccount] = useState(false);
 
   const [accountForm, setAccountForm] = useState({
     carrier_name: '',
@@ -156,6 +159,23 @@ export default function CarriersView() {
 
     if (email && !EMAIL_REGEX.test(email)) {
       errs.email = 'Enter a valid email address (e.g. dispatch@carrier.com).';
+    }
+
+    if (!editingCarrier && createLoginOnOnboard) {
+      if (!email) {
+        errs.email = 'Dispatcher email is required to create a portal login.';
+      }
+      const pwd = onboardTempPassword || '';
+      if (
+        !pwd ||
+        pwd.length < 8 ||
+        !/[A-Z]/.test(pwd) ||
+        !/[a-z]/.test(pwd) ||
+        !/\d/.test(pwd) ||
+        !/[^A-Za-z0-9]/.test(pwd)
+      ) {
+        errs.temp_password = 'Password must be 8+ chars with uppercase, lowercase, number, and symbol.';
+      }
     }
 
     if (!form.carrier_types || form.carrier_types.length === 0) {
@@ -384,12 +404,58 @@ export default function CarriersView() {
         return;
       }
 
+      if (!editingCarrier && createLoginOnOnboard) {
+        try {
+          let carrierRoleIds = [];
+          const rolesRes = await api.getRoles();
+          if (rolesRes.ok && rolesRes.data) {
+            const rolesList = rolesRes.data.data || rolesRes.data.items || rolesRes.data || [];
+            const carrierRole = rolesList.find((r) => (r.name || '').toLowerCase().includes('carrier'));
+            if (carrierRole?.id) carrierRoleIds = [carrierRole.id];
+          }
+          if (carrierRoleIds.length > 0) {
+            const loginRes = await api.createUser({
+              email: onboardForm.email.trim().toLowerCase(),
+              full_name: `${name} (${onboardForm.contact.trim() || 'Carrier Operator'})`,
+              password: onboardTempPassword,
+              role_ids: carrierRoleIds,
+              is_active: true,
+              is_verified: true,
+              send_welcome_email: true,
+            });
+            if (loginRes.ok) {
+              const created = loginRes.data?.data;
+              if (created?.welcome_email_sent === true) {
+                showToast(`Carrier "${name}" saved & login credentials emailed to ${onboardForm.email}!`, 'success');
+              } else if (created?.welcome_email_sent === false) {
+                showToast(
+                  `Carrier "${name}" & login created, but email failed: ${created?.welcome_email_error || 'SMTP error'}.`,
+                  'warning'
+                );
+              } else {
+                showToast(`Carrier "${name}" & portal login created!`, 'success');
+              }
+            } else {
+              showToast(
+                `Carrier "${name}" saved, but login creation failed: ${loginRes.data?.error?.message || loginRes.data?.detail || 'Error'}`,
+                'warning'
+              );
+            }
+          }
+        } catch (loginErr) {
+          showToast(`Carrier "${name}" saved, but login creation hit a network error.`, 'warning');
+        }
+      } else {
+        showToast(
+          editingCarrier ? `Carrier partner "${name}" updated in PostgreSQL!` : `Carrier partner "${name}" successfully saved to PostgreSQL!`,
+          'success'
+        );
+      }
+
       await loadCarrierStats();
-      showToast(
-        editingCarrier ? `Carrier partner "${name}" updated in PostgreSQL!` : `Carrier partner "${name}" successfully saved to PostgreSQL!`,
-        'success'
-      );
       setEditingCarrier(null);
+      setCreateLoginOnOnboard(false);
+      setOnboardTempPassword('');
       setOnboardModalOpen(false);
       setOnboardForm(emptyOnboardForm);
     } catch (err) {
@@ -444,7 +510,11 @@ export default function CarriersView() {
       prev.map((c) => {
         if (c.id === carrierId) {
           showToast(`Carrier ${c.name} account ${newStatus.toLowerCase()}!`, newStatus === 'Active' ? 'success' : 'warning');
-          return { ...c, status: newStatus };
+          return {
+            ...c,
+            status: newStatus,
+            loginActive: c.hasLogin ? newStatus === 'Active' : false,
+          };
         }
         return c;
       })
@@ -466,8 +536,8 @@ export default function CarriersView() {
     setAccountForm({
       carrier_name: carrier.name,
       carrier_code: carrier.code,
-      contact_name: carrier.contact,
-      email: carrier.email || `ops@${carrier.code.toLowerCase()}.corp`,
+      contact_name: carrier.contact === '—' ? '' : carrier.contact,
+      email: carrier.email || '',
       temp_password: generateSecureTempPassword(),
       role_code: 'carrier',
     });
@@ -483,6 +553,7 @@ export default function CarriersView() {
       showToast('Please fix the validation errors before dispatching credentials.', 'warning');
       return;
     }
+    setCreatingAccount(true);
     try {
       // Resolve the exact UUID of the 'Carrier' role from PostgreSQL
       let carrierRoleIds = [];
@@ -500,8 +571,9 @@ export default function CarriersView() {
         return;
       }
 
+      const normalizedEmail = accountForm.email.trim().toLowerCase();
       const res = await api.createUser({
-        email: accountForm.email.trim().toLowerCase(),
+        email: normalizedEmail,
         full_name: `${accountForm.carrier_name} (${accountForm.contact_name || 'Carrier Operator'})`,
         password: accountForm.temp_password,
         role_ids: carrierRoleIds,
@@ -511,16 +583,19 @@ export default function CarriersView() {
       });
 
       if (res.ok) {
+        if (selectedCarrier?.dbId && selectedCarrier.email?.toLowerCase() !== normalizedEmail) {
+          await api.updateResource(selectedCarrier.dbId, { plate_number: normalizedEmail });
+        }
         const created = res.data?.data;
         if (created?.welcome_email_sent === true) {
-          showToast(`Carrier login created & credentials emailed to ${accountForm.email}!`, 'success');
+          showToast(`Carrier login created & credentials emailed to ${normalizedEmail}!`, 'success');
         } else if (created?.welcome_email_sent === false) {
           showToast(
             `Carrier login created, but email failed: ${created?.welcome_email_error || 'SMTP error'}. Check Email Gateway in Settings.`,
             'warning'
           );
         } else {
-          showToast(`Carrier login created for ${accountForm.email}.`, 'success');
+          showToast(`Carrier login created for ${normalizedEmail}.`, 'success');
         }
         setAccountModalOpen(false);
         await loadCarrierStats();
@@ -530,6 +605,8 @@ export default function CarriersView() {
       }
     } catch (err) {
       showToast('Network error creating Carrier login account', 'error');
+    } finally {
+      setCreatingAccount(false);
     }
   };
 
@@ -693,6 +770,8 @@ export default function CarriersView() {
                 setEditingCarrier(null);
                 setOnboardForm(emptyOnboardForm);
                 setOnboardErrors({});
+                setCreateLoginOnOnboard(false);
+                setOnboardTempPassword('');
                 setOnboardModalOpen(true);
               }}
               style={{
@@ -1487,6 +1566,63 @@ export default function CarriersView() {
               {onboardErrors.carrier_types && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 4, display: 'block' }}>{onboardErrors.carrier_types}</span>}
             </div>
 
+            {!editingCarrier && (
+              <div style={{ padding: '12px 14px', borderRadius: 10, background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 700, color: '#0F172A', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={createLoginOnOnboard}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setCreateLoginOnOnboard(checked);
+                      if (checked && !onboardTempPassword) {
+                        setOnboardTempPassword(generateSecureTempPassword());
+                      }
+                      if (!checked) {
+                        setOnboardErrors((prev) => ({ ...prev, temp_password: undefined }));
+                      }
+                    }}
+                    style={{ width: 15, height: 15, accentColor: '#0F172A', cursor: 'pointer' }}
+                  />
+                  <span>Create Carrier Portal Login &amp; Email Credentials</span>
+                </label>
+
+                {createLoginOnOnboard && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                      Initial Temporary Password *
+                    </label>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <input
+                        type="text"
+                        aria-invalid={!!onboardErrors.temp_password}
+                        value={onboardTempPassword}
+                        onChange={(e) => {
+                          setOnboardTempPassword(e.target.value);
+                          if (onboardErrors.temp_password) setOnboardErrors((prev) => ({ ...prev, temp_password: undefined }));
+                        }}
+                        style={{ flex: 1, height: 36, padding: '0 12px', borderRadius: 9999, border: '1.5px solid #CBD5E1', fontSize: 12, fontFamily: 'monospace', boxSizing: 'border-box' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOnboardTempPassword(generateSecureTempPassword());
+                          setOnboardErrors((prev) => ({ ...prev, temp_password: undefined }));
+                        }}
+                        style={{ padding: '0 12px', height: 36, borderRadius: 9999, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 11.5, fontWeight: 600, color: '#334155', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                      >
+                        Regenerate
+                      </button>
+                    </div>
+                    {onboardErrors.temp_password && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{onboardErrors.temp_password}</span>}
+                    <span style={{ fontSize: 11, color: '#64748B', display: 'block', marginTop: 4 }}>
+                      Uses Dispatcher Email Address above and emails login credentials via SMTP.
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
               <button
                 type="button"
@@ -1586,9 +1722,10 @@ export default function CarriersView() {
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                disabled={creatingAccount}
+                style={{ padding: '8px 18px', borderRadius: 6, background: creatingAccount ? '#64748B' : '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: creatingAccount ? 'not-allowed' : 'pointer' }}
               >
-                Dispatch Credentials
+                {creatingAccount ? 'Dispatching...' : 'Dispatch Credentials'}
               </button>
             </div>
           </form>
