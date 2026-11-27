@@ -501,7 +501,10 @@ export default function UsersView() {
               ) : (
                 paginatedUsers.map((u) => (
                   <tr key={u.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A', maxWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <td
+                      title={u.id}
+                      style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A', fontFamily: 'monospace', maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'help' }}
+                    >
                       {u.id.length > 8 ? `${u.id.substring(0, 8)}...` : u.id}
                     </td>
                     <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>{u.name}</td>
