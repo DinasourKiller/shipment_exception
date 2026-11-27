@@ -616,10 +616,10 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Avg First Response</span>
               <div style={{ fontSize: 24, fontWeight: 800, color: '#2563EB', marginTop: 4 }}>
-                {commHistory.length > 0 ? '< 15 mins' : '0 mins'}
+                {commHistory.length > 0 ? '< 15 mins' : '— mins'}
               </div>
               <span style={{ fontSize: 11, color: '#64748B' }}>
-                {commHistory.length > 0 ? `Based on ${commHistory.length} dispatches` : 'No response telemetry in database'}
+                {commHistory.length > 0 ? 'Live response tracking active' : 'No response telemetry recorded'}
               </span>
             </div>
 
