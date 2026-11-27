@@ -658,8 +658,17 @@ export default function CarriersView() {
   // Handle Manual Shipment Submission (TMS Offline Fallback)
   const handleManualShipmentSubmit = async (e) => {
     e.preventDefault();
-    if (!manualShipmentForm.order_number || !manualShipmentForm.carrier_code) {
-      showToast('Please fill all required shipment fields', 'warning');
+    const effectiveCarrierCode = (manualShipmentForm.carrier_code || carriers[0]?.code || '').trim();
+    const matchedCarrier = carriers.find((c) => c.code === effectiveCarrierCode);
+    const effectiveCarrierName = (manualShipmentForm.carrier_name || matchedCarrier?.name || '').trim();
+
+    if (
+      !manualShipmentForm.order_number.trim() ||
+      !effectiveCarrierCode ||
+      !manualShipmentForm.origin_city.trim() ||
+      !manualShipmentForm.destination_city.trim()
+    ) {
+      showToast('Please fill Order Number, Carrier Code, Origin City, and Destination City.', 'warning');
       return;
     }
 
@@ -667,8 +676,8 @@ export default function CarriersView() {
       const payload = {
         order_number: manualShipmentForm.order_number.trim(),
         tracking_number: manualShipmentForm.tracking_number.trim() || undefined,
-        carrier_code: manualShipmentForm.carrier_code.trim(),
-        carrier_name: manualShipmentForm.carrier_name.trim(),
+        carrier_code: effectiveCarrierCode,
+        carrier_name: effectiveCarrierName,
         origin_city: manualShipmentForm.origin_city.trim(),
         destination_city: manualShipmentForm.destination_city.trim(),
         shipper_name: manualShipmentForm.shipper_name.trim(),
@@ -816,7 +825,14 @@ export default function CarriersView() {
             </button>
           ) : (
             <button
-              onClick={() => setManualShipmentModalOpen(true)}
+              onClick={() => {
+                setManualShipmentForm((prev) => ({
+                  ...prev,
+                  carrier_code: prev.carrier_code || carriers[0]?.code || '',
+                  carrier_name: prev.carrier_name || carriers[0]?.name || '',
+                }));
+                setManualShipmentModalOpen(true);
+              }}
               style={{
                 padding: '8px 16px',
                 borderRadius: 9999,
@@ -1879,6 +1895,7 @@ export default function CarriersView() {
                   Carrier Code *
                 </label>
                 <select
+                  required
                   value={manualShipmentForm.carrier_code}
                   onChange={(e) => {
                     const sel = carriers.find((c) => c.code === e.target.value);
@@ -1890,6 +1907,7 @@ export default function CarriersView() {
                   }}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                 >
+                  <option value="">Select Carrier...</option>
                   {carriers.map((c) => (
                     <option key={c.id} value={c.code}>
                       {c.name} ({c.code})
