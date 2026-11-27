@@ -584,7 +584,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         setDbTestResult(res.data.data);
         showToast(res.data.data.message, res.data.data.success ? 'success' : 'error');
       } else {
-        const msg = res.data?.detail || 'Database connection test failed.';
+        const msg = res.data?.error?.message || res.data?.detail || 'Database connection test failed.';
         setDbTestResult({ success: false, latency_ms: 0, message: msg });
         showToast(msg, 'error');
       }
@@ -623,7 +623,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         setDbTestResult({ success: true, latency_ms: 0, message: res.data.message || 'Encrypted configuration saved and applied.' });
         showToast(res.data.message || 'Database configuration encrypted and applied.', 'success');
       } else {
-        const msg = res.data?.detail || 'Failed to save database configuration.';
+        const msg = res.data?.error?.message || res.data?.detail || 'Failed to save database configuration.';
         setDbTestResult({ success: false, latency_ms: 0, message: msg });
         showToast(msg, 'error');
       }
