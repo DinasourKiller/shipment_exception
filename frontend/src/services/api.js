@@ -523,6 +523,27 @@ class ApiService {
     return this.request('/notifications/mark-all-read', { method: 'POST' });
   }
 
+  // ==========================================================================
+  // 15. SYSTEM ADMIN DATABASE CONFIGURATION (ENCRYPTED AT REST)
+  // ==========================================================================
+  async getDatabaseConfig() {
+    return this.request('/system/database-config');
+  }
+
+  async testDatabaseConfig(payload) {
+    return this.request('/system/database-config/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateDatabaseConfig(payload) {
+    return this.request('/system/database-config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async broadcastAlert(payload) {
     return this.request('/notifications/broadcast', {
       method: 'POST',

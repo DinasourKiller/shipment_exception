@@ -43,6 +43,7 @@ env/
 .env.*.local
 *.pem
 *.key
+*.enc
 
 # IDE & Editor
 .vscode/

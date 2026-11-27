@@ -56,6 +56,7 @@ from app.modules.resources.router import router as resources_router
 from app.modules.roles.router import router as roles_router
 from app.modules.shipments.router import router as shipments_router
 from app.modules.sla.router import router as sla_router
+from app.modules.system.db_config_router import router as db_config_router
 from app.modules.tracking.router import router as tracking_router
 from app.modules.users.router import router as users_router
 from app.modules.webhooks.router import router as webhooks_router
@@ -526,6 +527,10 @@ def create_application() -> FastAPI:
     )
     app.include_router(
         geofence_router,
+        prefix=settings.API_V1_PREFIX,
+    )
+    app.include_router(
+        db_config_router,
         prefix=settings.API_V1_PREFIX,
     )
     app.include_router(
