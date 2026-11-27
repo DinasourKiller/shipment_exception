@@ -4,6 +4,9 @@
  */
 
 const API_BASE = '/api/v1';
+const LAST_ACTIVITY_KEY = 'BRIDGES_LAST_ACTIVITY_AT';
+const IDLE_TIMEOUT_KEY = 'BRIDGES_IDLE_TIMEOUT_MS';
+const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
 class ApiService {
   constructor() {
@@ -14,8 +17,106 @@ class ApiService {
     this.ws = null;
     this.wsListeners = new Set();
     this.wsStatusListeners = new Set();
+    this.sessionExpiredListeners = new Set();
+    this.refreshPromise = null;
+    this.lastActivityWriteAt = 0;
     this.wsReconnectTimer = null;
     this.pingInterval = null;
+  }
+
+  onSessionExpired(listener) {
+    this.sessionExpiredListeners.add(listener);
+    return () => this.sessionExpiredListeners.delete(listener);
+  }
+
+  notifySessionExpired(reason = 'idle_timeout') {
+    this.setToken(null);
+    this.disconnectWebSocket();
+    this.sessionExpiredListeners.forEach((fn) => fn(reason));
+  }
+
+  getIdleTimeoutMs() {
+    const raw = Number(localStorage.getItem(IDLE_TIMEOUT_KEY));
+    return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_IDLE_TIMEOUT_MS;
+  }
+
+  setIdleTimeoutSeconds(seconds) {
+    const sec = Number(seconds);
+    if (Number.isFinite(sec) && sec > 0) {
+      localStorage.setItem(IDLE_TIMEOUT_KEY, String(sec * 1000));
+    }
+  }
+
+  recordActivity(force = false) {
+    const now = Date.now();
+    if (!force && now - this.lastActivityWriteAt < 5000) return;
+    this.lastActivityWriteAt = now;
+    localStorage.setItem(LAST_ACTIVITY_KEY, String(now));
+  }
+
+  getLastActivityAt() {
+    const raw = Number(localStorage.getItem(LAST_ACTIVITY_KEY));
+    return Number.isFinite(raw) && raw > 0 ? raw : Date.now();
+  }
+
+  isSessionIdleExpired() {
+    if (!this.token) return false;
+    return Date.now() - this.getLastActivityAt() >= this.getIdleTimeoutMs();
+  }
+
+  getTokenExpiryMs() {
+    if (!this.token) return null;
+    try {
+      const parts = this.token.split('.');
+      if (parts.length !== 3) return null;
+      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return payload?.exp ? payload.exp * 1000 : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async refreshAccessToken() {
+    if (!this.token) return false;
+    if (this.isSessionIdleExpired()) {
+      this.notifySessionExpired('idle_timeout');
+      return false;
+    }
+    if (this.refreshPromise) {
+      return this.refreshPromise;
+    }
+
+    this.refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+        });
+        if (!res.ok) {
+          this.notifySessionExpired('refresh_failed');
+          return false;
+        }
+        const data = await res.json();
+        const nextToken = data?.data?.access_token;
+        if (!nextToken) {
+          this.notifySessionExpired('refresh_failed');
+          return false;
+        }
+        const remember = localStorage.getItem('BRIDGES_REMEMBER_WORKSTATION') !== 'false';
+        this.setToken(nextToken, remember);
+        if (data?.data?.expires_in) {
+          this.setIdleTimeoutSeconds(data.data.expires_in);
+        }
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this.refreshPromise = null;
+      }
+    })();
+
+    return this.refreshPromise;
   }
 
   setToken(token, remember = true) {
@@ -65,6 +166,10 @@ class ApiService {
     });
     if (res.ok && res.data?.data?.access_token) {
       this.setToken(res.data.data.access_token, true);
+      if (res.data.data.expires_in) {
+        this.setIdleTimeoutSeconds(res.data.data.expires_in);
+      }
+      this.recordActivity(true);
     }
     return res;
   }
@@ -73,6 +178,27 @@ class ApiService {
     const url = endpoint.startsWith('http') || endpoint.startsWith('/health')
       ? endpoint
       : `${API_BASE}${endpoint.startsWith('/') ? endpoint : '/' + endpoint}`;
+
+    const isAuthEndpoint =
+      endpoint.includes('/auth/login') ||
+      endpoint.includes('/auth/refresh') ||
+      endpoint.includes('/auth/sso') ||
+      endpoint.includes('/auth/initialize-admin');
+
+    if (!isAuthEndpoint && this.token) {
+      if (this.isSessionIdleExpired()) {
+        this.notifySessionExpired('idle_timeout');
+        return {
+          ok: false,
+          status: 401,
+          data: { detail: 'Session expired due to inactivity.' },
+        };
+      }
+      const expMs = this.getTokenExpiryMs();
+      if (expMs && expMs - Date.now() < 120000) {
+        await this.refreshAccessToken();
+      }
+    }
 
     const headers = {
       'Content-Type': 'application/json',
@@ -86,13 +212,19 @@ class ApiService {
     try {
       const response = await fetch(url, {
         ...options,
+        credentials: 'include',
         headers,
       });
 
-      if (response.status === 401 && !endpoint.includes('/auth/login')) {
-        // Only clear token if an existing session token was rejected
+      if (response.status === 401 && !isAuthEndpoint) {
+        if (!options._isRetry && this.token && !this.isSessionIdleExpired()) {
+          const refreshed = await this.refreshAccessToken();
+          if (refreshed) {
+            return this.request(endpoint, { ...options, _isRetry: true });
+          }
+        }
         if (this.token && !options._skipTokenClear) {
-          this.setToken(null);
+          this.notifySessionExpired('unauthorized');
         }
       }
 
@@ -152,6 +284,10 @@ class ApiService {
 
     if (res.ok && res.data && res.data.success && res.data.data?.access_token) {
       this.setToken(res.data.data.access_token, rememberMe);
+      if (res.data.data.expires_in) {
+        this.setIdleTimeoutSeconds(res.data.data.expires_in);
+      }
+      this.recordActivity(true);
     }
     return res;
   }

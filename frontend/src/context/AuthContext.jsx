@@ -57,6 +57,15 @@ export function AuthProvider({ children }) {
     let isMounted = true;
     async function validateActiveSession() {
       if (!user) return;
+      if (api.isSessionIdleExpired()) {
+        if (isMounted) {
+          setUser(null);
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+          sessionStorage.removeItem(AUTH_STORAGE_KEY);
+          api.clearTokens();
+        }
+        return;
+      }
       try {
         const meRes = await api.getMe();
         if (!meRes.ok) {
@@ -81,6 +90,38 @@ export function AuthProvider({ children }) {
       isMounted = false;
     };
   }, []);
+
+  // Sliding-window idle timeout & proactive silent token refresh
+  useEffect(() => {
+    if (!user) return undefined;
+
+    const handleActivity = () => api.recordActivity();
+    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
+    events.forEach((evt) => window.addEventListener(evt, handleActivity, { passive: true }));
+
+    const unsubscribeExpired = api.onSessionExpired(() => {
+      setUser(null);
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    });
+
+    const intervalId = setInterval(async () => {
+      if (api.isSessionIdleExpired()) {
+        api.notifySessionExpired('idle_timeout');
+        return;
+      }
+      const expMs = api.getTokenExpiryMs();
+      if (expMs && expMs - Date.now() < 120000) {
+        await api.refreshAccessToken();
+      }
+    }, 30000);
+
+    return () => {
+      events.forEach((evt) => window.removeEventListener(evt, handleActivity));
+      unsubscribeExpired();
+      clearInterval(intervalId);
+    };
+  }, [user]);
 
   const login = async (email, password, rememberMe = true) => {
     const cleanEmail = (email || '').trim().toLowerCase();
