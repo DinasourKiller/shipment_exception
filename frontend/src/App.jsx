@@ -79,7 +79,7 @@ function getAllowedViewsForRole(roleName) {
   if (r.includes('admin') || r.includes('system')) {
     return new Set([
       'dashboard', 'users', 'carriers', 'analytics', 'exceptions',
-      'sla_rules', 'notifications_config', 'ai_config', 'audit',
+      'sla_rules', 'notifications_config', 'ai_config', 'database_config', 'audit',
       'shipments', 'recovery', 'claims', 'geofences', 'tracking',
       'delivery', 'resources', 'diagnostics', 'investigation', 'war_room',
     ]);
@@ -227,6 +227,8 @@ function AppContent() {
         return <SettingsConfigView onNavigate={setCurrentView} activeTab="notifications" />;
       case 'ai_config':
         return <SettingsConfigView onNavigate={setCurrentView} activeTab="ai" />;
+      case 'database_config':
+        return <SettingsConfigView onNavigate={setCurrentView} activeTab="database" />;
 
       // 8. Corridors, Routing & Highway Tracking
       case 'geofences':

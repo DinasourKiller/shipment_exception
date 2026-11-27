@@ -170,6 +170,8 @@ export default function Header({ currentView, onNavigate }) {
         return 'Notification Templates & Alert Configuration';
       case 'ai_config':
         return 'Predictive AI Architecture & Human Review Gates';
+      case 'database_config':
+        return 'Encrypted PostgreSQL Database Configuration';
       case 'audit':
         return 'Cryptographic Hash-Chained Audit Log';
 

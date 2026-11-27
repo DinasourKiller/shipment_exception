@@ -30,11 +30,14 @@ import {
   Mail,
   Bell,
   Settings,
+  Database,
+  ChevronDown,
 } from 'lucide-react';
 
 export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggleCollapse }) {
   const { user, role, logout } = useAuth();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [configSectionOpen, setConfigSectionOpen] = useState(true);
   const [openExceptionsCount, setOpenExceptionsCount] = useState(null);
 
   // Dynamic fetch of live open exceptions count from PostgreSQL
@@ -148,20 +151,36 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
       ];
     }
 
-    // 7. Admin role (Dashboard, User and access, Carrier Management, Analytics and report, Exception History, SLA & Rules, Audit Log)
+    // 7. Admin role (Dashboard, User & Access, Carrier Management, Analytics & Reports, Exception History, Audit Log + Configuration section)
     return [
       { id: 'dashboard', label: 'Dashboard', icon: Home },
       { id: 'users', label: 'User & Access', icon: Users },
       { id: 'carriers', label: 'Carrier Management', icon: Truck },
-      // { id: 'resources', label: 'Resource Overview', icon: Layers }, // Commented out per SEM spec
       { id: 'analytics', label: 'Analytics & Reports', icon: TrendingUp },
       { id: 'exceptions', label: 'Exception History', icon: Clock, badge: exceptionsBadge, badgeColor: '#EA341F' },
-      { id: 'sla_rules', label: 'SLA & Rules', icon: ShieldCheck },
-      // { id: 'notifications_config', label: 'Notification Templates', icon: Mail }, // Commented out per SEM spec
-      // { id: 'ai_config', label: 'AI & Approvals', icon: Bot }, // Commented out per SEM spec
       { id: 'audit', label: 'Audit Log', icon: FileText },
     ];
   };
+
+  const rLower = (role || '').toLowerCase();
+  const isAdminRole =
+    !rLower.includes('analyst') &&
+    !rLower.includes('control tower') &&
+    !rLower.includes('carrier') &&
+    !rLower.includes('warehouse') &&
+    !rLower.includes('customer') &&
+    !rLower.includes('shipper') &&
+    !rLower.includes('support') &&
+    !rLower.includes('cs');
+
+  const configNavItems = isAdminRole
+    ? [
+        { id: 'sla_rules', label: 'SLA & Rules', icon: ShieldCheck },
+        { id: 'notifications_config', label: 'Email & Notifications', icon: Mail },
+        { id: 'ai_config', label: 'AI & Approvals', icon: Bot },
+        { id: 'database_config', label: 'Database Config', icon: Database },
+      ]
+    : [];
 
   const navItems = getNavItems();
 
@@ -219,6 +238,62 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
             );
           })}
         </ul>
+
+        {/* Configuration Section */}
+        {configNavItems.length > 0 && (
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #E2E8F0' }}>
+            {!isCollapsed && (
+              <div
+                onClick={() => setConfigSectionOpen((prev) => !prev)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '4px 12px 8px',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  color: '#64748B',
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Settings size={13} />
+                  <span>Configuration</span>
+                </span>
+                {configSectionOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </div>
+            )}
+
+            {(isCollapsed || configSectionOpen) && (
+              <ul className="nav-list" style={{ gap: '2px' }}>
+                {configNavItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = currentView === item.id;
+                  return (
+                    <li key={item.id}>
+                      <div
+                        className={`nav-link ${isActive ? 'active' : ''}`}
+                        onClick={() => onNavigate(item.id)}
+                        title={item.label}
+                        style={{ padding: '7.5px 12px', fontSize: '12px' }}
+                      >
+                        <div className="nav-link-left">
+                          <span className="nav-icon">
+                            <Icon size={17} />
+                          </span>
+                          {!isCollapsed && <span className="nav-label">{item.label}</span>}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
       </nav>
 
       {/* User Profile Popover */}
