@@ -60,6 +60,8 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
   const [commHistory, setCommHistory] = useState([]);
   const [queueFilter, setQueueFilter] = useState('PENDING'); // PENDING | COMPLETED
   const [historySearch, setHistorySearch] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const HISTORY_PAGE_SIZE = 10;
   const [allExceptions, setAllExceptions] = useState([]);
   const [allRecoveries, setAllRecoveries] = useState([]);
   const [aiLoading, setAiLoading] = useState(false);
@@ -903,85 +905,183 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
         </div>
       )}
 
-      {/* CS View 4: Communication History (Search by customer, shipment, or date) */}
-      {isCS && tab === 'cs_history' && (
-        <div style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
-                Communication History &amp; Delivery Confirmations Log
-              </h3>
-              <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
-                Search previous customer interactions by customer, shipment, or date.
-              </p>
-            </div>
-            <input
-              type="text"
-              placeholder="Search by customer, shipment, or date (YYYY-MM-DD)..."
-              value={historySearch}
-              onChange={(e) => setHistorySearch(e.target.value)}
-              style={{ width: 300, height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-            />
-          </div>
+      {/* CS View 4: Communication History — paginated table */}
+      {isCS && tab === 'cs_history' && (() => {
+        const q = historySearch.trim().toLowerCase();
+        const filtered = commHistory.filter(
+          (h) =>
+            !q ||
+            (h.recipient || '').toLowerCase().includes(q) ||
+            (h.consignment || '').toLowerCase().includes(q) ||
+            (h.timestamp || '').toLowerCase().includes(q) ||
+            (h.dateIso || '').toLowerCase().includes(q)
+        );
+        const totalPages = Math.max(1, Math.ceil(filtered.length / HISTORY_PAGE_SIZE));
+        const safePage = Math.min(historyPage, totalPages);
+        const pageRows = filtered.slice((safePage - 1) * HISTORY_PAGE_SIZE, safePage * HISTORY_PAGE_SIZE);
+        const startItem = filtered.length === 0 ? 0 : (safePage - 1) * HISTORY_PAGE_SIZE + 1;
+        const endItem = Math.min(safePage * HISTORY_PAGE_SIZE, filtered.length);
 
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12 }}>
-            <thead>
-              <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 700 }}>
-                <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>Message ID</th>
-                <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>Date &amp; Time</th>
-                <th style={{ padding: '12px 16px' }}>Customer / Recipient</th>
-                <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>Channel / Status</th>
-                <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>Delivery Confirmation</th>
-                <th style={{ padding: '12px 16px' }}>Message Content</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(() => {
-                const q = historySearch.trim().toLowerCase();
-                const rows = commHistory.filter(
-                  (h) =>
-                    !q ||
-                    (h.recipient || '').toLowerCase().includes(q) ||
-                    (h.consignment || '').toLowerCase().includes(q) ||
-                    (h.timestamp || '').toLowerCase().includes(q) ||
-                    (h.dateIso || '').toLowerCase().includes(q)
-                );
-                if (rows.length === 0) {
-                  return (
+        return (
+          <div style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
+            {/* Header */}
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
+                  Communication History &amp; Delivery Confirmations Log
+                </h3>
+                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
+                  {filtered.length > 0
+                    ? `Showing ${startItem}–${endItem} of ${filtered.length} records`
+                    : 'Search previous customer interactions by customer, shipment, or date.'}
+                </p>
+              </div>
+              <input
+                type="text"
+                placeholder="Search by customer, shipment, or date (YYYY-MM-DD)..."
+                value={historySearch}
+                onChange={(e) => { setHistorySearch(e.target.value); setHistoryPage(1); }}
+                style={{ width: 300, height: 34, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12, outline: 'none' }}
+              />
+            </div>
+
+            {/* Table */}
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12.5 }}>
+                <thead>
+                  <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #E2E8F0' }}>
+                    {['Message ID', 'Date & Time', 'Customer / Recipient', 'Channel / Status', 'Delivery Confirmation', 'Message Content'].map((col) => (
+                      <th key={col} style={{ padding: '11px 16px', fontWeight: 700, fontSize: 11.5, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ padding: '36px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
-                        No customer communication history recorded in database.
+                      <td colSpan={6} style={{ padding: '48px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
+                        {historySearch ? 'No records match your search.' : 'No customer communication history recorded in database.'}
                       </td>
                     </tr>
-                  );
-                }
-                return rows.map((h) => {
-                  const confUpper = String(h.deliveryConfirmation || h.status || '').toUpperCase();
-                  const confColor =
-                    confUpper.includes('FAIL') || confUpper.includes('ERROR')
-                      ? '#B91C1C'
-                      : confUpper.includes('PEND')
-                        ? '#B45309'
-                        : '#15803D';
-                  return (
-                    <tr key={h.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>{h.id}</td>
-                      <td style={{ padding: '12px 16px', color: '#64748B', whiteSpace: 'nowrap' }}>{h.timestamp}</td>
-                      <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>{h.recipient}</td>
-                      <td style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 10px', borderRadius: 9999, background: '#EEF2FF', color: '#0F172A' }}>{h.channel}</span>
-                        <span style={{ fontSize: 11, color: '#64748B', display: 'block', marginTop: 2 }}>{h.status || 'SENT'}</span>
-                      </td>
-                      <td style={{ padding: '12px 16px', color: confColor, fontWeight: 700, whiteSpace: 'nowrap' }}>{h.deliveryConfirmation}</td>
-                      <td style={{ padding: '12px 16px', color: '#334155' }}>{h.customerResponse}</td>
-                    </tr>
-                  );
-                });
-              })()}
-            </tbody>
-          </table>
-        </div>
-      )}
+                  ) : (
+                    pageRows.map((h, idx) => {
+                      const confUpper = String(h.deliveryConfirmation || h.status || '').toUpperCase();
+                      const confColor = confUpper.includes('FAIL') || confUpper.includes('ERROR')
+                        ? '#B91C1C'
+                        : confUpper.includes('PEND') ? '#B45309' : '#15803D';
+                      const confBg = confUpper.includes('FAIL') || confUpper.includes('ERROR')
+                        ? '#FEF2F2'
+                        : confUpper.includes('PEND') ? '#FFFBEB' : '#F0FDF4';
+                      const channelColors = {
+                        AI_CHAT: { bg: '#EEF2FF', color: '#4338CA' },
+                        AI_DRAFT: { bg: '#F5F3FF', color: '#7C3AED' },
+                        EMAIL: { bg: '#FFF7ED', color: '#C2410C' },
+                        IN_APP: { bg: '#F0FDF4', color: '#15803D' },
+                      };
+                      const chStyle = channelColors[h.channel] || { bg: '#F1F5F9', color: '#475569' };
+                      return (
+                        <tr
+                          key={h.id + idx}
+                          style={{ borderBottom: '1px solid #F1F5F9', background: idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA', transition: 'background 0.1s' }}
+                          onMouseEnter={(e) => e.currentTarget.style.background = '#F0F9FF'}
+                          onMouseLeave={(e) => e.currentTarget.style.background = idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA'}
+                        >
+                          <td style={{ padding: '13px 16px', fontFamily: 'monospace', fontWeight: 700, fontSize: 12, color: '#0F172A', whiteSpace: 'nowrap' }}>
+                            {h.id}
+                          </td>
+                          <td style={{ padding: '13px 16px', color: '#64748B', whiteSpace: 'nowrap', fontSize: 12 }}>
+                            {h.timestamp}
+                          </td>
+                          <td style={{ padding: '13px 16px', fontWeight: 600, color: '#0F172A', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {h.recipient}
+                          </td>
+                          <td style={{ padding: '13px 16px', whiteSpace: 'nowrap' }}>
+                            <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 700, padding: '3px 10px', borderRadius: 9999, background: chStyle.bg, color: chStyle.color, letterSpacing: '0.03em' }}>
+                              {h.channel}
+                            </span>
+                            <span style={{ fontSize: 10.5, color: '#94A3B8', display: 'block', marginTop: 3, fontWeight: 600 }}>
+                              {h.status || 'SENT'}
+                            </span>
+                          </td>
+                          <td style={{ padding: '13px 16px', whiteSpace: 'nowrap' }}>
+                            <span style={{ display: 'inline-block', fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 6, background: confBg, color: confColor }}>
+                              {h.deliveryConfirmation}
+                            </span>
+                          </td>
+                          <td style={{ padding: '13px 16px', color: '#334155', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={h.customerResponse}>
+                            {h.customerResponse}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination Footer */}
+            {filtered.length > HISTORY_PAGE_SIZE && (
+              <div style={{ padding: '12px 20px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC' }}>
+                <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
+                  Page <strong style={{ color: '#0F172A' }}>{safePage}</strong> of <strong style={{ color: '#0F172A' }}>{totalPages}</strong>
+                  &nbsp;&nbsp;•&nbsp;&nbsp;{filtered.length} total records
+                </span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <button
+                    onClick={() => setHistoryPage(1)}
+                    disabled={safePage === 1}
+                    style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: safePage === 1 ? '#F1F5F9' : '#FFFFFF', color: safePage === 1 ? '#CBD5E1' : '#475569', fontSize: 12, fontWeight: 700, cursor: safePage === 1 ? 'not-allowed' : 'pointer' }}
+                  >
+                    «
+                  </button>
+                  <button
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                    disabled={safePage === 1}
+                    style={{ padding: '5px 12px', borderRadius: 6, border: '1px solid #CBD5E1', background: safePage === 1 ? '#F1F5F9' : '#FFFFFF', color: safePage === 1 ? '#CBD5E1' : '#475569', fontSize: 12, fontWeight: 700, cursor: safePage === 1 ? 'not-allowed' : 'pointer' }}
+                  >
+                    ‹ Prev
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 2)
+                    .reduce((acc, p, i, arr) => {
+                      if (i > 0 && p - arr[i - 1] > 1) acc.push('...');
+                      acc.push(p);
+                      return acc;
+                    }, [])
+                    .map((p, i) =>
+                      p === '...' ? (
+                        <span key={`ellipsis-${i}`} style={{ padding: '5px 4px', fontSize: 12, color: '#94A3B8' }}>…</span>
+                      ) : (
+                        <button
+                          key={p}
+                          onClick={() => setHistoryPage(p)}
+                          style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid', borderColor: p === safePage ? '#0F172A' : '#CBD5E1', background: p === safePage ? '#0F172A' : '#FFFFFF', color: p === safePage ? '#FFFFFF' : '#475569', fontSize: 12, fontWeight: 700, cursor: 'pointer', minWidth: 32 }}
+                        >
+                          {p}
+                        </button>
+                      )
+                    )}
+                  <button
+                    onClick={() => setHistoryPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={safePage === totalPages}
+                    style={{ padding: '5px 12px', borderRadius: 6, border: '1px solid #CBD5E1', background: safePage === totalPages ? '#F1F5F9' : '#FFFFFF', color: safePage === totalPages ? '#CBD5E1' : '#475569', fontSize: 12, fontWeight: 700, cursor: safePage === totalPages ? 'not-allowed' : 'pointer' }}
+                  >
+                    Next ›
+                  </button>
+                  <button
+                    onClick={() => setHistoryPage(totalPages)}
+                    disabled={safePage === totalPages}
+                    style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: safePage === totalPages ? '#F1F5F9' : '#FFFFFF', color: safePage === totalPages ? '#CBD5E1' : '#475569', fontSize: 12, fontWeight: 700, cursor: safePage === totalPages ? 'not-allowed' : 'pointer' }}
+                  >
+                    »
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* CS View 5: AI Support (AI-generated customer updates, automated delay explanations, tone adjustment) */}
       {isCS && tab === 'cs_ai_assistant' && (
