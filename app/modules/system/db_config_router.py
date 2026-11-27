@@ -198,7 +198,7 @@ async def test_database_config(
 async def update_database_config(
     payload: DatabaseConfigTestRequest,
     request: Request,
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(db_connection.get_db_session),
     current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[DatabaseConfigResponse]:
     driver_ok, driver_msg = check_driver_available(payload.db_type)
