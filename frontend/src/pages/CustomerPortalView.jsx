@@ -923,9 +923,9 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
         const endItem = Math.min(safePage * HISTORY_PAGE_SIZE, filtered.length);
 
         return (
-          <div style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
+          <div style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
             {/* Header */}
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, flexShrink: 0 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
                   Communication History &amp; Delivery Confirmations Log
@@ -945,10 +945,10 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
               />
             </div>
 
-            {/* Table */}
-            <div style={{ overflowX: 'auto' }}>
+            {/* Scrollable Table */}
+            <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: 'calc(100vh - 360px)', minHeight: 240 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12.5 }}>
-                <thead>
+                <thead style={{ position: 'sticky', top: 0, zIndex: 2, background: '#F8FAFC', boxShadow: '0 1px 0 #E2E8F0' }}>
                   <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #E2E8F0' }}>
                     {['Message ID', 'Date & Time', 'Customer / Recipient', 'Channel / Status', 'Delivery Confirmation', 'Message Content'].map((col) => (
                       <th key={col} style={{ padding: '11px 16px', fontWeight: 700, fontSize: 11.5, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
