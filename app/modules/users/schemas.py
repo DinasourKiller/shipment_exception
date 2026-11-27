@@ -67,6 +67,8 @@ class UserDetailResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     roles: List[RoleResponse] = Field(default_factory=list)
+    welcome_email_sent: Optional[bool] = None
+    welcome_email_error: Optional[str] = None
 
 
 class UserListItemResponse(BaseModel):

@@ -133,6 +133,23 @@ async def update_resource(
 
     updates = payload.model_dump(exclude_unset=True)
     safe_setattr_update(resource, updates, allowed_fields=updates.keys())
+
+    # Sync linked Carrier user active status when a Carrier resource is activated/deactivated
+    if resource.type == "Carrier" and "status" in updates:
+        target_active = str(updates["status"]).strip().lower() == "active"
+        from sqlalchemy import or_
+        conditions = []
+        if resource.plate_number:
+            conditions.append(User.email == resource.plate_number.strip().lower())
+        if resource.carrier_name:
+            conditions.append(User.full_name.ilike(f"{resource.carrier_name.strip()} (%"))
+        if conditions:
+            linked_users = (
+                await session.execute(select(User).where(or_(*conditions)))
+            ).scalars().all()
+            for u in linked_users:
+                u.is_active = target_active
+
     await session.commit()
     await session.refresh(resource)
     return ApiResponse(

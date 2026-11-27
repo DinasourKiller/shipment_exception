@@ -79,6 +79,8 @@ class UserService:
         role_label = ", ".join(assigned_role_names) if assigned_role_names else "Operator"
 
         # Dispatch welcome email with portal link if requested and SMTP gateway is enabled
+        welcome_email_sent: Optional[bool] = None
+        welcome_email_error: Optional[str] = None
         if payload.send_welcome_email:
             try:
                 from app.modules.notifications.email_service import (
@@ -137,12 +139,23 @@ class UserService:
                     )
                     self.repo.session.add(email_log)
                     await self.repo.session.flush()
+                    welcome_email_sent = ok
+                    welcome_email_error = None if ok else msg
+                else:
+                    welcome_email_sent = False
+                    welcome_email_error = "SMTP gateway is disabled or not configured in Settings."
             except Exception as exc:
                 logger.warning(f"Welcome email dispatch skipped/failed for {user.email}: {exc}")
+                welcome_email_sent = False
+                welcome_email_error = str(exc)
 
         # Refresh and return detailed user
         created_user = await self.repo.get_by_id(user.id)
-        return self._to_detail_response(created_user or user)
+        return self._to_detail_response(
+            created_user or user,
+            welcome_email_sent=welcome_email_sent,
+            welcome_email_error=welcome_email_error,
+        )
 
     async def list_users(
         self,
@@ -221,6 +234,8 @@ class UserService:
             user.is_active = payload.is_active
 
         await self.repo.update(user)
+        if payload.is_active is not None:
+            await self._sync_carrier_resource_status(user, payload.is_active)
 
         if payload.role_ids is not None:
             for role_id in payload.role_ids:
@@ -283,6 +298,7 @@ class UserService:
 
         user.is_active = is_active
         await self.repo.update(user)
+        await self._sync_carrier_resource_status(user, is_active)
         updated_user = await self.repo.get_by_id(user_id)
         return self._to_detail_response(updated_user or user)
 
@@ -321,7 +337,35 @@ class UserService:
         await self.repo.revoke_all_user_sessions(user_id)
         logger.info(f"Password reset by admin for user {user.email}; all existing sessions terminated.")
 
-    def _to_detail_response(self, user: User) -> UserDetailResponse:
+    async def _sync_carrier_resource_status(self, user: User, is_active: bool) -> None:
+        """Keep linked FleetResource(type='Carrier') status in sync with user active state."""
+        try:
+            from sqlalchemy import or_, select
+            from app.modules.resources.models import FleetResource
+
+            target_status = "Active" if is_active else "Deactivated"
+            carrier_prefix = (user.full_name or "").split(" (")[0].strip()
+            conditions = [FleetResource.plate_number == user.email]
+            if carrier_prefix:
+                conditions.append(FleetResource.carrier_name == carrier_prefix)
+            stmt = select(FleetResource).where(
+                FleetResource.type == "Carrier",
+                or_(*conditions),
+            )
+            resources = (await self.repo.session.execute(stmt)).scalars().all()
+            for res in resources:
+                res.status = target_status
+            if resources:
+                await self.repo.session.flush()
+        except Exception as exc:
+            logger.warning(f"Carrier resource status sync skipped for {user.email}: {exc}")
+
+    def _to_detail_response(
+        self,
+        user: User,
+        welcome_email_sent: Optional[bool] = None,
+        welcome_email_error: Optional[str] = None,
+    ) -> UserDetailResponse:
         """Helper to convert User model to UserDetailResponse."""
         return UserDetailResponse(
             id=user.id,
@@ -334,4 +378,6 @@ class UserService:
             created_at=user.created_at,
             updated_at=user.updated_at,
             roles=[RoleResponse.model_validate(r) for r in user.roles],
+            welcome_email_sent=welcome_email_sent,
+            welcome_email_error=welcome_email_error,
         )

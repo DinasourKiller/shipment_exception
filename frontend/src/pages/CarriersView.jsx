@@ -75,6 +75,7 @@ export default function CarriersView() {
   };
 
   const [onboardForm, setOnboardForm] = useState(emptyOnboardForm);
+  const [onboardErrors, setOnboardErrors] = useState({});
 
   const [accountForm, setAccountForm] = useState({
     carrier_name: '',
@@ -84,6 +85,92 @@ export default function CarriersView() {
     temp_password: 'CarrierTemp2026!#',
     role_code: 'carrier',
   });
+  const [accountErrors, setAccountErrors] = useState({});
+
+  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const CARRIER_CODE_REGEX = /^[A-Z0-9][A-Z0-9-_]{1,23}$/;
+  const PHONE_REGEX = /^\+?[\d\s\-().]{7,20}$/;
+
+  const validateOnboardForm = (form) => {
+    const errs = {};
+    const name = (form.name || '').trim();
+    const code = (form.code || '').trim().toUpperCase();
+    const phone = (form.phone || '').trim();
+    const email = (form.email || '').trim();
+    const contact = (form.contact || '').trim();
+    const fleetSize = (form.fleet_size || '').trim();
+
+    if (!name) {
+      errs.name = 'Carrier legal name is required.';
+    } else if (name.length < 2 || name.length > 120) {
+      errs.name = 'Carrier name must be between 2 and 120 characters.';
+    }
+
+    if (!code) {
+      errs.code = 'Carrier code is required.';
+    } else if (!CARRIER_CODE_REGEX.test(code)) {
+      errs.code = 'Use 2–24 uppercase letters, numbers, hyphens, or underscores (e.g. SWIFT-01).';
+    }
+
+    if (fleetSize) {
+      const numMatch = fleetSize.match(/^\d+/);
+      const count = numMatch ? Number(numMatch[0]) : NaN;
+      if (Number.isNaN(count) || count < 1 || count > 100000) {
+        errs.fleet_size = 'Enter a valid positive fleet capacity (e.g. 25 Vehicles).';
+      }
+    }
+
+    if (!form.rating) {
+      errs.rating = 'Safety score rating & grade is required.';
+    }
+
+    if (contact && (contact.length < 2 || /^\d+$/.test(contact))) {
+      errs.contact = 'Enter a valid contact person name (minimum 2 letters).';
+    }
+
+    const digitsOnly = phone.replace(/\D/g, '');
+    if (!phone) {
+      errs.phone = 'Dispatcher phone number is required.';
+    } else if (!PHONE_REGEX.test(phone) || digitsOnly.length < 7 || digitsOnly.length > 15) {
+      errs.phone = 'Enter a valid phone number with 7–15 digits (e.g. +1 555 234 5678).';
+    }
+
+    if (email && !EMAIL_REGEX.test(email)) {
+      errs.email = 'Enter a valid email address (e.g. dispatch@carrier.com).';
+    }
+
+    if (!form.carrier_types || form.carrier_types.length === 0) {
+      errs.carrier_types = 'Select at least one transport mode.';
+    }
+
+    return errs;
+  };
+
+  const validateAccountForm = (form) => {
+    const errs = {};
+    const email = (form.email || '').trim();
+    const pwd = form.temp_password || '';
+
+    if (!email) {
+      errs.email = 'Dispatcher login email address is required.';
+    } else if (!EMAIL_REGEX.test(email)) {
+      errs.email = 'Enter a valid email address (e.g. ops@carrier.com).';
+    }
+
+    if (!pwd) {
+      errs.temp_password = 'Temporary password is required.';
+    } else if (
+      pwd.length < 8 ||
+      !/[A-Z]/.test(pwd) ||
+      !/[a-z]/.test(pwd) ||
+      !/\d/.test(pwd) ||
+      !/[^A-Za-z0-9]/.test(pwd)
+    ) {
+      errs.temp_password = 'Password must be 8+ chars with uppercase, lowercase, number, and symbol.';
+    }
+
+    return errs;
+  };
 
   const [manualShipmentForm, setManualShipmentForm] = useState({
     order_number: '',
@@ -203,11 +290,16 @@ export default function CarriersView() {
         const matchedUser = existingUsers.find(
           (u) =>
             (c.email && u.email?.toLowerCase() === c.email.toLowerCase()) ||
-            (c.name && u.full_name?.toLowerCase().includes(c.name.toLowerCase()))
+            (c.name && u.full_name?.toLowerCase().startsWith(`${c.name.toLowerCase()} (`)) ||
+            (c.name && u.full_name?.toLowerCase() === c.name.toLowerCase())
         );
+        const loginActive = matchedUser ? matchedUser.is_active !== false : false;
+        const effectiveStatus = matchedUser && matchedUser.is_active === false ? 'Deactivated' : c.status;
         return {
           ...c,
+          status: effectiveStatus,
           hasLogin: !!matchedUser,
+          loginActive,
           loginEmail: matchedUser?.email || c.email || '',
         };
       });
@@ -230,20 +322,10 @@ export default function CarriersView() {
   // Handle Onboard Carrier Submit
   const handleOnboardSubmit = async (e) => {
     e.preventDefault();
-    if (!onboardForm.name.trim() || !onboardForm.code.trim()) {
-      showToast('Please provide Carrier Name and Carrier Code', 'warning');
-      return;
-    }
-    if (!onboardForm.phone.trim()) {
-      showToast('Please provide a Dispatcher Phone Number', 'warning');
-      return;
-    }
-    if (!onboardForm.rating) {
-      showToast('Please select a Safety Score Rating & Grade', 'warning');
-      return;
-    }
-    if (!onboardForm.carrier_types || onboardForm.carrier_types.length === 0) {
-      showToast('Please select at least one transport mode (Ground, Air, or Water)', 'warning');
+    const errs = validateOnboardForm(onboardForm);
+    setOnboardErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      showToast('Please fix the highlighted validation errors before submitting.', 'warning');
       return;
     }
 
@@ -298,6 +380,7 @@ export default function CarriersView() {
 
   const handleOpenEditCarrier = (carrier) => {
     setEditingCarrier(carrier);
+    setOnboardErrors({});
     setOnboardForm({
       name: carrier.name || '',
       code: carrier.code || '',
@@ -360,6 +443,7 @@ export default function CarriersView() {
   // Open Account Creation Modal
   const handleOpenAccountModal = (carrier) => {
     setSelectedCarrier(carrier);
+    setAccountErrors({});
     setAccountForm({
       carrier_name: carrier.name,
       carrier_code: carrier.code,
@@ -374,6 +458,12 @@ export default function CarriersView() {
   // Submit Carrier Account Creation
   const handleAccountSubmit = async (e) => {
     e.preventDefault();
+    const errs = validateAccountForm(accountForm);
+    setAccountErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      showToast('Please fix the validation errors before dispatching credentials.', 'warning');
+      return;
+    }
     try {
       // Resolve the exact UUID of the 'Carrier' role from PostgreSQL
       let carrierRoleIds = [];
@@ -402,7 +492,17 @@ export default function CarriersView() {
       });
 
       if (res.ok) {
-        showToast(`Carrier user created with Carrier role & welcome email sent to ${accountForm.email}!`, 'success');
+        const created = res.data?.data;
+        if (created?.welcome_email_sent === true) {
+          showToast(`Carrier login created & credentials emailed to ${accountForm.email}!`, 'success');
+        } else if (created?.welcome_email_sent === false) {
+          showToast(
+            `Carrier login created, but email failed: ${created?.welcome_email_error || 'SMTP error'}. Check Email Gateway in Settings.`,
+            'warning'
+          );
+        } else {
+          showToast(`Carrier login created for ${accountForm.email}.`, 'success');
+        }
         setAccountModalOpen(false);
         await loadCarrierStats();
       } else {
@@ -573,6 +673,7 @@ export default function CarriersView() {
               onClick={() => {
                 setEditingCarrier(null);
                 setOnboardForm(emptyOnboardForm);
+                setOnboardErrors({});
                 setOnboardModalOpen(true);
               }}
               style={{
@@ -859,13 +960,13 @@ export default function CarriersView() {
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           {c.hasLogin ? (
                             <span
-                              title={`Login active: ${c.loginEmail}`}
+                              title={c.loginActive ? `Login active: ${c.loginEmail}` : `Login inactive: ${c.loginEmail}`}
                               style={{
                                 padding: '5px 10px',
                                 borderRadius: 6,
-                                background: '#DCFCE7',
-                                color: '#166534',
-                                border: '1px solid #BBF7D0',
+                                background: c.loginActive ? '#DCFCE7' : '#FEF3C7',
+                                color: c.loginActive ? '#166534' : '#92400E',
+                                border: `1px solid ${c.loginActive ? '#BBF7D0' : '#FCD34D'}`,
                                 fontSize: 11,
                                 fontWeight: 700,
                                 display: 'flex',
@@ -874,7 +975,7 @@ export default function CarriersView() {
                               }}
                             >
                               <CheckCircle2 size={12} />
-                              <span>Login Active</span>
+                              <span>{c.loginActive ? 'Login Active' : 'Login Inactive'}</span>
                             </span>
                           ) : (
                             <button
@@ -1173,7 +1274,7 @@ export default function CarriersView() {
           title={editingCarrier ? `Edit Carrier Partner (${editingCarrier.code})` : 'Add New Certified Freight Carrier Partner'}
           maxWidth={540}
         >
-          <form onSubmit={handleOnboardSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <form noValidate onSubmit={handleOnboardSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
               Register a new partner carrier into the enterprise directory with supported transport modes, fleet capacity, and dispatch contact.
             </p>
@@ -1185,12 +1286,15 @@ export default function CarriersView() {
                 </label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. Swift Intermodal Express"
                   value={onboardForm.name}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, name: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  onChange={(e) => {
+                    setOnboardForm({ ...onboardForm, name: e.target.value });
+                    if (onboardErrors.name) setOnboardErrors((prev) => ({ ...prev, name: undefined }));
+                  }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${onboardErrors.name ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
                 />
+                {onboardErrors.name && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{onboardErrors.name}</span>}
               </div>
 
               <div>
@@ -1199,12 +1303,16 @@ export default function CarriersView() {
                 </label>
                 <input
                   type="text"
-                  required
+                  disabled={!!editingCarrier}
                   placeholder="e.g. SWIFT-01"
                   value={onboardForm.code}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, code: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  onChange={(e) => {
+                    setOnboardForm({ ...onboardForm, code: e.target.value.toUpperCase() });
+                    if (onboardErrors.code) setOnboardErrors((prev) => ({ ...prev, code: undefined }));
+                  }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${onboardErrors.code ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, background: editingCarrier ? '#F8FAFC' : '#FFFFFF', boxSizing: 'border-box' }}
                 />
+                {onboardErrors.code && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{onboardErrors.code}</span>}
               </div>
             </div>
 
@@ -1217,9 +1325,13 @@ export default function CarriersView() {
                   type="text"
                   placeholder="e.g. 25 Vehicles"
                   value={onboardForm.fleet_size}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, fleet_size: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  onChange={(e) => {
+                    setOnboardForm({ ...onboardForm, fleet_size: e.target.value });
+                    if (onboardErrors.fleet_size) setOnboardErrors((prev) => ({ ...prev, fleet_size: undefined }));
+                  }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${onboardErrors.fleet_size ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
                 />
+                {onboardErrors.fleet_size && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{onboardErrors.fleet_size}</span>}
               </div>
 
               <div>
@@ -1227,10 +1339,12 @@ export default function CarriersView() {
                   Safety Score Rating *
                 </label>
                 <select
-                  required
                   value={onboardForm.rating}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, rating: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  onChange={(e) => {
+                    setOnboardForm({ ...onboardForm, rating: e.target.value });
+                    if (onboardErrors.rating) setOnboardErrors((prev) => ({ ...prev, rating: undefined }));
+                  }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${onboardErrors.rating ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
                 >
                   <option value="">Select Safety Score &amp; Grade...</option>
                   <option value="5.0 / 5.0 (Grade A)">5.0 / 5.0 (Grade A - Exemplary)</option>
@@ -1238,6 +1352,7 @@ export default function CarriersView() {
                   <option value="4.2 / 5.0 (Grade B)">4.2 / 5.0 (Grade B - Standard)</option>
                   <option value="3.5 / 5.0 (Grade C)">3.5 / 5.0 (Grade C - Conditional)</option>
                 </select>
+                {onboardErrors.rating && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{onboardErrors.rating}</span>}
               </div>
             </div>
 
@@ -1250,9 +1365,13 @@ export default function CarriersView() {
                   type="text"
                   placeholder="e.g. John Doe (Dispatch Mgr)"
                   value={onboardForm.contact}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, contact: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  onChange={(e) => {
+                    setOnboardForm({ ...onboardForm, contact: e.target.value });
+                    if (onboardErrors.contact) setOnboardErrors((prev) => ({ ...prev, contact: undefined }));
+                  }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${onboardErrors.contact ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
                 />
+                {onboardErrors.contact && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{onboardErrors.contact}</span>}
               </div>
 
               <div>
@@ -1261,12 +1380,15 @@ export default function CarriersView() {
                 </label>
                 <input
                   type="tel"
-                  required
                   placeholder="e.g. +1 (555) 234-5678"
                   value={onboardForm.phone}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, phone: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  onChange={(e) => {
+                    setOnboardForm({ ...onboardForm, phone: e.target.value });
+                    if (onboardErrors.phone) setOnboardErrors((prev) => ({ ...prev, phone: undefined }));
+                  }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${onboardErrors.phone ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
                 />
+                {onboardErrors.phone && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{onboardErrors.phone}</span>}
               </div>
             </div>
 
@@ -1276,11 +1398,15 @@ export default function CarriersView() {
               </label>
               <input
                 type="email"
-                placeholder="e.g. dispatch@carrier.corp"
+                placeholder="e.g. dispatch@carrier.com"
                 value={onboardForm.email}
-                onChange={(e) => setOnboardForm({ ...onboardForm, email: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                onChange={(e) => {
+                  setOnboardForm({ ...onboardForm, email: e.target.value });
+                  if (onboardErrors.email) setOnboardErrors((prev) => ({ ...prev, email: undefined }));
+                }}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${onboardErrors.email ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
               />
+              {onboardErrors.email && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{onboardErrors.email}</span>}
             </div>
 
             <div>
@@ -1306,6 +1432,7 @@ export default function CarriersView() {
                             : [...current, id];
                           return { ...prev, carrier_types: next };
                         });
+                        if (onboardErrors.carrier_types) setOnboardErrors((prev) => ({ ...prev, carrier_types: undefined }));
                       }}
                       style={{
                         padding: '10px 12px',
@@ -1330,6 +1457,7 @@ export default function CarriersView() {
                   );
                 })}
               </div>
+              {onboardErrors.carrier_types && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 4, display: 'block' }}>{onboardErrors.carrier_types}</span>}
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
@@ -1359,7 +1487,7 @@ export default function CarriersView() {
           title={`Create Carrier Account — ${selectedCarrier.name}`}
           maxWidth={500}
         >
-          <form onSubmit={handleAccountSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <form noValidate onSubmit={handleAccountSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }}>
               <div style={{ color: '#64748B' }}>Designated Freight Carrier:</div>
               <div style={{ fontWeight: 800, color: '#0F172A', marginTop: 2, fontSize: 13 }}>
@@ -1373,26 +1501,45 @@ export default function CarriersView() {
               </label>
               <input
                 type="email"
-                required
+                placeholder="e.g. ops@carrier.com"
                 value={accountForm.email}
-                onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                onChange={(e) => {
+                  setAccountForm({ ...accountForm, email: e.target.value });
+                  if (accountErrors.email) setAccountErrors((prev) => ({ ...prev, email: undefined }));
+                }}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${accountErrors.email ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
               />
+              {accountErrors.email && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{accountErrors.email}</span>}
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Initial Temporary Password
+                Initial Temporary Password *
               </label>
-              <input
-                type="text"
-                required
-                value={accountForm.temp_password}
-                onChange={(e) => setAccountForm({ ...accountForm, temp_password: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, fontFamily: 'monospace' }}
-              />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  type="text"
+                  value={accountForm.temp_password}
+                  onChange={(e) => {
+                    setAccountForm({ ...accountForm, temp_password: e.target.value });
+                    if (accountErrors.temp_password) setAccountErrors((prev) => ({ ...prev, temp_password: undefined }));
+                  }}
+                  style={{ flex: 1, height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${accountErrors.temp_password ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, fontFamily: 'monospace', boxSizing: 'border-box' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountForm((prev) => ({ ...prev, temp_password: generateSecureTempPassword() }));
+                    setAccountErrors((prev) => ({ ...prev, temp_password: undefined }));
+                  }}
+                  style={{ padding: '0 12px', height: 36, borderRadius: 6, border: '1px solid #CBD5E1', background: '#F8FAFC', fontSize: 11.5, fontWeight: 600, color: '#334155', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                >
+                  Regenerate
+                </button>
+              </div>
+              {accountErrors.temp_password && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>{accountErrors.temp_password}</span>}
               <span style={{ fontSize: 11, color: '#64748B', display: 'block', marginTop: 4 }}>
-                Carrier user will be required to change password on first login.
+                Must be 8+ chars with uppercase, lowercase, number, and symbol.
               </span>
             </div>
 
