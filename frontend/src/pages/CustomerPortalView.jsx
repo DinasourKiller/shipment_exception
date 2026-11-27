@@ -101,11 +101,12 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     async function fetchShipments() {
       setLoading(true);
       try {
-        const [shipRes, excRes, recRes, notifRes] = await Promise.allSettled([
+        const [shipRes, excRes, recRes, notifRes, userHistRes] = await Promise.allSettled([
           api.getShipments({ page_size: 50 }),
           api.getExceptions({ page_size: 50 }),
           api.getRecoveryPlans({ page_size: 50 }),
           api.getNotifications(),
+          api.getUserCommunicationHistory({ limit: 100 }),
         ]);
 
         if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value.data) {
@@ -143,11 +144,51 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           setAllRecoveries(Array.isArray(rItems) ? rItems : []);
         }
 
+        const combinedHistory = [];
+
+        if (userHistRes.status === 'fulfilled' && userHistRes.value?.ok && Array.isArray(userHistRes.value.data?.data)) {
+          const uItems = userHistRes.value.data.data;
+          uItems.forEach((h) => {
+            combinedHistory.push({
+              id: h.id?.slice(0, 8) || 'HIS',
+              timestamp: h.created_at ? new Date(h.created_at).toLocaleString() : '',
+              dateIso: h.created_at ? h.created_at.slice(0, 10) : '',
+              recipient: h.recipient || h.user_email || 'Customer Service',
+              consignment: h.shipment_ref || '',
+              channel: h.channel || 'AI_CHAT',
+              type: h.question_or_subject || 'Interaction',
+              status: h.status || 'RECORDED',
+              deliveryConfirmation: h.from_cache
+                ? 'Cached Response'
+                : h.status === 'BLOCKED'
+                  ? 'Policy Blocked'
+                  : h.status === 'SENT'
+                    ? 'Delivered'
+                    : 'Saved',
+              customerResponse: h.response_or_content || '',
+            });
+          });
+
+          const recentChats = uItems
+            .filter((h) => h.channel === 'AI_CHAT')
+            .slice(0, 10)
+            .reverse();
+          if (recentChats.length > 0) {
+            setChatMessages((prev) => [
+              prev[0],
+              ...recentChats.flatMap((c) => [
+                { sender: 'user', text: c.question_or_subject },
+                { sender: 'ai', text: c.response_or_content, provider: c.provider, fromCache: c.from_cache },
+              ]),
+            ]);
+          }
+        }
+
         if (notifRes.status === 'fulfilled' && notifRes.value?.ok) {
           const nItems = notifRes.value.data?.data?.items || notifRes.value.data?.data || [];
           if (Array.isArray(nItems)) {
-            setCommHistory(
-              nItems.map((n) => ({
+            nItems.forEach((n) => {
+              combinedHistory.push({
                 id: n.id?.slice(0, 8) || 'MSG',
                 timestamp: n.created_at ? new Date(n.created_at).toLocaleString() : '',
                 dateIso: n.created_at ? n.created_at.slice(0, 10) : '',
@@ -158,10 +199,12 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 status: n.status || 'SENT',
                 deliveryConfirmation: n.status === 'SENT' ? 'Delivered' : (n.status || 'Logged'),
                 customerResponse: n.message || '',
-              }))
-            );
+              });
+            });
           }
         }
+
+        setCommHistory(combinedHistory);
       } catch (e) {
         console.warn('Error loading customer service data:', e);
       } finally {
@@ -248,7 +291,22 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
         const data = res.data.data;
         setChatMessages((prev) => [
           ...prev,
-          { sender: 'ai', text: data.reply, provider: data.provider },
+          { sender: 'ai', text: data.reply, provider: data.provider, fromCache: !!data.from_cache },
+        ]);
+        setCommHistory((prev) => [
+          {
+            id: `AI-${Date.now().toString().slice(-5)}`,
+            timestamp: new Date().toLocaleString(),
+            dateIso: new Date().toISOString().slice(0, 10),
+            recipient: 'AI Support Chat',
+            consignment: ref || '',
+            channel: 'AI_CHAT',
+            type: query,
+            status: data.provider === 'policy_guard' ? 'BLOCKED' : 'RECORDED',
+            deliveryConfirmation: data.from_cache ? 'Cached Response' : data.provider === 'policy_guard' ? 'Policy Blocked' : 'Saved',
+            customerResponse: data.reply,
+          },
+          ...prev,
         ]);
       } else {
         setChatMessages((prev) => [
@@ -268,6 +326,18 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
   // CS: Approve & Send Communication Queue Item
   const handleApproveMessage = async (msg) => {
+    try {
+      await api.saveUserCommunicationHistory({
+        channel: msg.channel?.includes('Email') ? 'EMAIL' : 'IN_APP',
+        shipment_ref: msg.consignment || null,
+        recipient: msg.recipient || 'Customer Account',
+        question_or_subject: `Customer Update: ${msg.consignment || msg.recipient}`,
+        response_or_content: msg.draft,
+        status: 'SENT',
+      });
+    } catch (e) {
+      console.warn('Persist user communication history warning:', e);
+    }
     try {
       await api.broadcastAlert({
         title: `Customer Update: ${msg.consignment || msg.recipient}`,
@@ -313,7 +383,27 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
       if (res.ok && res.data?.data) {
         const text = res.data.data.suggested_response || res.data.data.reply;
         setAiGenerator((prev) => ({ ...prev, tone, generatedOutput: text }));
-        showToast(`AI update generated (${tone} tone via ${res.data.data.provider})!`, 'success');
+        setCommHistory((prev) => [
+          {
+            id: `DRF-${Date.now().toString().slice(-5)}`,
+            timestamp: new Date().toLocaleString(),
+            dateIso: new Date().toISOString().slice(0, 10),
+            recipient: 'AI Draft Generator',
+            consignment: aiGenerator.consignment || trackedShipment?.tracking_number || '',
+            channel: 'AI_DRAFT',
+            type: aiGenerator.reason || 'Draft update',
+            status: res.data.data.provider === 'policy_guard' ? 'BLOCKED' : 'RECORDED',
+            deliveryConfirmation: res.data.data.from_cache ? 'Cached Response' : res.data.data.provider === 'policy_guard' ? 'Policy Blocked' : 'Saved',
+            customerResponse: text,
+          },
+          ...prev,
+        ]);
+        showToast(
+          res.data.data.from_cache
+            ? `Loaded cached AI update (${tone} tone — no LLM call needed)!`
+            : `AI update generated (${tone} tone via ${res.data.data.provider})!`,
+          'success'
+        );
       } else {
         showToast('Failed to generate AI response.', 'error');
       }

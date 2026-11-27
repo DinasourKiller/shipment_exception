@@ -81,3 +81,36 @@ class CSAssistantResponse(BaseModel):
     suggested_response: Optional[str] = None
     shipment_summary: Optional[str] = None
     provider: str
+    from_cache: bool = False
+
+
+class CommunicationHistoryCreate(BaseModel):
+    """Payload for persisting a user-scoped communication entry."""
+    model_config = ConfigDict(extra="forbid")
+
+    channel: str = Field(default="EMAIL", max_length=32)
+    shipment_ref: Optional[str] = Field(default=None, max_length=120)
+    recipient: Optional[str] = Field(default=None, max_length=255)
+    question_or_subject: str = Field(..., min_length=1, max_length=500)
+    response_or_content: str = Field(..., min_length=1, max_length=5000)
+    tone: Optional[str] = Field(default=None, max_length=32)
+    status: str = Field(default="SENT", max_length=32)
+
+
+class CommunicationHistoryResponse(BaseModel):
+    """User-scoped communication history entry."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    user_id: uuid.UUID
+    user_email: Optional[str] = None
+    channel: str
+    shipment_ref: Optional[str] = None
+    recipient: Optional[str] = None
+    question_or_subject: str
+    response_or_content: str
+    tone: Optional[str] = None
+    provider: Optional[str] = None
+    from_cache: bool = False
+    status: str
+    created_at: datetime

@@ -680,6 +680,21 @@ class ApiService {
     });
   }
 
+  // ==========================================================================
+  // 16. USER-WISE COMMUNICATION & AI HISTORY
+  // ==========================================================================
+  async getUserCommunicationHistory(params = {}) {
+    const q = new URLSearchParams(params).toString();
+    return this.request(`/ai/communication-history${q ? '?' + q : ''}`);
+  }
+
+  async saveUserCommunicationHistory(payload) {
+    return this.request('/ai/communication-history', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async broadcastAlert(payload) {
     return this.request('/notifications/broadcast', {
       method: 'POST',

@@ -4,8 +4,9 @@ Provides REST endpoints for AI-driven root cause diagnosis, recovery recommendat
 proactive customer communications, and Ollama subsystem health checks.
 """
 
+from typing import List, Optional
 import uuid
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
@@ -18,6 +19,8 @@ from app.modules.ai.schemas import (
     AIHealthResponse,
     AIRecoveryRecommendationResponse,
     AIRootCauseResponse,
+    CommunicationHistoryCreate,
+    CommunicationHistoryResponse,
     CSAssistantRequest,
     CSAssistantResponse,
 )
@@ -132,5 +135,53 @@ async def cs_support_assistant(
         success=True,
         data=result,
         message="AI Support Assistant response generated.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.get(
+    "/communication-history",
+    response_model=ApiResponse[List[CommunicationHistoryResponse]],
+    status_code=status.HTTP_200_OK,
+    summary="List user-wise communication and AI support history",
+)
+async def list_communication_history(
+    search: Optional[str] = Query(default=None, max_length=200),
+    limit: int = Query(default=100, ge=1, le=200),
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[List[CommunicationHistoryResponse]]:
+    rows = await service.list_user_communication_history(
+        user_id=current_user.id,
+        search=search,
+        limit=limit,
+    )
+    return ApiResponse(
+        success=True,
+        data=[CommunicationHistoryResponse.model_validate(r) for r in rows],
+        message="User communication history retrieved.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/communication-history",
+    response_model=ApiResponse[CommunicationHistoryResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Persist a user-wise communication entry",
+)
+async def create_communication_history(
+    payload: CommunicationHistoryCreate,
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[CommunicationHistoryResponse]:
+    saved = await service.create_user_communication_history(
+        current_user=current_user,
+        payload=payload,
+    )
+    return ApiResponse(
+        success=True,
+        data=CommunicationHistoryResponse.model_validate(saved),
+        message="Communication history recorded.",
         correlation_id=get_correlation_id(),
     )

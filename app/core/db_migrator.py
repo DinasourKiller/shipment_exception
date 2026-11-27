@@ -21,6 +21,7 @@ logger = get_logger("control_tower.db_migrator")
 
 def _ensure_all_models_registered() -> None:
     """Import all ORM model modules so Base.metadata contains every table."""
+    import app.modules.ai.models  # noqa: F401
     import app.modules.audit.models  # noqa: F401
     import app.modules.authentication.models  # noqa: F401
     import app.modules.claims.models  # noqa: F401
