@@ -384,7 +384,7 @@ export default function UsersView() {
 
       {/* Search & Active Sort Bar */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', background: '#FFFFFF', padding: '10px 16px', borderRadius: 10, border: '1px solid #E2E8F0', gap: 10, flex: 1 }}>
+        <div className="users-search-bar" style={{ display: 'flex', alignItems: 'center', background: '#FFFFFF', padding: '8px 16px', borderRadius: 9999, border: '1px solid #E2E8F0', gap: 10, flex: 1 }}>
           <Search size={16} color="#94A3B8" />
           <input
             type="text"
@@ -416,15 +416,16 @@ export default function UsersView() {
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            padding: '8px 14px',
+            padding: '8px 16px',
             background: '#EEF2FF',
             border: '1px solid #C7D2FE',
-            borderRadius: 8,
+            borderRadius: 9999,
             cursor: 'pointer',
             fontSize: 12,
             fontWeight: 700,
             color: '#0F172A',
             userSelect: 'none',
+            whiteSpace: 'nowrap',
           }}
           title="Click to toggle Newest First vs Oldest First"
         >
@@ -506,7 +507,7 @@ export default function UsersView() {
                     <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>{u.name}</td>
                     <td style={{ padding: '12px 16px', color: '#475569' }}>{u.email}</td>
                     <td style={{ padding: '12px 16px' }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 6 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#0F172A', background: '#EEF2FF', padding: '3px 10px', borderRadius: 9999, whiteSpace: 'nowrap' }}>
                         {u.role}
                       </span>
                     </td>

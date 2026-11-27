@@ -482,26 +482,21 @@ export default function AuditView() {
         {/* Pinned Bottom Pagination */}
         <div
           style={{
-            padding: '12px 20px',
+            padding: '12px 16px',
             borderTop: '1px solid #E2E8F0',
             background: '#FFFFFF',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
             marginTop: 'auto',
           }}
         >
-          <div style={{ fontSize: 12, color: '#64748B' }}>
-            Showing <strong>{filteredLogs.length === 0 ? 0 : (page - 1) * pageSize + 1}</strong> to{' '}
-            <strong>{Math.min(page * pageSize, filteredLogs.length)}</strong> of{' '}
-            <strong>{filteredLogs.length}</strong> cryptographic records
-          </div>
           <Pagination
-            current={page}
+            currentPage={page}
+            totalItems={filteredLogs.length}
             pageSize={pageSize}
-            total={filteredLogs.length}
             onPageChange={setPage}
-            onPageSizeChange={setPageSize}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz);
+              setPage(1);
+            }}
             pageSizeOptions={[5, 10, 20, 50]}
           />
         </div>
