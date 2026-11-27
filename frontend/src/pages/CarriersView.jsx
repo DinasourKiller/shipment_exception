@@ -176,46 +176,26 @@ export default function CarriersView() {
           });
       }
 
-      // 2. Merge performance scorecards if available
+      // 2. Merge live shipment counts & performance scorecards ONLY for registered carriers
       if (scoreRes.status === 'fulfilled' && scoreRes.value?.ok && scoreRes.value?.data?.data?.carriers) {
-        scoreRes.value.data.data.carriers.forEach((c, idx) => {
-          const existing = carrierMap[c.carrier_code] || {};
+        scoreRes.value.data.data.carriers.forEach((c) => {
+          const existing = carrierMap[c.carrier_code];
+          if (!existing) return;
           const computedRating = `${((c.performance_score || 90) / 20).toFixed(1)} / 5.0 (Grade ${c.rating_grade || 'A'})`;
           carrierMap[c.carrier_code] = {
-            id: existing.id || `CAR-0${idx + 1}`,
-            dbId: existing.dbId,
-            code: c.carrier_code,
-            name: existing.name || c.carrier_name,
-            fleet_size: existing.fleet_size || `${c.total_shipments || 0} Loads`,
+            ...existing,
+            fleet_size: existing.fleet_size && existing.fleet_size !== 'Not specified' ? existing.fleet_size : `${c.total_shipments || 0} Loads`,
             rating: existing.rating && existing.rating !== 'Not Rated' ? existing.rating : computedRating,
             active_shipments: c.total_shipments || 0,
-            status: existing.status || 'Active',
-            contact: existing.contact || '—',
-            phone: existing.phone || '',
-            email: existing.email || '',
-            carrier_types: existing.carrier_types || ['Ground'],
           };
         });
       } else if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value?.data?.data) {
         const rawShipments = shipRes.value.data.data.items || shipRes.value.data.data || [];
         rawShipments.forEach((s) => {
-          const code = s.carrier_code || 'UNASSIGNED';
-          const name = s.carrier_name || 'Unassigned Carrier';
-          if (!carrierMap[code]) {
-            carrierMap[code] = {
-              id: code,
-              code,
-              name,
-              fleet_size: 'Not specified',
-              rating: 'Not Rated',
-              active_shipments: 0,
-              status: 'Active',
-              contact: '—',
-              phone: '',
-              email: '',
-            };
+          const code = s.carrier_code || '';
+          if (code && carrierMap[code]) {
+            carrierMap[code].active_shipments += 1;
           }
-          carrierMap[code].active_shipments += 1;
         });
       }
 
