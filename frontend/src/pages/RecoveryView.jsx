@@ -309,22 +309,23 @@ export default function RecoveryView({ onNavigate }) {
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
           <button
             onClick={loadPlans}
             disabled={loading}
             style={{
-              padding: '8px 12px',
-              borderRadius: 8,
-              border: '1px solid #CBD5E1',
+              padding: '8px 14px',
+              borderRadius: 9999,
+              border: '1.5px solid #CBD5E1',
               background: '#FFFFFF',
-              color: '#334155',
+              color: '#0F172A',
               fontSize: 12,
               fontWeight: 600,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: 6,
+              whiteSpace: 'nowrap',
             }}
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
@@ -334,8 +335,8 @@ export default function RecoveryView({ onNavigate }) {
           <button
             onClick={() => setCreateModalOpen(true)}
             style={{
-              padding: '8px 16px',
-              borderRadius: 8,
+              padding: '8px 18px',
+              borderRadius: 9999,
               background: '#0F172A',
               color: '#FFFFFF',
               border: 'none',
@@ -345,7 +346,8 @@ export default function RecoveryView({ onNavigate }) {
               display: 'flex',
               alignItems: 'center',
               gap: 6,
-              boxShadow: '0 1px 2px rgba(24, 33, 126, 0.15)',
+              whiteSpace: 'nowrap',
+              boxShadow: '0 4px 12px rgba(15, 23, 42, 0.14)',
             }}
           >
             <Plus size={15} />

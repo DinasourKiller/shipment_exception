@@ -25,12 +25,14 @@
 }
 
 .nav-item,
+.nav-link,
 .sidebar-nav-item {
   border-radius: 9999px !important;
   transition: all 0.15s ease !important;
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item.active,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-link.active,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-nav-item.active {
   background-color: #0F172A !important;
   color: #FFFFFF !important;
@@ -38,6 +40,8 @@
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item.active svg,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-link.active svg,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-link.active .nav-icon,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-nav-item.active svg {
   color: #FFFFFF !important;
 }
@@ -105,6 +109,14 @@
   border-color: #0F172A !important;
   box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08) !important;
   outline: none !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .global-search-bar input,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .global-search-bar input:focus {
+  border: none !important;
+  box-shadow: none !important;
+  background-color: transparent !important;
+  border-radius: 0 !important;
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) textarea {
