@@ -26,6 +26,8 @@ class FleetResourceUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Optional[str] = Field(default=None, max_length=32)
+    category: Optional[str] = Field(default=None, max_length=64)
+    plate_number: Optional[str] = Field(default=None, max_length=100)
     current_location: Optional[str] = Field(default=None, max_length=200)
     assigned_driver: Optional[str] = Field(default=None, max_length=200)
     capacity: Optional[str] = Field(default=None, max_length=120)

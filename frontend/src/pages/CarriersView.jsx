@@ -62,17 +62,19 @@ export default function CarriersView() {
   const [shipmentPageSize, setShipmentPageSize] = useState(8);
 
   // Forms
-  const [onboardForm, setOnboardForm] = useState({
+  const emptyOnboardForm = {
     name: '',
     code: '',
-    fleet_size: '25 Vehicles',
-    rating: '4.9 / 5.0 (Grade A)',
+    fleet_size: '',
+    rating: '',
     contact: '',
     phone: '',
     email: '',
     carrier_types: ['Ground'],
-    corridors: 'Continental Corridors (US)',
-  });
+    corridors: '',
+  };
+
+  const [onboardForm, setOnboardForm] = useState(emptyOnboardForm);
 
   const [accountForm, setAccountForm] = useState({
     carrier_name: '',
@@ -152,20 +154,24 @@ export default function CarriersView() {
           .filter((r) => r.type === 'Carrier')
           .forEach((r) => {
             const [contactPart, phonePart] = (r.assigned_driver || '').split('|').map((s) => s.trim());
+            const storedRating =
+              r.current_location && (r.current_location.includes('Grade') || r.current_location.includes('/ 5.0'))
+                ? r.current_location
+                : '';
             carrierMap[r.resource_code] = {
               dbId: r.id,
               id: r.resource_code,
               code: r.resource_code,
               name: r.carrier_name || r.model,
-              fleet_size: r.capacity || '0 Vehicles',
-              rating: 'N/A',
+              fleet_size: r.capacity || 'Not specified',
+              rating: storedRating || 'Not Rated',
               active_shipments: 0,
               status: r.status || 'Active',
-              contact: contactPart || 'Dispatcher',
-              phone: phonePart || 'N/A',
+              contact: contactPart || '—',
+              phone: phonePart || '',
               email: r.plate_number || '',
               carrier_types: (r.category || 'Ground').split(',').map((s) => s.trim()),
-              corridors: r.current_location || '',
+              corridors: storedRating ? '' : (r.current_location || ''),
             };
           });
       }
@@ -174,17 +180,18 @@ export default function CarriersView() {
       if (scoreRes.status === 'fulfilled' && scoreRes.value?.ok && scoreRes.value?.data?.data?.carriers) {
         scoreRes.value.data.data.carriers.forEach((c, idx) => {
           const existing = carrierMap[c.carrier_code] || {};
+          const computedRating = `${((c.performance_score || 90) / 20).toFixed(1)} / 5.0 (Grade ${c.rating_grade || 'A'})`;
           carrierMap[c.carrier_code] = {
             id: existing.id || `CAR-0${idx + 1}`,
             dbId: existing.dbId,
             code: c.carrier_code,
             name: existing.name || c.carrier_name,
             fleet_size: existing.fleet_size || `${c.total_shipments || 0} Loads`,
-            rating: `${((c.performance_score || 90) / 20).toFixed(1)} / 5.0 (Grade ${c.rating_grade || 'A'})`,
+            rating: existing.rating && existing.rating !== 'Not Rated' ? existing.rating : computedRating,
             active_shipments: c.total_shipments || 0,
             status: existing.status || 'Active',
-            contact: existing.contact || `Dispatcher ${c.carrier_code}`,
-            phone: existing.phone || 'N/A',
+            contact: existing.contact || '—',
+            phone: existing.phone || '',
             email: existing.email || '',
             carrier_types: existing.carrier_types || ['Ground'],
           };
@@ -199,12 +206,12 @@ export default function CarriersView() {
               id: code,
               code,
               name,
-              fleet_size: '0 Vehicles',
-              rating: 'N/A',
+              fleet_size: 'Not specified',
+              rating: 'Not Rated',
               active_shipments: 0,
               status: 'Active',
-              contact: `Dispatcher ${code}`,
-              phone: 'N/A',
+              contact: '—',
+              phone: '',
               email: '',
             };
           }
@@ -247,6 +254,14 @@ export default function CarriersView() {
       showToast('Please provide Carrier Name and Carrier Code', 'warning');
       return;
     }
+    if (!onboardForm.phone.trim()) {
+      showToast('Please provide a Dispatcher Phone Number', 'warning');
+      return;
+    }
+    if (!onboardForm.rating) {
+      showToast('Please select a Safety Score Rating & Grade', 'warning');
+      return;
+    }
     if (!onboardForm.carrier_types || onboardForm.carrier_types.length === 0) {
       showToast('Please select at least one transport mode (Ground, Air, or Water)', 'warning');
       return;
@@ -254,15 +269,17 @@ export default function CarriersView() {
 
     const code = onboardForm.code.trim().toUpperCase();
     const name = onboardForm.name.trim();
-    const contactStr = `${onboardForm.contact || ''} | ${onboardForm.phone || ''}`.trim();
+    const contactStr = `${onboardForm.contact.trim()} | ${onboardForm.phone.trim()}`;
 
     try {
       let saveRes;
       if (editingCarrier?.dbId) {
         saveRes = await api.updateResource(editingCarrier.dbId, {
           carrier_name: name,
-          capacity: onboardForm.fleet_size || '0 Vehicles',
-          current_location: onboardForm.corridors || 'Continental Corridors',
+          category: onboardForm.carrier_types.join(', '),
+          plate_number: onboardForm.email?.trim() || null,
+          capacity: onboardForm.fleet_size?.trim() || null,
+          current_location: onboardForm.rating || null,
           assigned_driver: contactStr,
         });
       } else {
@@ -272,11 +289,11 @@ export default function CarriersView() {
           category: onboardForm.carrier_types.join(', '),
           model: name,
           plate_number: onboardForm.email?.trim() || null,
-          capacity: onboardForm.fleet_size || '0 Vehicles',
+          capacity: onboardForm.fleet_size?.trim() || null,
           carrier_id: code,
           carrier_name: name,
           status: 'Active',
-          current_location: onboardForm.corridors || 'Continental Corridors',
+          current_location: onboardForm.rating || null,
           assigned_driver: contactStr,
         });
       }
@@ -293,17 +310,7 @@ export default function CarriersView() {
       );
       setEditingCarrier(null);
       setOnboardModalOpen(false);
-      setOnboardForm({
-        name: '',
-        code: '',
-        fleet_size: '',
-        rating: '',
-        contact: '',
-        phone: '',
-        email: '',
-        carrier_types: ['Ground'],
-        corridors: '',
-      });
+      setOnboardForm(emptyOnboardForm);
     } catch (err) {
       showToast('Network error saving carrier to database', 'error');
     }
@@ -314,10 +321,10 @@ export default function CarriersView() {
     setOnboardForm({
       name: carrier.name || '',
       code: carrier.code || '',
-      fleet_size: carrier.fleet_size || '',
-      rating: carrier.rating || '',
-      contact: carrier.contact || '',
-      phone: carrier.phone === 'N/A' ? '' : (carrier.phone || ''),
+      fleet_size: carrier.fleet_size === 'Not specified' || carrier.fleet_size === '0 Vehicles' ? '' : (carrier.fleet_size || ''),
+      rating: carrier.rating === 'Not Rated' || carrier.rating === 'N/A' ? '' : (carrier.rating || ''),
+      contact: carrier.contact === '—' || carrier.contact === 'Dispatcher' ? '' : (carrier.contact || ''),
+      phone: carrier.phone === 'N/A' || carrier.phone === 'Not provided' ? '' : (carrier.phone || ''),
       email: carrier.email || '',
       carrier_types: carrier.carrier_types?.length ? carrier.carrier_types : ['Ground'],
       corridors: carrier.corridors || '',
@@ -583,7 +590,11 @@ export default function CarriersView() {
 
           {activeTab === 'carriers' ? (
             <button
-              onClick={() => setOnboardModalOpen(true)}
+              onClick={() => {
+                setEditingCarrier(null);
+                setOnboardForm(emptyOnboardForm);
+                setOnboardModalOpen(true);
+              }}
               style={{
                 padding: '8px 16px',
                 borderRadius: 8,
@@ -797,21 +808,24 @@ export default function CarriersView() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '3px 8px', borderRadius: 4, border: '1px solid #C7D2FE' }}>
+                            <span style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '3px 10px', borderRadius: 9999, border: '1px solid #C7D2FE' }}>
                               {c.code || c.id}
                             </span>
                             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>{c.name}</h3>
                           </div>
-                          <div style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>
-                            Capacity: <strong style={{ color: '#334155' }}>{c.fleet_size}</strong> • Safety: <strong style={{ color: '#166534' }}>{c.rating}</strong>
+                          <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
+                            Capacity: <strong style={{ color: '#334155' }}>{c.fleet_size}</strong> • Safety:{' '}
+                            <strong style={{ color: c.rating && c.rating !== 'Not Rated' ? '#166534' : '#64748B' }}>
+                              {c.rating || 'Not Rated'}
+                            </strong>
                           </div>
                         </div>
                         <span
                           style={{
                             fontSize: 11,
                             fontWeight: 700,
-                            padding: '3px 8px',
-                            borderRadius: 6,
+                            padding: '3px 10px',
+                            borderRadius: 9999,
                             background: isActive ? '#DCFCE7' : '#FEE2E2',
                             color: isActive ? '#15803D' : '#B91C1C',
                           }}
@@ -820,7 +834,7 @@ export default function CarriersView() {
                         </span>
                       </div>
 
-                      <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, marginBottom: 14, border: '1px solid #F1F5F9' }}>
+                      <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 12, marginBottom: 14, border: '1px solid #F1F5F9' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
                           <span style={{ color: '#64748B' }}>Live Assigned Shipments:</span>
                           <strong style={{ color: '#0F172A', fontWeight: 700 }}>{c.active_shipments} active loads</strong>
@@ -834,8 +848,8 @@ export default function CarriersView() {
                                 style={{
                                   fontSize: 10.5,
                                   fontWeight: 700,
-                                  padding: '2px 7px',
-                                  borderRadius: 4,
+                                  padding: '2px 9px',
+                                  borderRadius: 9999,
                                   background: mode === 'Air' ? '#EFF6FF' : mode === 'Water' ? '#ECFEFF' : '#F0FDF4',
                                   color: mode === 'Air' ? '#1D4ED8' : mode === 'Water' ? '#0E7490' : '#15803D',
                                   border: `1px solid ${mode === 'Air' ? '#BFDBFE' : mode === 'Water' ? '#A5F3FC' : '#BBF7D0'}`,
@@ -851,10 +865,13 @@ export default function CarriersView() {
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 10, borderTop: '1px solid #F1F5F9' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: '#475569' }}>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <Phone size={13} color="#64748B" /> {c.phone}
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <Phone size={13} color="#64748B" />
+                          <strong style={{ color: c.phone ? '#0F172A' : '#94A3B8', fontWeight: 600 }}>
+                            {c.phone || 'Not provided'}
+                          </strong>
                         </span>
-                        <span>Contact: <strong style={{ color: '#0F172A' }}>{c.contact}</strong></span>
+                        <span>Contact: <strong style={{ color: '#0F172A' }}>{c.contact || '—'}</strong></span>
                       </div>
 
                       {/* Carrier Management Governance Actions */}
@@ -1218,7 +1235,7 @@ export default function CarriersView() {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. 35 Vehicles"
+                  placeholder="e.g. 25 Vehicles"
                   value={onboardForm.fleet_size}
                   onChange={(e) => setOnboardForm({ ...onboardForm, fleet_size: e.target.value })}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
@@ -1227,13 +1244,15 @@ export default function CarriersView() {
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Safety Score Rating
+                  Safety Score Rating *
                 </label>
                 <select
+                  required
                   value={onboardForm.rating}
                   onChange={(e) => setOnboardForm({ ...onboardForm, rating: e.target.value })}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                 >
+                  <option value="">Select Safety Score &amp; Grade...</option>
                   <option value="5.0 / 5.0 (Grade A)">5.0 / 5.0 (Grade A - Exemplary)</option>
                   <option value="4.8 / 5.0 (Grade A)">4.8 / 5.0 (Grade A - Premium)</option>
                   <option value="4.2 / 5.0 (Grade B)">4.2 / 5.0 (Grade B - Standard)</option>
@@ -1258,16 +1277,30 @@ export default function CarriersView() {
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Dispatcher Email Address
+                  Dispatcher Phone Number *
                 </label>
                 <input
-                  type="email"
-                  placeholder="e.g. dispatch@carrier.corp"
-                  value={onboardForm.email}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, email: e.target.value })}
+                  type="tel"
+                  required
+                  placeholder="e.g. +1 (555) 234-5678"
+                  value={onboardForm.phone}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, phone: e.target.value })}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                 />
               </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Dispatcher Email Address
+              </label>
+              <input
+                type="email"
+                placeholder="e.g. dispatch@carrier.corp"
+                value={onboardForm.email}
+                onChange={(e) => setOnboardForm({ ...onboardForm, email: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              />
             </div>
 
             <div>
@@ -1331,7 +1364,7 @@ export default function CarriersView() {
                 type="submit"
                 style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
-                Register Carrier
+                {editingCarrier ? 'Save Carrier Changes' : 'Register Carrier'}
               </button>
             </div>
           </form>
