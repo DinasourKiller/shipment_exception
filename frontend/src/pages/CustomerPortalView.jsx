@@ -363,7 +363,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               {isCS ? 'Customer Service & Communication Operations' : 'Enterprise Customer Shipper Portal'}
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 9999, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE', whiteSpace: 'nowrap' }}>
               {isCS ? 'Customer Service Role' : 'Shipper Self-Service'}
             </span>
           </div>
@@ -791,11 +791,11 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12 }}>
             <thead>
               <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 700 }}>
-                <th style={{ padding: '12px 16px' }}>Message ID</th>
-                <th style={{ padding: '12px 16px' }}>Date &amp; Time</th>
+                <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>Message ID</th>
+                <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>Date &amp; Time</th>
                 <th style={{ padding: '12px 16px' }}>Customer / Recipient</th>
-                <th style={{ padding: '12px 16px' }}>Channel / Status</th>
-                <th style={{ padding: '12px 16px' }}>Delivery Confirmation</th>
+                <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>Channel / Status</th>
+                <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>Delivery Confirmation</th>
                 <th style={{ padding: '12px 16px' }}>Message Content</th>
               </tr>
             </thead>
@@ -819,19 +819,28 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     </tr>
                   );
                 }
-                return rows.map((h) => (
-                  <tr key={h.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#0F172A' }}>{h.id}</td>
-                    <td style={{ padding: '12px 16px', color: '#64748B' }}>{h.timestamp}</td>
-                    <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>{h.recipient}</td>
-                    <td style={{ padding: '12px 16px' }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 10px', borderRadius: 9999, background: '#EEF2FF', color: '#0F172A' }}>{h.channel}</span>
-                      <span style={{ fontSize: 11, color: '#64748B', display: 'block', marginTop: 2 }}>{h.status || 'SENT'}</span>
-                    </td>
-                    <td style={{ padding: '12px 16px', color: '#15803D', fontWeight: 600 }}>{h.deliveryConfirmation}</td>
-                    <td style={{ padding: '12px 16px', color: '#334155' }}>{h.customerResponse}</td>
-                  </tr>
-                ));
+                return rows.map((h) => {
+                  const confUpper = String(h.deliveryConfirmation || h.status || '').toUpperCase();
+                  const confColor =
+                    confUpper.includes('FAIL') || confUpper.includes('ERROR')
+                      ? '#B91C1C'
+                      : confUpper.includes('PEND')
+                        ? '#B45309'
+                        : '#15803D';
+                  return (
+                    <tr key={h.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>{h.id}</td>
+                      <td style={{ padding: '12px 16px', color: '#64748B', whiteSpace: 'nowrap' }}>{h.timestamp}</td>
+                      <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>{h.recipient}</td>
+                      <td style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 10px', borderRadius: 9999, background: '#EEF2FF', color: '#0F172A' }}>{h.channel}</span>
+                        <span style={{ fontSize: 11, color: '#64748B', display: 'block', marginTop: 2 }}>{h.status || 'SENT'}</span>
+                      </td>
+                      <td style={{ padding: '12px 16px', color: confColor, fontWeight: 700, whiteSpace: 'nowrap' }}>{h.deliveryConfirmation}</td>
+                      <td style={{ padding: '12px 16px', color: '#334155' }}>{h.customerResponse}</td>
+                    </tr>
+                  );
+                });
               })()}
             </tbody>
           </table>
