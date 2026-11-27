@@ -55,8 +55,6 @@ export default function Login({ onLoginSuccess }) {
   const { login, loginWithSsoCallback, initializeAdmin } = useAuth();
   const [ssoProviders, setSsoProviders] = useState([
     { provider: 'google', display_name: 'Google', configured: false },
-    { provider: 'microsoft', display_name: 'Microsoft', configured: false },
-    { provider: 'github', display_name: 'GitHub', configured: false },
   ]);
   const [ssoLoadingProvider, setSsoLoadingProvider] = useState(null);
 
@@ -149,7 +147,10 @@ export default function Login({ onLoginSuccess }) {
     let active = true;
     api.getSsoProviders().then((res) => {
       if (active && res.ok && Array.isArray(res.data?.data)) {
-        setSsoProviders(res.data.data);
+        const googleOnly = res.data.data.filter((p) => p.provider === 'google');
+        if (googleOnly.length > 0) {
+          setSsoProviders(googleOnly);
+        }
       }
     });
 
@@ -974,90 +975,77 @@ export default function Login({ onLoginSuccess }) {
                   {!loading && <ArrowRight size={15} />}
                 </button>
 
-                {/* Customer Portal SSO (Google / Microsoft / GitHub) */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px' }}>
+                {/* Google SSO */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
                   <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
-                  <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>Customer Portal SSO</span>
-                  <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                  {ssoProviders.map((p) => {
-                    const isBusy = ssoLoadingProvider === p.provider;
-                    return (
-                      <button
-                        key={p.provider}
-                        type="button"
-                        disabled={!!ssoLoadingProvider || loading}
-                        onClick={() => handleCustomerSsoStart(p.provider)}
-                        title={`Sign in as Customer via ${p.display_name}`}
-                        style={{
-                          height: '40px',
-                          borderRadius: '9999px',
-                          backgroundColor: '#FFFFFF',
-                          border: '1.5px solid #CBD5E1',
-                          color: '#0F172A',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          cursor: ssoLoadingProvider || loading ? 'not-allowed' : 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '6px',
-                          transition: 'all 0.15s ease',
-                        }}
-                      >
-                        <span>{isBusy ? 'Connecting...' : p.display_name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Subtle Divider & Internal Provisioning Note */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '4px' }}>
-                  <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
-                  <span style={{ fontSize: '11px', color: '#94A3B8', fontWeight: 500 }}>Enterprise Access</span>
+                  <span style={{ fontSize: '11px', color: '#94A3B8', fontWeight: 500 }}>or</span>
                   <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
                 </div>
 
-                <div
-                  style={{
-                    backgroundColor: '#F8FAFC',
-                    borderRadius: '14px',
-                    border: '1px solid #E2E8F0',
-                    padding: '10px 14px',
-                    fontSize: '11.5px',
-                    color: '#64748B',
-                    lineHeight: 1.45,
-                    textAlign: 'center',
-                  }}
-                >
-                  Operator accounts are provisioned internally by a System Administrator inside{' '}
-                  <strong style={{ color: '#0F172A' }}>User &amp; Access</strong>.
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {ssoProviders
+                    .filter((p) => p.provider === 'google')
+                    .map((p) => {
+                      const isBusy = ssoLoadingProvider === p.provider;
+                      return (
+                        <button
+                          key={p.provider}
+                          type="button"
+                          disabled={!!ssoLoadingProvider || loading}
+                          onClick={() => handleCustomerSsoStart(p.provider)}
+                          title="Continue with Google"
+                          style={{
+                            width: '100%',
+                            height: '44px',
+                            borderRadius: '9999px',
+                            backgroundColor: '#FFFFFF',
+                            border: '1.5px solid #CBD5E1',
+                            color: '#0F172A',
+                            fontSize: '13px',
+                            fontWeight: 600,
+                            cursor: ssoLoadingProvider || loading ? 'not-allowed' : 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '10px',
+                            transition: 'all 0.15s ease',
+                          }}
+                          onMouseEnter={(e) => {
+                            if (!ssoLoadingProvider && !loading) {
+                              e.currentTarget.style.backgroundColor = '#F8FAFC';
+                              e.currentTarget.style.borderColor = '#94A3B8';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.backgroundColor = '#FFFFFF';
+                            e.currentTarget.style.borderColor = '#CBD5E1';
+                          }}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="#4285F4"
+                              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                            />
+                            <path
+                              fill="#34A853"
+                              d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.09.73-2.49 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.04 21.15 7.21 24 12 24Z"
+                            />
+                            <path
+                              fill="#FBBC05"
+                              d="M5.03 14.02A7.18 7.18 0 0 1 4.65 12c0-.7.13-1.38.38-2.02V6.84H1.03A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.03 5.16l4-3.14Z"
+                            />
+                            <path
+                              fill="#EA4335"
+                              d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.04 2.85 1.03 6.84l4 3.14c.98-2.94 3.73-5.23 6.97-5.23Z"
+                            />
+                          </svg>
+                          <span>{isBusy ? 'Connecting...' : 'Continue with Google'}</span>
+                        </button>
+                      );
+                    })}
                 </div>
               </form>
             )}
-
-            {/* Security Footer */}
-            <div
-              style={{
-                marginTop: '20px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '10px',
-                fontSize: '10.5px',
-                color: '#94A3B8',
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <KeyRound size={11} /> RS256 JWT
-              </span>
-              <span>•</span>
-              <span>Argon2id Hash</span>
-              <span>•</span>
-              <span>PostgreSQL RBAC</span>
-            </div>
           </div>
         </div>
 

@@ -36,7 +36,8 @@ from app.modules.roles.models import Role
 
 logger = get_logger("control_tower.sso")
 
-SUPPORTED_SSO_PROVIDERS = ("google", "microsoft", "github")
+# Disabled for now: "microsoft", "github"
+SUPPORTED_SSO_PROVIDERS = ("google",)
 ALLOWED_OIDC_ALGORITHMS = ["RS256"]
 
 
