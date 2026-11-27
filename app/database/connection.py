@@ -33,6 +33,7 @@ is_testing = "pytest" in sys.modules or settings.ENVIRONMENT.lower() in ("test",
 
 def _build_engine_from_config(cfg: Dict[str, Any]) -> AsyncEngine:
     """Create an AsyncEngine from a validated runtime database config dict."""
+    db_type = str(cfg.get("db_type") or "postgresql").lower()
     engine_kwargs: Dict[str, Any] = {
         "echo": settings.DEBUG,
         "future": True,
@@ -41,14 +42,14 @@ def _build_engine_from_config(cfg: Dict[str, Any]) -> AsyncEngine:
     if connect_args:
         engine_kwargs["connect_args"] = connect_args
 
-    if is_testing:
+    if is_testing or db_type == "sqlite":
         engine_kwargs["poolclass"] = NullPool
     else:
         engine_kwargs.update(
             {
                 "poolclass": AsyncAdaptedQueuePool,
                 "pool_size": int(cfg.get("pool_size") or settings.DATABASE_POOL_SIZE),
-                "max_overflow": int(cfg.get("max_overflow") or settings.DATABASE_MAX_OVERFLOW),
+                "max_overflow": int(cfg.get("max_overflow") if cfg.get("max_overflow") is not None else settings.DATABASE_MAX_OVERFLOW),
                 "pool_timeout": int(cfg.get("pool_timeout") or settings.DATABASE_POOL_TIMEOUT),
                 "pool_pre_ping": True,
             }

@@ -15,15 +15,16 @@ from sqlalchemy import (
     Sequence,
     String,
     Text,
+    Uuid,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, UUIDPrimaryKeyMixin
 from app.modules.authentication.models import User
 
 # Sequence for strict monotonically increasing audit numbers
-audit_seq = Sequence("audit_sequence_num", start=1, increment=1)
+audit_seq = Sequence("audit_sequence_num", start=1, increment=1, optional=True)
 
 
 class SystemAuditLog(Base, UUIDPrimaryKeyMixin):
@@ -41,7 +42,7 @@ class SystemAuditLog(Base, UUIDPrimaryKeyMixin):
         comment="Monotonically increasing sequence number",
     )
     actor_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True),
+        Uuid(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
         index=True,

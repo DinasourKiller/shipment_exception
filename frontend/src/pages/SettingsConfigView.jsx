@@ -506,6 +506,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
 
   // DATABASE CONFIGURATION STATE (System Admin Only - Encrypted at Rest)
   const [dbConfig, setDbConfig] = useState({
+    db_type: 'postgresql',
     host: '',
     port: 5432,
     database: '',
@@ -517,6 +518,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     max_overflow: 20,
     pool_timeout: 30,
     ssl_mode: 'prefer',
+    migrate_data: true,
     source: 'env',
     connected: false,
   });
@@ -534,6 +536,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
       if (res.ok && res.data?.data) {
         const d = res.data.data;
         setDbConfig({
+          db_type: d.db_type || 'postgresql',
           host: d.host || '',
           port: d.port || 5432,
           database: d.database || '',
@@ -545,6 +548,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
           max_overflow: d.max_overflow ?? 20,
           pool_timeout: d.pool_timeout ?? 30,
           ssl_mode: d.ssl_mode || 'prefer',
+          migrate_data: true,
           source: d.source || 'env',
           connected: !!d.connected,
         });
@@ -563,16 +567,18 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
   }, [isSystemAdmin]);
 
   const buildDbPayload = () => ({
-    host: dbConfig.host.trim(),
-    port: parseInt(dbConfig.port, 10) || 5432,
+    db_type: dbConfig.db_type || 'postgresql',
+    host: dbConfig.db_type === 'sqlite' ? '' : dbConfig.host.trim(),
+    port: parseInt(dbConfig.port, 10) || (dbConfig.db_type === 'mysql' ? 3306 : 5432),
     database: dbConfig.database.trim(),
     schema_name: dbConfig.schema_name.trim() || 'public',
-    username: dbConfig.username.trim(),
+    username: dbConfig.db_type === 'sqlite' ? '' : dbConfig.username.trim(),
     password: dbConfig.password ? dbConfig.password : null,
     pool_size: parseInt(dbConfig.pool_size, 10) || 10,
     max_overflow: parseInt(dbConfig.max_overflow, 10) ?? 20,
     pool_timeout: parseInt(dbConfig.pool_timeout, 10) || 30,
     ssl_mode: dbConfig.ssl_mode || 'prefer',
+    migrate_data: !!dbConfig.migrate_data,
   });
 
   const handleTestDatabaseConfig = async () => {
@@ -606,6 +612,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         const d = res.data.data;
         setDbConfig((prev) => ({
           ...prev,
+          db_type: d.db_type || prev.db_type,
           host: d.host,
           port: d.port,
           database: d.database,
@@ -1454,174 +1461,248 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               </div>
             ) : (
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.5fr 1fr', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: dbConfig.db_type === 'sqlite' ? '1fr 2fr' : '1.2fr 1.8fr 0.8fr 1.4fr 1fr', gap: 12 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      PostgreSQL Host *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. localhost or db.internal"
-                      value={dbConfig.host}
-                      onChange={(e) => setDbConfig({ ...dbConfig, host: e.target.value })}
-                      style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      Port *
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min="1"
-                      max="65535"
-                      value={dbConfig.port}
-                      onChange={(e) => setDbConfig({ ...dbConfig, port: e.target.value })}
-                      style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      Database Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="shipment_control_tower"
-                      value={dbConfig.database}
-                      onChange={(e) => setDbConfig({ ...dbConfig, database: e.target.value })}
-                      style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      Schema
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="public"
-                      value={dbConfig.schema_name}
-                      onChange={(e) => setDbConfig({ ...dbConfig, schema_name: e.target.value })}
-                      style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginTop: 14 }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      Database Username *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      autoComplete="off"
-                      value={dbConfig.username}
-                      onChange={(e) => setDbConfig({ ...dbConfig, username: e.target.value })}
-                      style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      Database Password {dbConfig.password_configured ? '(Configured)' : '*'}
-                    </label>
-                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                      <input
-                        type={showDbPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        placeholder={dbConfig.password_configured ? '•••••••• (leave blank to keep current)' : 'Enter PostgreSQL password'}
-                        value={dbConfig.password}
-                        onChange={(e) => setDbConfig({ ...dbConfig, password: e.target.value })}
-                        style={{ width: '100%', height: 38, padding: '0 38px 0 12px', fontSize: 12.5 }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowDbPassword((v) => !v)}
-                        title={showDbPassword ? 'Hide password' : 'Show password'}
-                        style={{
-                          position: 'absolute',
-                          right: 8,
-                          background: 'transparent',
-                          border: 'none',
-                          color: '#64748B',
-                          cursor: 'pointer',
-                          padding: 4,
-                          display: 'flex',
-                          alignItems: 'center',
-                        }}
-                      >
-                        {showDbPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      TLS / SSL Mode
+                      Database Engine *
                     </label>
                     <select
-                      value={dbConfig.ssl_mode}
-                      onChange={(e) => setDbConfig({ ...dbConfig, ssl_mode: e.target.value })}
+                      value={dbConfig.db_type}
+                      onChange={(e) => {
+                        const nextType = e.target.value;
+                        setDbConfig((prev) => ({
+                          ...prev,
+                          db_type: nextType,
+                          port: nextType === 'mysql' ? 3306 : 5432,
+                          database: nextType === 'sqlite' && (!prev.database || !prev.database.endsWith('.db')) ? 'data/control_tower.db' : prev.database,
+                        }));
+                      }}
                       style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
                     >
-                      <option value="disable">disable (Local Dev Only)</option>
-                      <option value="prefer">prefer (Opportunistic TLS)</option>
-                      <option value="require">require (Encrypted TLS)</option>
-                      <option value="verify-ca">verify-ca (Verify Certificate Authority)</option>
-                      <option value="verify-full">verify-full (Strict Host + CA)</option>
+                      <option value="postgresql">PostgreSQL (asyncpg)</option>
+                      <option value="sqlite">SQLite (aiosqlite)</option>
+                      <option value="mysql">MySQL / MariaDB (aiomysql)</option>
                     </select>
                   </div>
+
+                  {dbConfig.db_type === 'sqlite' ? (
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                        SQLite Database File Path *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. data/control_tower.db"
+                        value={dbConfig.database}
+                        onChange={(e) => setDbConfig({ ...dbConfig, database: e.target.value })}
+                        style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Database Host *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. localhost or db.internal"
+                          value={dbConfig.host}
+                          onChange={(e) => setDbConfig({ ...dbConfig, host: e.target.value })}
+                          style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Port *
+                        </label>
+                        <input
+                          type="number"
+                          required
+                          min="1"
+                          max="65535"
+                          value={dbConfig.port}
+                          onChange={(e) => setDbConfig({ ...dbConfig, port: e.target.value })}
+                          style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Database Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="shipment_control_tower"
+                          value={dbConfig.database}
+                          onChange={(e) => setDbConfig({ ...dbConfig, database: e.target.value })}
+                          style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Schema
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="public"
+                          disabled={dbConfig.db_type !== 'postgresql'}
+                          value={dbConfig.schema_name}
+                          onChange={(e) => setDbConfig({ ...dbConfig, schema_name: e.target.value })}
+                          style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 14 }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      Pool Size
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="100"
-                      value={dbConfig.pool_size}
-                      onChange={(e) => setDbConfig({ ...dbConfig, pool_size: e.target.value })}
-                      style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
-                    />
-                  </div>
+                {dbConfig.db_type !== 'sqlite' && (
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginTop: 14 }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Database Username *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          autoComplete="off"
+                          value={dbConfig.username}
+                          onChange={(e) => setDbConfig({ ...dbConfig, username: e.target.value })}
+                          style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                        />
+                      </div>
 
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      Max Overflow
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="200"
-                      value={dbConfig.max_overflow}
-                      onChange={(e) => setDbConfig({ ...dbConfig, max_overflow: e.target.value })}
-                      style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
-                    />
-                  </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Database Password {dbConfig.password_configured ? '(Configured)' : '*'}
+                        </label>
+                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                          <input
+                            type={showDbPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            placeholder={dbConfig.password_configured ? '•••••••• (leave blank to keep current)' : 'Enter database password'}
+                            value={dbConfig.password}
+                            onChange={(e) => setDbConfig({ ...dbConfig, password: e.target.value })}
+                            style={{ width: '100%', height: 38, padding: '0 38px 0 12px', fontSize: 12.5 }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowDbPassword((v) => !v)}
+                            title={showDbPassword ? 'Hide password' : 'Show password'}
+                            style={{
+                              position: 'absolute',
+                              right: 8,
+                              background: 'transparent',
+                              border: 'none',
+                              color: '#64748B',
+                              cursor: 'pointer',
+                              padding: 4,
+                              display: 'flex',
+                              alignItems: 'center',
+                            }}
+                          >
+                            {showDbPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                          </button>
+                        </div>
+                      </div>
 
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          TLS / SSL Mode
+                        </label>
+                        <select
+                          value={dbConfig.ssl_mode}
+                          onChange={(e) => setDbConfig({ ...dbConfig, ssl_mode: e.target.value })}
+                          style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                        >
+                          <option value="disable">disable (Local Dev Only)</option>
+                          <option value="prefer">prefer (Opportunistic TLS)</option>
+                          <option value="require">require (Encrypted TLS)</option>
+                          <option value="verify-ca">verify-ca (Verify Certificate Authority)</option>
+                          <option value="verify-full">verify-full (Strict Host + CA)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 14 }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Pool Size
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="100"
+                          value={dbConfig.pool_size}
+                          onChange={(e) => setDbConfig({ ...dbConfig, pool_size: e.target.value })}
+                          style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Max Overflow
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="200"
+                          value={dbConfig.max_overflow}
+                          onChange={(e) => setDbConfig({ ...dbConfig, max_overflow: e.target.value })}
+                          style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Pool Timeout (Seconds)
+                        </label>
+                        <input
+                          type="number"
+                          min="5"
+                          max="120"
+                          value={dbConfig.pool_timeout}
+                          onChange={(e) => setDbConfig({ ...dbConfig, pool_timeout: e.target.value })}
+                          style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <label
+                  style={{
+                    marginTop: 14,
+                    padding: '10px 14px',
+                    borderRadius: 12,
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E8F0',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={!!dbConfig.migrate_data}
+                    onChange={(e) => setDbConfig({ ...dbConfig, migrate_data: e.target.checked })}
+                  />
                   <div>
-                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                      Pool Timeout (Seconds)
-                    </label>
-                    <input
-                      type="number"
-                      min="5"
-                      max="120"
-                      value={dbConfig.pool_timeout}
-                      onChange={(e) => setDbConfig({ ...dbConfig, pool_timeout: e.target.value })}
-                      style={{ width: '100%', height: 38, padding: '0 12px', fontSize: 12.5 }}
-                    />
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>
+                      Automatically initialize schema &amp; migrate existing data when switching databases
+                    </div>
+                    <div style={{ fontSize: 11, color: '#64748B' }}>
+                      Creates all application tables in the target database and copies existing records in foreign-key topological order before switching.
+                    </div>
                   </div>
-                </div>
+                </label>
 
                 {dbTestResult && (
                   <div

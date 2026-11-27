@@ -7,9 +7,24 @@ Provides UUID primary keys and timezone-aware UTC audit timestamps.
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict
-from sqlalchemy import DateTime
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import DateTime, Uuid
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
+from sqlalchemy.sql.functions import next_value
+
+
+@compiles(JSONB, "sqlite")
+@compiles(JSONB, "mysql")
+def _compile_jsonb_fallback(element, compiler, **kw) -> str:
+    """Render PostgreSQL JSONB columns as standard JSON on SQLite and MySQL."""
+    return "JSON"
+
+
+@compiles(next_value, "sqlite")
+def _compile_next_value_sqlite(element, compiler, **kw) -> str:
+    """Fallback default for Sequence.next_value() when compiling DDL on SQLite."""
+    return "0"
 
 
 class Base(DeclarativeBase):
@@ -32,7 +47,7 @@ class UUIDPrimaryKeyMixin:
     """Mixin providing UUID v4 primary key."""
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
+        Uuid(as_uuid=True),
         primary_key=True,
         default=uuid.uuid4,
         index=True,
