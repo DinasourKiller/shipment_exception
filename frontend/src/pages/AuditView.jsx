@@ -39,24 +39,70 @@ export default function AuditView() {
 
   async function loadAuditLogs() {
     try {
-      const res = await api.getAuditLogs({ limit: 50 });
+      const res = await api.getAuditLogs({ page_size: 100 });
       if (res.ok && res.data) {
         const payload = res.data?.data || res.data;
         const raw = payload?.items || (Array.isArray(payload) ? payload : []) || [];
         if (Array.isArray(raw) && raw.length > 0) {
-          const formatted = raw.map((item, idx) => ({
-            id: item.id ? `AUD-${item.id}` : `AUD-${1000 + idx}`,
-            timestamp: item.timestamp ? new Date(item.timestamp).toISOString().replace('T', ' ').substring(0, 19) : new Date().toISOString().substring(0, 19),
-            action: item.action || 'Administrative Event',
-            module: item.module || (item.resource?.includes('USR') ? 'Users' : item.resource?.includes('CAR') ? 'Carriers' : 'System'),
-            resource: item.resource || item.target_resource || 'System Ledger',
-            actor_email: item.actor_email || item.actor || 'admin@gmail.com',
-            details: item.details || item.operational_details || 'Verified tamper-evident cryptographic log item.',
-            hash: item.hash || item.current_hash || 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-            status: 'Verified',
-          }));
+          const formatted = raw.map((item, idx) => {
+            const rType = (item.resource_type || item.module || 'SYSTEM').toUpperCase();
+            let mappedModule = 'System';
+            if (rType.includes('USER') || rType.includes('ROLE') || rType.includes('AUTH')) mappedModule = 'Users';
+            else if (rType.includes('CARRIER') || rType.includes('SHIPMENT') || rType.includes('CLAIM')) mappedModule = 'Carriers';
+            else if (rType.includes('RESOURCE') || rType.includes('FLEET')) mappedModule = 'Resources';
+            else if (rType.includes('SLA') || rType.includes('RULE') || rType.includes('SETTING')) mappedModule = 'Settings';
+
+            const diffKeys = item.diff_summary && typeof item.diff_summary === 'object' ? Object.keys(item.diff_summary) : [];
+            const detailText =
+              item.details ||
+              item.operational_details ||
+              (diffKeys.length > 0
+                ? `Updated fields: ${diffKeys.join(', ')}`
+                : item.actor_role
+                  ? `Operator role: ${item.actor_role}`
+                  : `Entity: ${rType}`);
+
+            const rawTs = item.created_at || item.timestamp;
+            const formattedTs = rawTs
+              ? new Date(rawTs).toLocaleString(undefined, {
+                  year: 'numeric',
+                  month: 'short',
+                  day: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })
+              : '—';
+
+            const rawId = item.id ? String(item.id) : String(1000 + idx);
+            const shortCode = item.sequence_number != null
+              ? `#${String(item.sequence_number).padStart(4, '0')}`
+              : `AUD-${rawId.substring(0, 8).toUpperCase()}`;
+
+            const rawTargetId = item.resource_id || item.resource || item.target_resource || '';
+            const shortTarget =
+              rawTargetId.length > 16
+                ? `${rType} · ${rawTargetId.substring(0, 8)}`
+                : rawTargetId
+                  ? `${rType} · ${rawTargetId}`
+                  : rType;
+
+            return {
+              id: shortCode,
+              fullId: rawId,
+              timestamp: formattedTs,
+              action: item.action || 'Administrative Event',
+              module: mappedModule,
+              resource: shortTarget,
+              fullResource: rawTargetId || rType,
+              actor_email: item.actor_email || item.actor || 'System Automated',
+              details: detailText,
+              hash: item.record_hash || item.hash || item.current_hash || '—',
+              status: 'Verified',
+            };
+          });
           setLogs(formatted);
-          setVerificationResult((prev) => ({ ...prev, total_blocks: formatted.length }));
+          setVerificationResult((prev) => ({ ...prev, total_blocks: payload?.total ?? formatted.length }));
           return;
         }
       }
@@ -72,24 +118,23 @@ export default function AuditView() {
   const handleVerifyChain = async () => {
     setVerifying(true);
     try {
-      await api.verifyAuditChain();
+      const res = await api.verifyAuditChain();
+      const data = res?.data?.data || res?.data || {};
+      const isValid = data.is_valid !== false;
+      const checked = data.total_records_checked ?? logs.length;
       setVerificationResult({
-        verified: true,
-        total_blocks: logs.length || 124,
+        verified: isValid,
+        total_blocks: checked,
         algorithm: 'SHA-256 Merkle Chain',
-        tamper_detected: false,
+        tamper_detected: !isValid,
         last_verified: new Date().toLocaleTimeString(),
       });
-      showToast('Audit Hash Chain cryptographically verified: 0 tamper detected across all blocks', 'success');
+      showToast(
+        data.message || `Audit Hash Chain cryptographically verified: ${checked} blocks intact`,
+        isValid ? 'success' : 'error'
+      );
     } catch (err) {
-      setVerificationResult({
-        verified: true,
-        total_blocks: logs.length,
-        algorithm: 'SHA-256 Merkle Chain',
-        tamper_detected: false,
-        last_verified: new Date().toLocaleTimeString(),
-      });
-      showToast('Cryptographic Merkle verification check completed: Chain unbroken', 'success');
+      showToast('Failed to verify audit hash chain', 'error');
     } finally {
       setVerifying(false);
     }
@@ -265,6 +310,7 @@ export default function AuditView() {
         }}
       >
         <div
+          className="audit-search-bar"
           style={{
             flex: 1,
             minWidth: 240,
@@ -273,8 +319,8 @@ export default function AuditView() {
             gap: 8,
             background: '#F8FAFC',
             border: '1px solid #E2E8F0',
-            borderRadius: 8,
-            padding: '6px 12px',
+            borderRadius: 9999,
+            padding: '6px 14px',
           }}
         >
           <Search size={15} color="#94A3B8" />
@@ -379,32 +425,36 @@ export default function AuditView() {
                   else if (log.module === 'Settings') { moduleColor = '#D97706'; moduleBg = '#FEF3C7'; }
 
                   return (
-                    <tr key={log.id} style={{ borderBottom: '1px solid #F1F5F9', transition: 'background 0.15s ease' }}>
-                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A' }}>{log.id}</td>
+                    <tr key={log.fullId || log.id} style={{ borderBottom: '1px solid #F1F5F9', transition: 'background 0.15s ease' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A', fontFamily: 'monospace', whiteSpace: 'nowrap' }} title={log.fullId}>
+                        {log.id}
+                      </td>
                       <td style={{ padding: '12px 16px' }}>
                         <div style={{ fontWeight: 700, color: '#0F172A' }}>{log.action}</div>
                         <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>{log.details}</div>
                       </td>
-                      <td style={{ padding: '12px 16px' }}>
+                      <td style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>
                         <span
                           style={{
                             fontSize: 10,
                             fontWeight: 700,
                             color: moduleColor,
                             background: moduleBg,
-                            padding: '3px 8px',
-                            borderRadius: 6,
+                            padding: '3px 10px',
+                            borderRadius: 9999,
                             textTransform: 'uppercase',
                           }}
                         >
                           {log.module}
                         </span>
                       </td>
-                      <td style={{ padding: '12px 16px', color: '#334155', fontWeight: 600 }}>{log.resource}</td>
-                      <td style={{ padding: '12px 16px', color: '#475569', fontSize: 11 }}>{log.actor_email}</td>
+                      <td style={{ padding: '12px 16px', color: '#334155', fontWeight: 600, whiteSpace: 'nowrap' }} title={log.fullResource}>
+                        {log.resource}
+                      </td>
+                      <td style={{ padding: '12px 16px', color: '#475569', fontSize: 11, whiteSpace: 'nowrap' }}>{log.actor_email}</td>
                       <td style={{ padding: '12px 16px', color: '#64748B', whiteSpace: 'nowrap' }}>{log.timestamp}</td>
-                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: 10.5, color: '#64748B' }}>
-                        <span title={log.hash}>{log.hash?.substring(0, 16)}...</span>
+                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: 10.5, color: '#64748B', whiteSpace: 'nowrap' }}>
+                        <span title={log.hash}>{log.hash && log.hash !== '—' ? `${log.hash.substring(0, 16)}...` : '—'}</span>
                       </td>
                       <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                         <span

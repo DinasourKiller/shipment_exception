@@ -117,7 +117,9 @@ main button:not(.search-clear-btn):not(.leaflet-control-zoom-in):not(.leaflet-co
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .global-search-bar input,
-:root:not([data-theme="dark"]):not([data-theme="midnight"]) .global-search-bar input:focus {
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .global-search-bar input:focus,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .audit-search-bar input,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .audit-search-bar input:focus {
   border: none !important;
   box-shadow: none !important;
   background-color: transparent !important;
