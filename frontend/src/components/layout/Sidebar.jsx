@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import Modal from '../common/Modal';
 import api from '../../services/api';
 import {
   LayoutDashboard,
@@ -32,13 +34,122 @@ import {
   Settings,
   Database,
   ChevronDown,
+  KeyRound,
+  Eye,
+  EyeOff,
+  ShieldAlert,
 } from 'lucide-react';
 
 export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggleCollapse }) {
   const { user, role, logout } = useAuth();
+  const { showToast } = useToast();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [configSectionOpen, setConfigSectionOpen] = useState(true);
   const [openExceptionsCount, setOpenExceptionsCount] = useState(null);
+
+  // Change Password + Human Verification (CAPTCHA) Modal State
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [captchaData, setCaptchaData] = useState({ captcha_id: '', svg_data_uri: '' });
+  const [captchaLoading, setCaptchaLoading] = useState(false);
+  const [pwdForm, setPwdForm] = useState({
+    captcha_answer: '',
+    current_password: '',
+    new_password: '',
+    confirm_password: '',
+  });
+  const [pwdError, setPwdError] = useState('');
+  const [pwdSubmitting, setPwdSubmitting] = useState(false);
+  const [showCurrentPwd, setShowCurrentPwd] = useState(false);
+  const [showNewPwd, setShowNewPwd] = useState(false);
+
+  const loadCaptcha = async () => {
+    setCaptchaLoading(true);
+    try {
+      const res = await api.getChangePasswordCaptcha();
+      if (res.ok && res.data?.data) {
+        setCaptchaData(res.data.data);
+      } else {
+        setPwdError('Unable to load human verification CAPTCHA.');
+      }
+    } catch {
+      setPwdError('Network error loading CAPTCHA.');
+    } finally {
+      setCaptchaLoading(false);
+    }
+  };
+
+  const openChangePasswordModal = () => {
+    setProfileDropdownOpen(false);
+    setPwdError('');
+    setPwdForm({
+      captcha_answer: '',
+      current_password: '',
+      new_password: '',
+      confirm_password: '',
+    });
+    setShowCurrentPwd(false);
+    setShowNewPwd(false);
+    setPwdModalOpen(true);
+    loadCaptcha();
+  };
+
+  const handleChangePasswordSubmit = async (e) => {
+    e.preventDefault();
+    setPwdError('');
+
+    if (!pwdForm.captcha_answer.trim()) {
+      setPwdError('Please complete the human verification CAPTCHA first.');
+      return;
+    }
+    if (!pwdForm.current_password) {
+      setPwdError('Please enter your current password.');
+      return;
+    }
+    const np = pwdForm.new_password || '';
+    if (
+      np.length < 8 ||
+      !/[A-Z]/.test(np) ||
+      !/[a-z]/.test(np) ||
+      !/\d/.test(np) ||
+      !/[^A-Za-z0-9]/.test(np)
+    ) {
+      setPwdError('New password must be 8+ characters with uppercase, lowercase, number, and symbol.');
+      return;
+    }
+    if (np !== pwdForm.confirm_password) {
+      setPwdError('New password and confirmation do not match.');
+      return;
+    }
+    if (np === pwdForm.current_password) {
+      setPwdError('New password must be different from your current password.');
+      return;
+    }
+
+    setPwdSubmitting(true);
+    try {
+      const res = await api.changePassword({
+        current_password: pwdForm.current_password,
+        new_password: np,
+        captcha_id: captchaData.captcha_id,
+        captcha_answer: pwdForm.captcha_answer.trim().toUpperCase(),
+      });
+      if (res.ok) {
+        setPwdModalOpen(false);
+        showToast('Password changed successfully! Please sign in with your new password.', 'success');
+        logout();
+      } else {
+        const msg = res.data?.error?.message || res.data?.detail || 'Failed to change password.';
+        setPwdError(msg);
+        setPwdForm((prev) => ({ ...prev, captcha_answer: '' }));
+        loadCaptcha();
+      }
+    } catch {
+      setPwdError('Network error updating password.');
+      loadCaptcha();
+    } finally {
+      setPwdSubmitting(false);
+    }
+  };
 
   // Dynamic fetch of live open exceptions count from PostgreSQL
   useEffect(() => {
@@ -333,6 +444,29 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
           </div>
           <button
             type="button"
+            onClick={openChangePasswordModal}
+            style={{
+              width: '100%',
+              padding: '7px 0',
+              border: '1px solid #CBD5E1',
+              backgroundColor: '#F8FAFC',
+              color: '#0F172A',
+              borderRadius: '6px',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              marginBottom: '8px',
+            }}
+          >
+            <KeyRound size={13} />
+            <span>Change Password</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setProfileDropdownOpen(false);
               logout();
@@ -390,6 +524,159 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
           </button>
         </div>
       </div>
+
+      {/* Change Password & Human Verification (CAPTCHA) Modal */}
+      {pwdModalOpen && (
+        <Modal
+          isOpen={pwdModalOpen}
+          onClose={() => !pwdSubmitting && setPwdModalOpen(false)}
+          title="Change Account Password"
+          maxWidth={440}
+        >
+          <form noValidate onSubmit={handleChangePasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: 12, color: '#475569' }}>
+              Signed in as <strong style={{ color: '#0F172A' }}>{user?.email}</strong> ({user?.role || role}). Complete human verification below before updating your password.
+            </div>
+
+            {pwdError && (
+              <div style={{ padding: '9px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#B91C1C', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ShieldAlert size={15} style={{ flexShrink: 0 }} />
+                <span>{pwdError}</span>
+              </div>
+            )}
+
+            {/* Step 1: Human Verification CAPTCHA */}
+            <div style={{ padding: '12px', borderRadius: 10, background: '#F8FAFC', border: '1px solid #CBD5E1' }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#0F172A', marginBottom: 8 }}>
+                1. Human Verification (CAPTCHA) *
+              </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                {captchaData.svg_data_uri ? (
+                  <img
+                    src={captchaData.svg_data_uri}
+                    alt="Human Verification CAPTCHA"
+                    style={{ height: 48, borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF' }}
+                  />
+                ) : (
+                  <div style={{ width: 200, height: 48, borderRadius: 8, border: '1px solid #CBD5E1', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11.5, color: '#64748B', background: '#FFFFFF' }}>
+                    {captchaLoading ? 'Loading CAPTCHA...' : 'Unavailable'}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={loadCaptcha}
+                  disabled={captchaLoading || pwdSubmitting}
+                  title="Refresh CAPTCHA"
+                  style={{ height: 36, padding: '0 12px', borderRadius: 9999, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
+                >
+                  <RefreshCw size={13} />
+                  <span>Refresh</span>
+                </button>
+              </div>
+              <input
+                type="text"
+                maxLength={10}
+                autoComplete="off"
+                placeholder="Enter the 6 characters shown above"
+                value={pwdForm.captcha_answer}
+                onChange={(e) => {
+                  setPwdForm((prev) => ({ ...prev, captcha_answer: e.target.value.toUpperCase() }));
+                  if (pwdError) setPwdError('');
+                }}
+                style={{ width: '100%', height: 38, padding: '0 14px', fontSize: 13, fontFamily: 'monospace', letterSpacing: '0.15em', boxSizing: 'border-box' }}
+              />
+            </div>
+
+            {/* Step 2: Current & New Password */}
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                2. Current Password *
+              </label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showCurrentPwd ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Enter current password"
+                  value={pwdForm.current_password}
+                  onChange={(e) => {
+                    setPwdForm((prev) => ({ ...prev, current_password: e.target.value }));
+                    if (pwdError) setPwdError('');
+                  }}
+                  style={{ width: '100%', height: 38, padding: '0 38px 0 14px', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPwd((v) => !v)}
+                  style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', display: 'flex' }}
+                >
+                  {showCurrentPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                New Password *
+              </label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showNewPwd ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  placeholder="8+ chars (uppercase, lowercase, number, symbol)"
+                  value={pwdForm.new_password}
+                  onChange={(e) => {
+                    setPwdForm((prev) => ({ ...prev, new_password: e.target.value }));
+                    if (pwdError) setPwdError('');
+                  }}
+                  style={{ width: '100%', height: 38, padding: '0 38px 0 14px', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPwd((v) => !v)}
+                  style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', display: 'flex' }}
+                >
+                  {showNewPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Confirm New Password *
+              </label>
+              <input
+                type={showNewPwd ? 'text' : 'password'}
+                autoComplete="new-password"
+                placeholder="Re-enter new password"
+                value={pwdForm.confirm_password}
+                onChange={(e) => {
+                  setPwdForm((prev) => ({ ...prev, confirm_password: e.target.value }));
+                  if (pwdError) setPwdError('');
+                }}
+                style={{ width: '100%', height: 38, padding: '0 14px', fontSize: 12.5, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
+              <button
+                type="button"
+                disabled={pwdSubmitting}
+                onClick={() => setPwdModalOpen(false)}
+                style={{ padding: '8px 16px', borderRadius: 9999, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 600, color: '#475569', cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={pwdSubmitting}
+                style={{ padding: '8px 18px', borderRadius: 9999, border: 'none', background: pwdSubmitting ? '#64748B' : '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: pwdSubmitting ? 'not-allowed' : 'pointer' }}
+              >
+                {pwdSubmitting ? 'Updating...' : 'Verify & Change Password'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </aside>
   );
 }

@@ -51,6 +51,8 @@ class ChangePasswordRequest(BaseModel):
 
     current_password: str = Field(..., min_length=8, description="Existing plaintext password")
     new_password: str = Field(..., min_length=8, description="New plaintext password (min 8 characters)")
+    captcha_id: str = Field(..., min_length=8, description="Server-issued CAPTCHA challenge ID")
+    captcha_answer: str = Field(..., min_length=4, max_length=12, description="Human verification CAPTCHA code")
 
 
 class ForgotPasswordRequest(BaseModel):

@@ -28,6 +28,7 @@ from app.core.logging import get_correlation_id, get_logger
 from app.core.security import hash_password
 from app.database.connection import get_db_session
 from app.dependencies import get_app_settings, get_auth_service, get_current_user
+from app.modules.authentication.captcha import generate_captcha, verify_captcha
 from app.modules.authentication.models import User
 from app.modules.authentication.schemas import (
     ChangePasswordRequest,
@@ -436,6 +437,22 @@ async def get_me(
     )
 
 
+@router.get(
+    "/captcha",
+    response_model=ApiResponse[dict],
+    summary="Generate human verification CAPTCHA challenge",
+)
+async def get_captcha(
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[dict]:
+    captcha_id, svg_data_uri = generate_captcha(current_user.id)
+    return ApiResponse(
+        success=True,
+        data={"captcha_id": captcha_id, "svg_data_uri": svg_data_uri},
+        correlation_id=get_correlation_id(),
+    )
+
+
 @router.post(
     "/change-password",
     response_model=ApiResponse[MessageResponse],
@@ -448,6 +465,7 @@ async def change_password(
     service: AuthenticationService = Depends(get_auth_service),
     settings: Settings = Depends(get_app_settings),
 ) -> ApiResponse[MessageResponse]:
+    verify_captcha(payload.captcha_id, payload.captcha_answer, current_user.id)
     await service.change_password(
         user_id=current_user.id,
         current_password=payload.current_password,
