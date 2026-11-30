@@ -124,20 +124,12 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       `);
     });
 
-    // Render active shipment corridors (or default corridors if no live shipments)
-    const corridors = shipmentCorridors.length > 0 ? shipmentCorridors : [
-      [[32.7767, -96.797], [34.7465, -92.2896], [35.1495, -90.049]], // I-30 Dallas to Memphis
-      [[35.1495, -90.049], [38.627, -90.1994], [41.8781, -87.6298]], // I-55 Memphis to Chicago
-      [[32.7767, -96.797], [29.7604, -95.3698]], // I-45 Dallas to Houston
-      [[35.1495, -90.049], [33.749, -84.388]], // I-22 / I-20 to Atlanta
-      [[32.7767, -96.797], [39.7392, -104.9903]], // Dallas to Denver
-    ];
-
-    corridors.forEach((poly) => {
+    // Render active shipment corridors strictly from live database shipments (no static fallback)
+    shipmentCorridors.forEach((poly) => {
       L.polyline(poly, {
         color: '#424989',
         weight: 2.5,
-        opacity: 0.7,
+        opacity: 0.75,
         dashArray: '5, 8',
       }).addTo(map);
     });
@@ -159,13 +151,14 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       const isCrit = statusStr === 'DELAYED' || statusStr === 'FAILED' || (meta.temperature_celsius > -18 && meta.temperature_celsius < 0);
       return {
         id: s.id || `TRK-${idx}`,
-        label: `${s.tracking_number || s.order_number || s.external_reference || 'BRG-SHP'} (${meta.cargo_type || s.carrier_name || 'Freight'})`,
+        label: `${s.tracking_number || s.order_number || s.external_reference || 'BRG-SHP'} (${s.carrier_name || s.carrier_code || 'Freight'})`,
+        route: `${s.origin_city || 'Origin'} → ${s.destination_city || 'Destination'}`,
         lat,
         lng,
-        status: isCrit ? 'Critical' : statusStr.includes('TRANSIT') ? 'In Transit' : 'On Schedule',
-        speed: `${52 + (idx % 12)} mph`,
+        status: isCrit ? 'Critical' : statusStr.includes('TRANSIT') ? 'In Transit' : (s.status || 'Scheduled'),
+        speed: meta.speed_mph ? `${meta.speed_mph} mph` : 'Awaiting GPS ping',
         temp: meta.temperature_celsius !== undefined ? `${meta.temperature_celsius}°C` : 'Ambient',
-        driver: meta.driver_name || s.carrier_name || 'Active Carrier Driver',
+        driver: meta.driver_name || 'Pending Dispatch',
       };
     });
 
@@ -189,12 +182,13 @@ export default function LiveMap({ height = '420px', interactive = true, selected
 
       const marker = L.marker([v.lat, v.lng], { icon: truckIcon }).addTo(map);
       marker.bindPopup(`
-        <div style="padding: 6px; font-family: 'Plus Jakarta Sans', sans-serif; min-width: 170px;">
+        <div style="padding: 6px; font-family: 'Plus Jakarta Sans', sans-serif; min-width: 180px;">
           <div style="font-weight: 700; font-size: 13px; color: #0F172A; margin-bottom: 4px;">${v.label}</div>
+          <div style="font-size: 11px; color: #475569; margin-bottom: 2px;">Route: <strong>${v.route}</strong></div>
           <div style="font-size: 11px; margin-bottom: 2px;">Status: <span style="font-weight: 600; color: ${bgColor}">${v.status}</span></div>
-          <div style="font-size: 11px; color: #475569;">Speed: <strong>${v.speed}</strong></div>
+          <div style="font-size: 11px; color: #475569;">Telemetry: <strong>${v.speed}</strong></div>
           <div style="font-size: 11px; color: #475569;">Cargo Temp: <strong style="color: ${v.temp.startsWith('-') ? '#1D4ED8' : '#334155'}">${v.temp}</strong></div>
-          <div style="font-size: 11px; color: #475569;">Operator: ${v.driver}</div>
+          <div style="font-size: 11px; color: #475569;">Driver: ${v.driver}</div>
         </div>
       `);
     });
