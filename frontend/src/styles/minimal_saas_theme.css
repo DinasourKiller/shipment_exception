@@ -333,3 +333,71 @@ html[data-theme="dark"] .app-topbar button,
 html[data-theme="midnight"] .app-topbar button {
   color: #E2E8F0 !important;
 }
+
+/* Pastel Badges & Status Pills in Dark / Midnight Modes */
+html[data-theme="dark"] [style*="background: rgb(238, 242, 255)"],
+html[data-theme="dark"] [style*="background-color: rgb(238, 242, 255)"],
+html[data-theme="dark"] [style*="background: rgb(239, 246, 255)"],
+html[data-theme="dark"] [style*="background: rgb(235, 243, 252)"],
+html[data-theme="midnight"] [style*="background: rgb(238, 242, 255)"],
+html[data-theme="midnight"] [style*="background-color: rgb(238, 242, 255)"],
+html[data-theme="midnight"] [style*="background: rgb(239, 246, 255)"],
+html[data-theme="midnight"] [style*="background: rgb(235, 243, 252)"] {
+  background-color: rgba(59, 130, 246, 0.18) !important;
+  color: #93C5FD !important;
+  border-color: rgba(59, 130, 246, 0.35) !important;
+}
+
+html[data-theme="dark"] [style*="background: rgb(220, 252, 231)"],
+html[data-theme="dark"] [style*="background: rgb(234, 247, 238)"],
+html[data-theme="dark"] [style*="background: rgb(240, 253, 244)"],
+html[data-theme="dark"] [style*="background: rgb(236, 253, 245)"],
+html[data-theme="midnight"] [style*="background: rgb(220, 252, 231)"],
+html[data-theme="midnight"] [style*="background: rgb(234, 247, 238)"],
+html[data-theme="midnight"] [style*="background: rgb(240, 253, 244)"],
+html[data-theme="midnight"] [style*="background: rgb(236, 253, 245)"] {
+  background-color: rgba(16, 185, 129, 0.18) !important;
+  color: #6EE7B7 !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html[data-theme="dark"] [style*="background: rgb(254, 243, 199)"],
+html[data-theme="dark"] [style*="background: rgb(254, 243, 214)"],
+html[data-theme="dark"] [style*="background: rgb(255, 251, 235)"],
+html[data-theme="dark"] [style*="background: rgb(255, 247, 237)"],
+html[data-theme="midnight"] [style*="background: rgb(254, 243, 199)"],
+html[data-theme="midnight"] [style*="background: rgb(254, 243, 214)"],
+html[data-theme="midnight"] [style*="background: rgb(255, 251, 235)"],
+html[data-theme="midnight"] [style*="background: rgb(255, 247, 237)"] {
+  background-color: rgba(245, 158, 11, 0.18) !important;
+  color: #FCD34D !important;
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+
+html[data-theme="dark"] [style*="background: rgb(254, 242, 242)"],
+html[data-theme="dark"] [style*="background: rgb(253, 232, 230)"],
+html[data-theme="dark"] [style*="background: rgb(254, 226, 226)"],
+html[data-theme="midnight"] [style*="background: rgb(254, 242, 242)"],
+html[data-theme="midnight"] [style*="background: rgb(253, 232, 230)"],
+html[data-theme="midnight"] [style*="background: rgb(254, 226, 226)"] {
+  background-color: rgba(239, 68, 68, 0.18) !important;
+  color: #FCA5A5 !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
+}
+
+html[data-theme="dark"] [style*="background: rgb(237, 233, 254)"],
+html[data-theme="dark"] [style*="background: rgb(245, 243, 255)"],
+html[data-theme="midnight"] [style*="background: rgb(237, 233, 254)"],
+html[data-theme="midnight"] [style*="background: rgb(245, 243, 255)"] {
+  background-color: rgba(139, 92, 246, 0.2) !important;
+  color: #C4B5FD !important;
+  border-color: rgba(139, 92, 246, 0.35) !important;
+}
+
+html[data-theme="dark"] .status-badge[style*="background: rgb(241, 245, 249)"],
+html[data-theme="dark"] .badge,
+html[data-theme="midnight"] .status-badge[style*="background: rgb(241, 245, 249)"],
+html[data-theme="midnight"] .badge {
+  background-color: rgba(148, 163, 184, 0.18) !important;
+  color: #E2E8F0 !important;
+}
