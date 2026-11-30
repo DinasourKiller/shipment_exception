@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
+import CustomSelect from '../components/common/CustomSelect';
 import {
   Home,
   Thermometer,
@@ -251,26 +252,16 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
           {availableFacilities.length > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <MapPin size={14} color="#0F172A" />
-              <select
+              <CustomSelect
                 value={selectedFacility}
                 onChange={(e) => setSelectedFacility(e.target.value)}
-                style={{
-                  padding: '7px 12px',
-                  borderRadius: 8,
-                  border: '1px solid #CBD5E1',
-                  background: '#FFFFFF',
-                  color: '#0F172A',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {availableFacilities.map((city) => (
-                  <option key={city} value={city}>
-                    {city} Hub
-                  </option>
-                ))}
-              </select>
+                minWidth={165}
+                options={availableFacilities.map((city) => ({
+                  value: city,
+                  label: `${city} Hub`,
+                }))}
+                style={{ fontWeight: 700 }}
+              />
             </div>
           )}
 

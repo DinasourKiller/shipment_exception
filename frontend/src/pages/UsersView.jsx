@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
+import CustomSelect from '../components/common/CustomSelect';
 import {
   Users,
   ShieldCheck,
@@ -651,18 +652,12 @@ export default function UsersView() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Role *
               </label>
-              <select
-                required
+              <CustomSelect
                 value={inviteForm.role_id}
                 onChange={(e) => setInviteForm({ ...inviteForm, role_id: e.target.value })}
-                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, background: '#FFFFFF', boxSizing: 'border-box' }}
-              >
-                {availableRoles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+                options={availableRoles.map((r) => ({ value: r.id, label: r.name }))}
+                style={{ width: '100%', height: 38, fontSize: 12.5 }}
+              />
             </div>
 
             <div>
@@ -773,18 +768,12 @@ export default function UsersView() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Role *
               </label>
-              <select
-                required
+              <CustomSelect
                 value={editForm.role_id}
                 onChange={(e) => setEditForm({ ...editForm, role_id: e.target.value })}
-                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, background: '#FFFFFF', boxSizing: 'border-box' }}
-              >
-                {availableRoles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+                options={availableRoles.map((r) => ({ value: r.id, label: r.name }))}
+                style={{ width: '100%', height: 38, fontSize: 12.5 }}
+              />
             </div>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155', cursor: 'pointer', userSelect: 'none' }}>
