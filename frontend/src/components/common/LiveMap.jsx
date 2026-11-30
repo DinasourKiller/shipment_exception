@@ -15,6 +15,26 @@ const CITY_COORDINATES = {
   Seattle: { lat: 47.6062, lng: -122.3321, type: 'Northwest Air Terminal' },
   Miami: { lat: 25.7617, lng: -80.1918, type: 'Southeast Maritime Hub' },
   Phoenix: { lat: 33.4484, lng: -112.074, type: 'Southwest Freight Terminal' },
+  Jajpur: { lat: 20.8481, lng: 86.3377, type: 'Eastern Industrial Hub' },
+  Bhubaneswar: { lat: 20.2961, lng: 85.8245, type: 'Odisha Central Distribution Hub' },
+  Cuttack: { lat: 20.4625, lng: 85.883, type: 'Regional Freight Hub' },
+  Kolkata: { lat: 22.5726, lng: 88.3639, type: 'Eastern Port & Rail Hub' },
+  Mumbai: { lat: 19.076, lng: 72.8777, type: 'Western Maritime Gateway' },
+  Delhi: { lat: 28.7041, lng: 77.1025, type: 'Northern Logistics Nexus' },
+  Bengaluru: { lat: 12.9716, lng: 77.5946, type: 'Southern Tech Freight Hub' },
+  Hyderabad: { lat: 17.385, lng: 78.4867, type: 'Deccan Distribution Center' },
+  Chennai: { lat: 13.0827, lng: 80.2707, type: 'Southern Coastal Port' },
+  Pune: { lat: 18.5204, lng: 73.8567, type: 'Western Auto & Freight Hub' },
+  Ahmedabad: { lat: 23.0225, lng: 72.5714, type: 'Gujarat Industrial Corridor' },
+};
+
+const lookupCityCoords = (cityName) => {
+  if (!cityName || typeof cityName !== 'string') return null;
+  const trimmed = cityName.trim();
+  if (CITY_COORDINATES[trimmed]) return CITY_COORDINATES[trimmed];
+  const lower = trimmed.toLowerCase();
+  const matchedKey = Object.keys(CITY_COORDINATES).find((k) => k.toLowerCase() === lower);
+  return matchedKey ? CITY_COORDINATES[matchedKey] : null;
 };
 
 export default function LiveMap({ height = '420px', interactive = true, selectedShipment = null, dynamicShipments = [] }) {
@@ -49,11 +69,20 @@ export default function LiveMap({ height = '420px', interactive = true, selected
 
     // Extract unique active hubs directly from dynamic database shipments
     const activeHubsMap = {};
+    const shipmentCorridors = [];
     (dynamicShipments || []).forEach((s) => {
+      const originCoords = lookupCityCoords(s.origin_city);
+      const destCoords = lookupCityCoords(s.destination_city);
+      if (originCoords && destCoords) {
+        shipmentCorridors.push([
+          [originCoords.lat, originCoords.lng],
+          [destCoords.lat, destCoords.lng],
+        ]);
+      }
       [s.origin_city, s.destination_city].forEach((city) => {
         if (city && typeof city === 'string') {
           const trimmed = city.trim();
-          const coords = CITY_COORDINATES[trimmed] || { lat: 35.0, lng: -95.0, type: 'Regional Depot' };
+          const coords = lookupCityCoords(trimmed) || { lat: 20.5937, lng: 78.9629, type: 'Regional Depot' };
           if (!activeHubsMap[trimmed]) {
             activeHubsMap[trimmed] = {
               id: trimmed.substring(0, 3).toUpperCase(),
@@ -69,9 +98,11 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       });
     });
     const dynamicHubs = Object.values(activeHubsMap);
+    const boundsPoints = [];
 
     // Render Hubs dynamically from database records
     dynamicHubs.forEach((hub) => {
+      boundsPoints.push([hub.lat, hub.lng]);
       const hubIcon = L.divIcon({
         className: 'custom-hub-marker',
         html: `
@@ -93,8 +124,8 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       `);
     });
 
-    // Render Corridors / Polylines between major hubs
-    const corridors = [
+    // Render active shipment corridors (or default corridors if no live shipments)
+    const corridors = shipmentCorridors.length > 0 ? shipmentCorridors : [
       [[32.7767, -96.797], [34.7465, -92.2896], [35.1495, -90.049]], // I-30 Dallas to Memphis
       [[35.1495, -90.049], [38.627, -90.1994], [41.8781, -87.6298]], // I-55 Memphis to Chicago
       [[32.7767, -96.797], [29.7604, -95.3698]], // I-45 Dallas to Houston
@@ -106,7 +137,7 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       L.polyline(poly, {
         color: '#424989',
         weight: 2.5,
-        opacity: 0.65,
+        opacity: 0.7,
         dashArray: '5, 8',
       }).addTo(map);
     });
@@ -114,24 +145,33 @@ export default function LiveMap({ height = '420px', interactive = true, selected
     // Render In-Transit Dynamic Carrier Vehicles from Database
     const activeVehicles = (dynamicShipments || []).map((s, idx) => {
       const meta = s.raw_metadata || {};
-      const lat = meta.lat || (32.0 + (idx * 2.2));
-      const lng = meta.lng || (-98.0 + (idx * 3.1));
+      const originCoords = lookupCityCoords(s.origin_city);
+      const destCoords = lookupCityCoords(s.destination_city);
+      const fallbackLat = originCoords && destCoords
+        ? (originCoords.lat + destCoords.lat) / 2
+        : originCoords?.lat || destCoords?.lat || (20.5937 + idx * 0.5);
+      const fallbackLng = originCoords && destCoords
+        ? (originCoords.lng + destCoords.lng) / 2
+        : originCoords?.lng || destCoords?.lng || (78.9629 + idx * 0.5);
+      const lat = meta.lat || fallbackLat;
+      const lng = meta.lng || fallbackLng;
       const statusStr = (s.status || '').toUpperCase();
       const isCrit = statusStr === 'DELAYED' || statusStr === 'FAILED' || (meta.temperature_celsius > -18 && meta.temperature_celsius < 0);
       return {
         id: s.id || `TRK-${idx}`,
-        label: `${s.tracking_number || s.external_reference || 'BRG-SHP'} (${meta.cargo_type || s.carrier_name || 'Freight'})`,
+        label: `${s.tracking_number || s.order_number || s.external_reference || 'BRG-SHP'} (${meta.cargo_type || s.carrier_name || 'Freight'})`,
         lat,
         lng,
         status: isCrit ? 'Critical' : statusStr.includes('TRANSIT') ? 'In Transit' : 'On Schedule',
         speed: `${52 + (idx % 12)} mph`,
         temp: meta.temperature_celsius !== undefined ? `${meta.temperature_celsius}°C` : 'Ambient',
-        driver: meta.driver_name || 'Active Carrier Driver',
+        driver: meta.driver_name || s.carrier_name || 'Active Carrier Driver',
       };
     });
 
     // Render In-Transit Carrier Vehicles
     activeVehicles.forEach((v) => {
+      boundsPoints.push([v.lat, v.lng]);
       const isCritical = v.status === 'Critical';
       const isDelayed = v.status === 'Delayed';
       const bgColor = isCritical ? '#EA341F' : isDelayed ? '#B45309' : '#10B981';
@@ -159,13 +199,17 @@ export default function LiveMap({ height = '420px', interactive = true, selected
       `);
     });
 
+    if (boundsPoints.length > 0) {
+      map.fitBounds(L.latLngBounds(boundsPoints), { padding: [50, 50], maxZoom: 9 });
+    }
+
     return () => {
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
     };
-  }, [interactive]);
+  }, [interactive, dynamicShipments, selectedShipment]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height, borderRadius: '12px', overflow: 'hidden', border: '1px solid #E2E8F0' }}>
