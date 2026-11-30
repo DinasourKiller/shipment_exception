@@ -12,13 +12,16 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 
 export default function Header({ currentView, onNavigate }) {
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const themeStorageKey = user?.email ? `BRIDGES_THEME_${user.email.toLowerCase()}` : 'BRIDGES_THEME';
   const [searchQuery, setSearchQuery] = useState('');
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [theme, setTheme] = useState(() => localStorage.getItem('BRIDGES_THEME') || 'light');
+  const [theme, setTheme] = useState(() => localStorage.getItem(themeStorageKey) || 'light');
   const [wsStatus, setWsStatus] = useState('connected');
   const [isSyncing, setIsSyncing] = useState(false);
   const searchInputRef = useRef(null);
@@ -117,6 +120,10 @@ export default function Header({ currentView, onNavigate }) {
   }, []);
 
   useEffect(() => {
+    setTheme(localStorage.getItem(themeStorageKey) || 'light');
+  }, [themeStorageKey]);
+
+  useEffect(() => {
     if (!theme || theme === 'light') {
       document.documentElement.removeAttribute('data-theme');
     } else {
@@ -127,7 +134,7 @@ export default function Header({ currentView, onNavigate }) {
   const toggleTheme = () => {
     const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'midnight' : 'light';
     setTheme(nextTheme);
-    localStorage.setItem('BRIDGES_THEME', nextTheme);
+    localStorage.setItem(themeStorageKey, nextTheme);
     showToast(`Switched theme to ${nextTheme}`, 'info');
   };
 

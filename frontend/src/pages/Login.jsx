@@ -429,6 +429,7 @@ export default function Login({ onLoginSuccess }) {
 
   return (
     <div
+      className="login-page"
       style={{
         width: '100%',
         height: '100%',
@@ -945,6 +946,7 @@ export default function Login({ onLoginSuccess }) {
                 {/* Primary Login Pill Button */}
                 <button
                   type="submit"
+                  className="login-primary-btn"
                   disabled={loading}
                   style={{
                     width: '100%',
@@ -1051,6 +1053,7 @@ export default function Login({ onLoginSuccess }) {
 
         {/* RIGHT COLUMN: Soft-Tinted Visual Showcase Card (Matching Reference) */}
         <div
+          className="login-showcase-card"
           style={{
             height: '100%',
             width: '100%',

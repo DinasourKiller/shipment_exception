@@ -369,6 +369,7 @@ export function AuthProvider({ children }) {
     setUser(null);
     localStorage.removeItem(AUTH_STORAGE_KEY);
     sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    document.documentElement.removeAttribute('data-theme');
     api.clearTokens();
   };
 

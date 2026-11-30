@@ -401,3 +401,43 @@ html[data-theme="midnight"] .badge {
   background-color: rgba(148, 163, 184, 0.18) !important;
   color: #E2E8F0 !important;
 }
+
+/* Login Page Adaptive Styling in Dark / Midnight Modes */
+html[data-theme="dark"] .login-page,
+html[data-theme="midnight"] .login-page {
+  background-color: var(--color-bg-page) !important;
+  color: var(--color-midnight) !important;
+}
+
+html[data-theme="dark"] .login-showcase-card,
+html[data-theme="midnight"] .login-showcase-card {
+  background-color: #111827 !important;
+  border: 1px solid var(--color-border) !important;
+}
+
+html[data-theme="dark"] .login-showcase-card [style*="background-color: rgb(255, 255, 255)"],
+html[data-theme="midnight"] .login-showcase-card [style*="background-color: rgb(255, 255, 255)"],
+html[data-theme="dark"] .login-showcase-card [style*="background-color: rgba(255, 255, 255, 0.85)"],
+html[data-theme="midnight"] .login-showcase-card [style*="background-color: rgba(255, 255, 255, 0.85)"] {
+  background-color: #1E293B !important;
+  border-color: #334155 !important;
+}
+
+html[data-theme="dark"] .login-primary-btn,
+html[data-theme="midnight"] .login-primary-btn {
+  background-color: #2563EB !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] .login-page button[title="Continue with Google"],
+html[data-theme="midnight"] .login-page button[title="Continue with Google"] {
+  background-color: #1E293B !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
+
+html[data-theme="dark"] .login-page [style*="background-color: rgb(248, 250, 252)"],
+html[data-theme="midnight"] .login-page [style*="background-color: rgb(248, 250, 252)"] {
+  background-color: #172136 !important;
+  border-color: #334155 !important;
+}
