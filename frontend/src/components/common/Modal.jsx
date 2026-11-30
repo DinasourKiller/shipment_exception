@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export default function Modal({ isOpen, onClose, title, children, maxWidth = 640 }) {
@@ -14,7 +15,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 640
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div
       style={{
         position: 'fixed',
@@ -79,6 +80,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 640
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
