@@ -1,8 +1,7 @@
 export const ALL_TRANSPORT_MODES = [
-  { value: 'ROAD', label: 'Road Reefer / Freight', category: 'Ground' },
-  { value: 'RAIL', label: 'Intermodal Rail', category: 'Ground' },
-  { value: 'AIR', label: 'Air Cargo', category: 'Air' },
-  { value: 'OCEAN', label: 'Ocean Container', category: 'Water' },
+  { value: 'ROAD', label: 'Ground (Road & Rail)', category: 'Ground' },
+  { value: 'AIR', label: 'Air (Air Cargo)', category: 'Air' },
+  { value: 'OCEAN', label: 'Water (Ocean / Sea)', category: 'Water' },
 ];
 
 export function getAllowedTransportModes(carrierTypesOrCategory) {
