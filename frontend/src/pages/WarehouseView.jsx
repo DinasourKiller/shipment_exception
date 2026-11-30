@@ -379,9 +379,9 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                 No dock door operations or bay assignments available in database.
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
                 {docks.map((d) => (
-                  <div key={d.id} style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                  <div key={d.id} style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 10, border: '1px solid #E2E8F0', maxWidth: docks.length === 1 ? 360 : 'none' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                       <strong>Door #{d.id}</strong>
                       <span style={{ fontSize: 10.5, fontWeight: 700, color: d.truck !== 'Empty' ? '#0F172A' : '#166534' }}>
@@ -481,7 +481,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
               No dock door operations available in database.
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
               {docks.map((d) => {
                 const isOccupied = d.truck !== 'Empty';
                 return (
@@ -497,6 +497,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                       display: 'flex',
                       flexDirection: 'column',
                       justifyContent: 'space-between',
+                      maxWidth: docks.length === 1 ? 380 : 'none',
                     }}
                   >
                     <div>
@@ -518,22 +519,23 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                       </div>
                     </div>
 
-                    <button
-                      onClick={() => handleOpenReschedule(d)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        border: '1px solid #CBD5E1',
-                        background: '#FFFFFF',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        color: '#0F172A',
-                        width: '100%',
-                      }}
-                    >
-                      Reschedule Appointment
-                    </button>
+                    <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                      <button
+                        onClick={() => handleOpenReschedule(d)}
+                        style={{
+                          padding: '7px 16px',
+                          borderRadius: 9999,
+                          border: '1px solid #CBD5E1',
+                          background: '#FFFFFF',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          color: '#0F172A',
+                        }}
+                      >
+                        Reschedule Appointment
+                      </button>
+                    </div>
                   </div>
                 );
               })}
