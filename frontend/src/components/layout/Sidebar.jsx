@@ -200,7 +200,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         // { id: 'analyst_planning', label: 'Planning & Routing', icon: Navigation },
         { id: 'analyst_recoveries', label: 'Recovery Requests', icon: RefreshCw },
         // { id: 'analyst_tracking', label: 'Live Fleet Tracking', icon: MapPin },
-        // { id: 'analyst_carriers', label: 'Carrier Capacity', icon: Truck },
+        { id: 'analyst_carriers', label: 'Carrier Management', icon: Truck },
         { id: 'analyst_history', label: 'Exception History', icon: Clock },
       ];
     }
