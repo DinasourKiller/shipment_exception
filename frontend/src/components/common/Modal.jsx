@@ -36,12 +36,14 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 640
       }}
     >
       <div
+        className="modal-dialog"
         style={{
-          background: '#FFFFFF',
+          background: 'var(--color-white, #FFFFFF)',
           borderRadius: 14,
           width: '100%',
           maxWidth,
-          boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
+          border: '1px solid var(--color-border, #E2E8F0)',
+          boxShadow: '0 20px 40px rgba(0,0,0,0.28)',
           display: 'flex',
           flexDirection: 'column',
           maxHeight: '90vh',
@@ -52,7 +54,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 640
         <div
           style={{
             padding: '16px 20px',
-            borderBottom: '1px solid #E2E8F0',
+            borderBottom: '1px solid var(--color-border, #E2E8F0)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -62,6 +64,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 640
             {title}
           </h3>
           <button
+            className="modal-close-btn"
             onClick={onClose}
             style={{
               background: 'transparent',

@@ -116,15 +116,18 @@ export default function Header({ currentView, onNavigate }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (!theme || theme === 'light') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', theme);
+    }
+  }, [theme]);
+
   const toggleTheme = () => {
     const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'midnight' : 'light';
     setTheme(nextTheme);
     localStorage.setItem('BRIDGES_THEME', nextTheme);
-    if (nextTheme === 'light') {
-      document.documentElement.removeAttribute('data-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', nextTheme);
-    }
     showToast(`Switched theme to ${nextTheme}`, 'info');
   };
 

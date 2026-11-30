@@ -199,3 +199,137 @@ main button:not(.search-clear-btn):not(.leaflet-control-zoom-in):not(.leaflet-co
 .pill {
   border-radius: 9999px !important;
 }
+
+/* ==========================================================================
+   Dark & Midnight Theme Adaptive Overrides (Panels, Tables, Inline Surfaces)
+   ========================================================================== */
+html[data-theme="dark"] body,
+html[data-theme="dark"] #root,
+html[data-theme="dark"] .app-shell,
+html[data-theme="dark"] .app-main,
+html[data-theme="dark"] main,
+html[data-theme="midnight"] body,
+html[data-theme="midnight"] #root,
+html[data-theme="midnight"] .app-shell,
+html[data-theme="midnight"] .app-main,
+html[data-theme="midnight"] main {
+  background-color: var(--color-bg-page) !important;
+  color: var(--color-midnight) !important;
+}
+
+html[data-theme="dark"] .nav-item,
+html[data-theme="dark"] .nav-link,
+html[data-theme="dark"] .sidebar-nav-item,
+html[data-theme="midnight"] .nav-item,
+html[data-theme="midnight"] .nav-link,
+html[data-theme="midnight"] .sidebar-nav-item {
+  color: #CBD5E1 !important;
+}
+
+html[data-theme="dark"] .nav-item:hover,
+html[data-theme="dark"] .nav-link:hover,
+html[data-theme="dark"] .sidebar-nav-item:hover,
+html[data-theme="midnight"] .nav-item:hover,
+html[data-theme="midnight"] .nav-link:hover,
+html[data-theme="midnight"] .sidebar-nav-item:hover {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  color: #F8FAFC !important;
+}
+
+html[data-theme="dark"] .nav-item.active,
+html[data-theme="dark"] .nav-link.active,
+html[data-theme="dark"] .sidebar-nav-item.active,
+html[data-theme="midnight"] .nav-item.active,
+html[data-theme="midnight"] .nav-link.active,
+html[data-theme="midnight"] .sidebar-nav-item.active {
+  background-color: #2563EB !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35) !important;
+}
+
+html[data-theme="dark"] table,
+html[data-theme="midnight"] table {
+  color: #E2E8F0 !important;
+}
+
+html[data-theme="dark"] thead tr,
+html[data-theme="dark"] th,
+html[data-theme="midnight"] thead tr,
+html[data-theme="midnight"] th {
+  background-color: #1E293B !important;
+  color: #94A3B8 !important;
+  border-color: var(--color-border) !important;
+}
+
+html[data-theme="dark"] td,
+html[data-theme="midnight"] td {
+  border-color: var(--color-border) !important;
+  color: #E2E8F0 !important;
+}
+
+html[data-theme="dark"] tbody tr:hover,
+html[data-theme="midnight"] tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+}
+
+/* Override inline light-surface backgrounds in Dark & Midnight modes */
+html[data-theme="dark"] main [style*="background: rgb(255, 255, 255)"],
+html[data-theme="dark"] main [style*="background-color: rgb(255, 255, 255)"],
+html[data-theme="dark"] main [style*="background: #ffffff" i],
+html[data-theme="dark"] main [style*="background-color: #ffffff" i],
+html[data-theme="midnight"] main [style*="background: rgb(255, 255, 255)"],
+html[data-theme="midnight"] main [style*="background-color: rgb(255, 255, 255)"],
+html[data-theme="midnight"] main [style*="background: #ffffff" i],
+html[data-theme="midnight"] main [style*="background-color: #ffffff" i],
+html[data-theme="dark"] .modal-dialog [style*="background: rgb(255, 255, 255)"],
+html[data-theme="midnight"] .modal-dialog [style*="background: rgb(255, 255, 255)"] {
+  background-color: var(--color-white) !important;
+}
+
+html[data-theme="dark"] main [style*="background: rgb(248, 250, 252)"],
+html[data-theme="dark"] main [style*="background-color: rgb(248, 250, 252)"],
+html[data-theme="dark"] main [style*="background: rgb(241, 245, 249)"],
+html[data-theme="dark"] main [style*="background: rgb(250, 250, 250)"],
+html[data-theme="dark"] .modal-dialog [style*="background: rgb(248, 250, 252)"],
+html[data-theme="midnight"] main [style*="background: rgb(248, 250, 252)"],
+html[data-theme="midnight"] main [style*="background-color: rgb(248, 250, 252)"],
+html[data-theme="midnight"] main [style*="background: rgb(241, 245, 249)"],
+html[data-theme="midnight"] main [style*="background: rgb(250, 250, 250)"],
+html[data-theme="midnight"] .modal-dialog [style*="background: rgb(248, 250, 252)"] {
+  background-color: #172136 !important;
+}
+
+html[data-theme="dark"] [style*="color: rgb(15, 23, 42)"],
+html[data-theme="midnight"] [style*="color: rgb(15, 23, 42)"] {
+  color: #F8FAFC !important;
+}
+
+html[data-theme="dark"] [style*="color: rgb(51, 65, 85)"],
+html[data-theme="dark"] [style*="color: rgb(71, 85, 105)"],
+html[data-theme="midnight"] [style*="color: rgb(51, 65, 85)"],
+html[data-theme="midnight"] [style*="color: rgb(71, 85, 105)"] {
+  color: #CBD5E1 !important;
+}
+
+html[data-theme="dark"] [style*="color: rgb(100, 116, 139)"],
+html[data-theme="midnight"] [style*="color: rgb(100, 116, 139)"] {
+  color: #94A3B8 !important;
+}
+
+html[data-theme="dark"] [style*="border: 1px solid rgb(226, 232, 240)"],
+html[data-theme="dark"] [style*="border-bottom: 1px solid rgb(226, 232, 240)"],
+html[data-theme="dark"] [style*="border-top: 1px solid rgb(226, 232, 240)"],
+html[data-theme="dark"] [style*="border-bottom: 1px solid rgb(241, 245, 249)"],
+html[data-theme="dark"] [style*="border: 1px solid rgb(203, 213, 225)"],
+html[data-theme="midnight"] [style*="border: 1px solid rgb(226, 232, 240)"],
+html[data-theme="midnight"] [style*="border-bottom: 1px solid rgb(226, 232, 240)"],
+html[data-theme="midnight"] [style*="border-top: 1px solid rgb(226, 232, 240)"],
+html[data-theme="midnight"] [style*="border-bottom: 1px solid rgb(241, 245, 249)"],
+html[data-theme="midnight"] [style*="border: 1px solid rgb(203, 213, 225)"] {
+  border-color: var(--color-border) !important;
+}
+
+html[data-theme="dark"] .app-topbar button,
+html[data-theme="midnight"] .app-topbar button {
+  color: #E2E8F0 !important;
+}
