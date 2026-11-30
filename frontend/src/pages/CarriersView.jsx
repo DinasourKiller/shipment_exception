@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
 import Pagination from '../components/common/Pagination';
+import CustomSelect from '../components/common/CustomSelect';
+import { getAllowedTransportModes } from '../utils/carrierModes';
 import {
   Truck,
   Plane,
@@ -826,10 +828,16 @@ export default function CarriersView() {
           ) : (
             <button
               onClick={() => {
+                const activeCarriers = carriers.filter((c) => (c.status || 'Active').toLowerCase() === 'active');
+                const firstCarrier = activeCarriers[0] || carriers[0];
+                const allowedModes = getAllowedTransportModes(firstCarrier?.carrier_types);
                 setManualShipmentForm((prev) => ({
                   ...prev,
-                  carrier_code: prev.carrier_code || carriers[0]?.code || '',
-                  carrier_name: prev.carrier_name || carriers[0]?.name || '',
+                  carrier_code: firstCarrier?.code || prev.carrier_code || '',
+                  carrier_name: firstCarrier?.name || prev.carrier_name || '',
+                  transport_mode: allowedModes.some((m) => m.value === prev.transport_mode)
+                    ? prev.transport_mode
+                    : allowedModes[0]?.value || 'ROAD',
                 }));
                 setManualShipmentModalOpen(true);
               }}
@@ -1894,42 +1902,44 @@ export default function CarriersView() {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Carrier Code *
                 </label>
-                <select
-                  required
+                <CustomSelect
                   value={manualShipmentForm.carrier_code}
+                  placeholder="Select Active Carrier..."
                   onChange={(e) => {
                     const sel = carriers.find((c) => c.code === e.target.value);
+                    const allowed = getAllowedTransportModes(sel?.carrier_types);
+                    const nextMode = allowed.some((m) => m.value === manualShipmentForm.transport_mode)
+                      ? manualShipmentForm.transport_mode
+                      : allowed[0]?.value || 'ROAD';
                     setManualShipmentForm({
                       ...manualShipmentForm,
                       carrier_code: e.target.value,
                       carrier_name: sel ? sel.name : manualShipmentForm.carrier_name,
+                      transport_mode: nextMode,
                     });
                   }}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                >
-                  <option value="">Select Carrier...</option>
-                  {carriers.map((c) => (
-                    <option key={c.id} value={c.code}>
-                      {c.name} ({c.code})
-                    </option>
-                  ))}
-                </select>
+                  options={carriers
+                    .filter((c) => (c.status || 'Active').toLowerCase() === 'active')
+                    .map((c) => ({
+                      value: c.code,
+                      label: `${c.name} (${c.code})`,
+                    }))}
+                  style={{ width: '100%', height: 36, fontSize: 12 }}
+                />
               </div>
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Transport Mode
+                  Transport Mode *
                 </label>
-                <select
+                <CustomSelect
                   value={manualShipmentForm.transport_mode}
                   onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, transport_mode: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                >
-                  <option value="ROAD">Road Reefer / Freight</option>
-                  <option value="AIR">Air Cargo</option>
-                  <option value="RAIL">Intermodal Rail</option>
-                  <option value="OCEAN">Ocean Container</option>
-                </select>
+                  options={getAllowedTransportModes(
+                    carriers.find((c) => c.code === manualShipmentForm.carrier_code)?.carrier_types
+                  )}
+                  style={{ width: '100%', height: 36, fontSize: 12 }}
+                />
               </div>
             </div>
 

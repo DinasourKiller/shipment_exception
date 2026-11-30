@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
 import Pagination from '../components/common/Pagination';
+import CustomSelect from '../components/common/CustomSelect';
+import { getAllowedTransportModes } from '../utils/carrierModes';
 import {
   Package,
   Search,
@@ -22,6 +24,7 @@ import { useToast } from '../context/ToastContext';
 export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   const { showToast } = useToast();
   const [shipments, setShipments] = useState([]);
+  const [availableCarriers, setAvailableCarriers] = useState([]);
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedShipment, setSelectedShipment] = useState(null);
@@ -40,7 +43,9 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
     commodity: '',
     origin_city: '',
     destination_city: '',
+    carrier_code: '',
     carrier_name: '',
+    transport_mode: 'ROAD',
     target_temp: -20.0,
   });
 
@@ -57,11 +62,33 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   async function loadShipments() {
     setLoading(true);
     try {
-      const res = await api.getShipments({ limit: 50 });
-      if (res.ok && res.data?.data) {
-        setShipments(res.data.data.items || res.data.data);
+      const [res, carRes] = await Promise.allSettled([
+        api.getShipments({ limit: 50 }),
+        api.getResources({ type: 'Carrier' }),
+      ]);
+      if (res.status === 'fulfilled' && res.value?.ok && res.value.data?.data) {
+        setShipments(res.value.data.data.items || res.value.data.data);
       } else {
         setShipments([]);
+      }
+      if (carRes.status === 'fulfilled' && carRes.value?.ok && Array.isArray(carRes.value.data?.data)) {
+        const activeCars = carRes.value.data.data
+          .filter((c) => (c.status || 'Active').toLowerCase() === 'active')
+          .map((c) => ({
+            code: c.resource_code,
+            name: c.carrier_name || c.model,
+            category: c.category || 'Ground',
+          }));
+        setAvailableCarriers(activeCars);
+        if (activeCars.length > 0) {
+          const firstModes = getAllowedTransportModes(activeCars[0].category);
+          setOnboardForm((prev) => ({
+            ...prev,
+            carrier_code: prev.carrier_code || activeCars[0].code,
+            carrier_name: prev.carrier_name || activeCars[0].name,
+            transport_mode: firstModes[0]?.value || 'ROAD',
+          }));
+        }
       }
     } catch (e) {
       console.warn('Failed to load shipments:', e);
@@ -533,29 +560,39 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
           maxWidth={540}
         >
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              const newShipment = {
-                id: `shp-${Date.now()}`,
-                tracking_number: onboardForm.tracking_number,
-                external_reference: onboardForm.tracking_number,
-                customer_name: onboardForm.customer,
-                commodity: onboardForm.commodity,
-                origin_city: onboardForm.origin_city,
-                destination_city: onboardForm.destination_city,
-                carrier_name: onboardForm.carrier_name,
-                carrier_code: 'APX',
-                status: 'IN_TRANSIT',
-                created_at: new Date().toISOString(),
-                estimated_delivery: new Date(Date.now() + 86400000 * 2).toISOString(),
-                raw_metadata: {
-                  temperature_celsius: onboardForm.target_temp,
-                  battery_percentage: 98,
-                },
+              const selectedCar = availableCarriers.find((c) => c.code === onboardForm.carrier_code) || availableCarriers[0];
+              if (!selectedCar) {
+                showToast('No active carrier partner available. Register a carrier first.', 'warning');
+                return;
+              }
+              const allowedModes = getAllowedTransportModes(selectedCar.category);
+              const mode = allowedModes.some((m) => m.value === onboardForm.transport_mode)
+                ? onboardForm.transport_mode
+                : allowedModes[0].value;
+
+              const payload = {
+                order_number: onboardForm.customer.trim() || onboardForm.tracking_number.trim(),
+                tracking_number: onboardForm.tracking_number.trim(),
+                carrier_code: selectedCar.code,
+                carrier_name: selectedCar.name,
+                origin_city: onboardForm.origin_city.trim(),
+                destination_city: onboardForm.destination_city.trim(),
+                cargo_description: onboardForm.commodity.trim(),
+                transport_mode: mode,
+                total_packages: 1,
+                total_weight_kg: 100,
               };
-              setShipments((prev) => [newShipment, ...prev]);
-              showToast(`Manifest ${onboardForm.tracking_number} validated and onboarded into Control Tower!`, 'success');
-              setOnboardModalOpen(false);
+
+              const res = await api.createShipment(payload);
+              if (res.ok && res.data?.data) {
+                setShipments((prev) => [res.data.data, ...prev]);
+                showToast(`Manifest ${onboardForm.tracking_number} validated and saved to PostgreSQL!`, 'success');
+                setOnboardModalOpen(false);
+              } else {
+                showToast(res.data?.error?.message || res.data?.detail || 'Failed to ingest manifest.', 'error');
+              }
             }}
             style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
           >
@@ -635,30 +672,59 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Assigned Carrier Partner
+                  Assigned Carrier Partner *
                 </label>
-                <input placeholder="e.g. EKart"
-                  type="text"
-                  required
-                  value={onboardForm.carrier_name}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, carrier_name: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                <CustomSelect
+                  value={onboardForm.carrier_code}
+                  placeholder="Select Active Carrier..."
+                  onChange={(e) => {
+                    const sel = availableCarriers.find((c) => c.code === e.target.value);
+                    const allowed = getAllowedTransportModes(sel?.category);
+                    const nextMode = allowed.some((m) => m.value === onboardForm.transport_mode)
+                      ? onboardForm.transport_mode
+                      : allowed[0].value;
+                    setOnboardForm({
+                      ...onboardForm,
+                      carrier_code: e.target.value,
+                      carrier_name: sel ? sel.name : '',
+                      transport_mode: nextMode,
+                    });
+                  }}
+                  options={availableCarriers.map((c) => ({
+                    value: c.code,
+                    label: `${c.name} (${c.code})`,
+                  }))}
+                  style={{ width: '100%', height: 36, fontSize: 12 }}
                 />
               </div>
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Cold-Chain Ceiling (°C)
+                  Shipment / Transport Type *
                 </label>
-                <input placeholder="e.g. -20.0"
-                  type="number"
-                  step="0.5"
-                  required
-                  value={onboardForm.target_temp}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, target_temp: parseFloat(e.target.value) || 0 })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                <CustomSelect
+                  value={onboardForm.transport_mode}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, transport_mode: e.target.value })}
+                  options={getAllowedTransportModes(
+                    availableCarriers.find((c) => c.code === onboardForm.carrier_code)?.category
+                  )}
+                  style={{ width: '100%', height: 36, fontSize: 12 }}
                 />
               </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Cold-Chain Ceiling (°C)
+              </label>
+              <input placeholder="e.g. -20.0"
+                type="number"
+                step="0.5"
+                required
+                value={onboardForm.target_temp}
+                onChange={(e) => setOnboardForm({ ...onboardForm, target_temp: parseFloat(e.target.value) || 0 })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+              />
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
