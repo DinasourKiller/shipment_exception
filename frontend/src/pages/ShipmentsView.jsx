@@ -394,126 +394,106 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header info */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, background: '#F8FAFC', padding: 12, borderRadius: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, background: '#F8FAFC', padding: '14px 16px', borderRadius: 12, border: '1px solid #E2E8F0', alignItems: 'center' }}>
               <div>
-                <span style={{ fontSize: 10, color: '#64748B', textTransform: 'uppercase', fontWeight: 700 }}>Carrier</span>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                <span style={{ fontSize: 10.5, color: '#64748B', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.03em' }}>Carrier</span>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 3 }}>
                   {selectedShipment.carrier_name || selectedShipment.carrier || selectedShipment.carrier_code || 'Unassigned'}
                 </div>
               </div>
               <div>
-                <span style={{ fontSize: 10, color: '#64748B', textTransform: 'uppercase', fontWeight: 700 }}>Driver</span>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                <span style={{ fontSize: 10.5, color: '#64748B', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.03em' }}>Driver</span>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 3 }}>
                   {selectedShipment.raw_metadata?.driver_name || selectedShipment.assigned_driver || selectedShipment.driver || 'Pending Dispatch'}
                 </div>
               </div>
               <div>
-                <span style={{ fontSize: 10, color: '#64748B', textTransform: 'uppercase', fontWeight: 700 }}>Current Status</span>
-                <div style={{ marginTop: 2 }}><StatusBadge status={selectedShipment.status} /></div>
+                <span style={{ fontSize: 10.5, color: '#64748B', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.03em' }}>Current Status</span>
+                <div style={{ marginTop: 3 }}><StatusBadge status={selectedShipment.status} /></div>
               </div>
             </div>
 
             {/* Milestones Flow */}
             <div>
-              <h4 style={{ margin: '0 0 10px 0', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+              <h4 style={{ margin: '0 0 12px 0', fontSize: 13.5, fontWeight: 700, color: '#0F172A' }}>
                 Operational Milestone Progression
               </h4>
               {timelineLoading ? (
                 <div style={{ fontSize: 12, color: '#64748B', padding: '12px 0' }}>
                   Loading live milestone telemetry from PostgreSQL...
                 </div>
-              ) : timelineEvents.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, borderLeft: '2px solid #CBD5E1', paddingLeft: 16, marginLeft: 8 }}>
-                  {timelineEvents.map((ev, idx) => {
-                    const evStatus = String(ev.status || ev.event_type || 'UPDATE').toUpperCase();
-                    const isAlert = evStatus.includes('DELAY') || evStatus.includes('FAIL') || evStatus.includes('BREACH') || evStatus.includes('EXCEPTION');
-                    const dotColor = isAlert ? '#EA341F' : '#10B981';
-                    const ts = ev.event_timestamp || ev.created_at;
-                    const tsText = ts ? new Date(ts).toLocaleString() : 'Recorded';
-                    const locText = ev.location_city || ev.location || selectedShipment.origin_city || 'Corridor';
-                    return (
-                      <div key={ev.id || idx} style={{ position: 'relative' }}>
-                        <div style={{ position: 'absolute', left: -22, top: 3, width: 10, height: 10, borderRadius: '50%', background: dotColor }} />
-                        <div style={{ fontSize: 12, fontWeight: 700, color: isAlert ? '#EA341F' : '#0F172A' }}>
-                          {ev.event_type || ev.status || 'Tracking Update'}
+              ) : (() => {
+                const steps = timelineEvents.length > 0
+                  ? timelineEvents.map((ev) => {
+                      const evStatus = String(ev.status || ev.event_type || 'UPDATE').toUpperCase();
+                      const isAlert = evStatus.includes('DELAY') || evStatus.includes('FAIL') || evStatus.includes('BREACH') || evStatus.includes('EXCEPTION');
+                      const ts = ev.event_timestamp || ev.created_at;
+                      const tsText = ts ? new Date(ts).toLocaleString() : 'Recorded';
+                      const locText = ev.location_city || ev.location || selectedShipment.origin_city || 'Corridor';
+                      return {
+                        title: ev.event_type || ev.status || 'Tracking Update',
+                        subtitle: `${locText} • ${tsText}${ev.temperature_celsius !== undefined && ev.temperature_celsius !== null ? ` • Temp: ${ev.temperature_celsius}°C` : ''}`,
+                        notes: ev.notes,
+                        dotColor: isAlert ? '#EA341F' : '#10B981',
+                        titleColor: isAlert ? '#EA341F' : '#0F172A',
+                      };
+                    })
+                  : [
+                      {
+                        title: 'Manifest Created',
+                        subtitle: `Origin Hub: ${selectedShipment.origin_city || selectedShipment.origin || 'Origin'} • ${selectedShipment.created_at ? new Date(selectedShipment.created_at).toLocaleString() : 'Recorded'}`,
+                        dotColor: '#10B981',
+                        titleColor: '#0F172A',
+                      },
+                      {
+                        title: String(selectedShipment.status || '').toUpperCase() === 'CREATED'
+                          ? 'Awaiting Carrier Dispatch & Transit Telemetry'
+                          : `Current Stage: ${selectedShipment.status}`,
+                        subtitle: `Sensor Temp: ${selectedShipment.raw_metadata?.temperature_celsius !== undefined ? `${selectedShipment.raw_metadata.temperature_celsius}°C` : 'Ambient (No IoT breach)'}`,
+                        dotColor: String(selectedShipment.status || '').toUpperCase() === 'DELAYED' ? '#EA341F' : '#94A3B8',
+                        titleColor: '#475569',
+                      },
+                      {
+                        title: String(selectedShipment.status || '').toUpperCase() === 'DELIVERED' ? 'Delivered at Destination' : 'Scheduled Dock Arrival',
+                        subtitle: `Destination Hub: ${selectedShipment.destination_city || selectedShipment.destination || 'Destination'} • ETA ${selectedShipment.estimated_delivery ? new Date(selectedShipment.estimated_delivery).toLocaleDateString() : 'Pending ETA'}`,
+                        dotColor: String(selectedShipment.status || '').toUpperCase() === 'DELIVERED' ? '#10B981' : '#94A3B8',
+                        titleColor: '#64748B',
+                      },
+                    ];
+
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column' }}>
+                    {steps.map((step, idx) => {
+                      const isLast = idx === steps.length - 1;
+                      return (
+                        <div key={idx} style={{ display: 'flex', gap: 14 }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 16, flexShrink: 0 }}>
+                            <div style={{ width: 10, height: 10, borderRadius: '50%', background: step.dotColor, marginTop: 4, boxShadow: `0 0 0 3px ${step.dotColor}22` }} />
+                            {!isLast && <div style={{ width: 2, flex: 1, background: '#E2E8F0', minHeight: 24, marginTop: 4 }} />}
+                          </div>
+                          <div style={{ paddingBottom: isLast ? 2 : 16 }}>
+                            <div style={{ fontSize: 12.5, fontWeight: 700, color: step.titleColor }}>{step.title}</div>
+                            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{step.subtitle}</div>
+                            {step.notes && <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{step.notes}</div>}
+                          </div>
                         </div>
-                        <div style={{ fontSize: 11, color: '#64748B' }}>
-                          {locText} • {tsText}
-                          {ev.temperature_celsius !== undefined && ev.temperature_celsius !== null ? ` • Temp: ${ev.temperature_celsius}°C` : ''}
-                        </div>
-                        {ev.notes && <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{ev.notes}</div>}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, borderLeft: '2px solid #CBD5E1', paddingLeft: 16, marginLeft: 8 }}>
-                  <div style={{ position: 'relative' }}>
-                    <div style={{ position: 'absolute', left: -22, top: 2, width: 10, height: 10, borderRadius: '50%', background: '#10B981' }} />
-                    <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>Manifest Created</div>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>
-                      Origin Hub: {selectedShipment.origin_city || selectedShipment.origin || 'Origin'} •{' '}
-                      {selectedShipment.created_at ? new Date(selectedShipment.created_at).toLocaleString() : 'Recorded'}
-                    </div>
+                      );
+                    })}
                   </div>
-                  <div style={{ position: 'relative' }}>
-                    <div
-                      style={{
-                        position: 'absolute',
-                        left: -22,
-                        top: 2,
-                        width: 10,
-                        height: 10,
-                        borderRadius: '50%',
-                        background: String(selectedShipment.status || '').toUpperCase() === 'DELAYED' ? '#EA341F' : '#94A3B8',
-                      }}
-                    />
-                    <div style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>
-                      {String(selectedShipment.status || '').toUpperCase() === 'CREATED'
-                        ? 'Awaiting Carrier Dispatch & Transit Telemetry'
-                        : `Current Stage: ${selectedShipment.status}`}
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>
-                      Sensor Temp:{' '}
-                      {selectedShipment.raw_metadata?.temperature_celsius !== undefined
-                        ? `${selectedShipment.raw_metadata.temperature_celsius}°C`
-                        : 'Ambient (No IoT breach)'}
-                    </div>
-                  </div>
-                  <div style={{ position: 'relative' }}>
-                    <div
-                      style={{
-                        position: 'absolute',
-                        left: -22,
-                        top: 2,
-                        width: 10,
-                        height: 10,
-                        borderRadius: '50%',
-                        background: String(selectedShipment.status || '').toUpperCase() === 'DELIVERED' ? '#10B981' : '#94A3B8',
-                      }}
-                    />
-                    <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B' }}>
-                      {String(selectedShipment.status || '').toUpperCase() === 'DELIVERED' ? 'Delivered at Destination' : 'Scheduled Dock Arrival'}
-                    </div>
-                    <div style={{ fontSize: 11, color: '#94A3B8' }}>
-                      Destination Hub: {selectedShipment.destination_city || selectedShipment.destination || 'Destination'} • ETA{' '}
-                      {selectedShipment.estimated_delivery ? new Date(selectedShipment.estimated_delivery).toLocaleDateString() : 'Pending ETA'}
-                    </div>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
 
             {/* Quick Actions Footer */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 12, borderTop: '1px solid #E2E8F0' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 14, borderTop: '1px solid #E2E8F0' }}>
               <button
                 onClick={() => {
                   setSelectedShipment(null);
                   onNavigate('investigation');
                 }}
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 6,
+                  padding: '8px 18px',
+                  borderRadius: 9999,
                   background: '#EA341F',
                   color: '#FFF',
                   border: 'none',
@@ -527,11 +507,11 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
               <button
                 onClick={() => setSelectedShipment(null)}
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 6,
-                  background: '#F1F5F9',
+                  padding: '8px 18px',
+                  borderRadius: 9999,
+                  background: '#FFFFFF',
                   color: '#475569',
-                  border: 'none',
+                  border: '1px solid #CBD5E1',
                   fontSize: 12,
                   fontWeight: 600,
                   cursor: 'pointer',
