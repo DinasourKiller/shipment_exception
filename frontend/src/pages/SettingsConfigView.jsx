@@ -897,7 +897,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     SMTP Host *
                   </label>
-                  <input
+                  <input placeholder="e.g. smtp.gmail.com"
                     type="text"
                     required
                     value={emailConfig.smtp_host}
@@ -911,7 +911,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Port *
                   </label>
-                  <input
+                  <input placeholder="e.g. 587"
                     type="number"
                     required
                     value={emailConfig.smtp_port}
@@ -943,7 +943,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     SMTP Username / API Key
                   </label>
-                  <input
+                  <input placeholder="e.g. alerts@company.com"
                     type="text"
                     value={emailConfig.smtp_username}
                     onChange={(e) => setEmailConfig({ ...emailConfig, smtp_username: e.target.value })}
@@ -964,7 +964,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                     )}
                   </div>
                   <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <input
+                    <input placeholder="Enter SMTP password or app password"
                       type={showPassword ? 'text' : 'password'}
                       value={emailConfig.smtp_password}
                       onChange={(e) => setEmailConfig({ ...emailConfig, smtp_password: e.target.value })}
@@ -988,7 +988,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Sender Display Name *
                   </label>
-                  <input
+                  <input placeholder="e.g. BRIDGES Control Tower"
                     type="text"
                     required
                     value={emailConfig.sender_name}
@@ -1002,7 +1002,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Sender From Email *
                   </label>
-                  <input
+                  <input placeholder="e.g. noreply@company.com"
                     type="email"
                     required
                     value={emailConfig.sender_email}
@@ -1016,7 +1016,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Reply-To Address
                   </label>
-                  <input
+                  <input placeholder="e.g. support@company.com (optional)"
                     type="email"
                     value={emailConfig.reply_to_email}
                     onChange={(e) => setEmailConfig({ ...emailConfig, reply_to_email: e.target.value })}
@@ -1353,7 +1353,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Prediction Horizon Window (Hours)
                 </label>
-                <input
+                <input placeholder="e.g. 6"
                   type="number"
                   min="1"
                   max="24"
@@ -1519,7 +1519,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                         <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                           Port *
                         </label>
-                        <input
+                        <input placeholder="e.g. 5432"
                           type="number"
                           required
                           min="1"
@@ -1568,7 +1568,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                         <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                           Database Username *
                         </label>
-                        <input
+                        <input placeholder="e.g. postgres"
                           type="text"
                           required
                           autoComplete="off"
@@ -1635,7 +1635,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                         <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                           Pool Size
                         </label>
-                        <input
+                        <input placeholder="e.g. 10"
                           type="number"
                           min="1"
                           max="100"
@@ -1649,7 +1649,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                         <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                           Max Overflow
                         </label>
-                        <input
+                        <input placeholder="e.g. 20"
                           type="number"
                           min="0"
                           max="200"
@@ -1663,7 +1663,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                         <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                           Pool Timeout (Seconds)
                         </label>
-                        <input
+                        <input placeholder="e.g. 30"
                           type="number"
                           min="5"
                           max="120"
@@ -1791,7 +1791,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Target Test Recipient Email Address *
               </label>
-              <input
+              <input placeholder="e.g. admin@company.com"
                 type="email"
                 required
                 value={testRecipient}
@@ -1916,7 +1916,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Static Custom Carbon-Copy (CC) Emails (Comma-separated)
               </label>
-              <input
+              <input placeholder="e.g. ops@company.com, lead@company.com"
                 type="text"
                 value={ruleFormState.custom_emails}
                 onChange={(e) => setRuleFormState({ ...ruleFormState, custom_emails: e.target.value })}
@@ -1934,7 +1934,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   Supported: {'{shipmentId}'}, {'{carrierName}'}, {'{exceptionTitle}'}
                 </span>
               </div>
-              <input
+              <input placeholder="e.g. [ALERT] Exception on {{shipment_ref}}"
                 type="text"
                 required
                 value={ruleFormState.subject_template}
@@ -1947,7 +1947,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Body Excerpt Template *
               </label>
-              <textarea
+              <textarea placeholder="Enter email notification body template..."
                 rows={4}
                 required
                 value={ruleFormState.body_template}
@@ -2081,7 +2081,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         <form onSubmit={handleSlaRuleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Rule Name *</label>
-            <input
+            <input placeholder="e.g. Cold-Chain Critical SLA"
               type="text"
               required
               value={ruleFormData.name}
@@ -2107,7 +2107,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Grace Buffer (Minutes)</label>
-              <input
+              <input placeholder="e.g. 30"
                 type="number"
                 value={ruleFormData.gracePeriodMinutes}
                 onChange={(e) => setRuleFormData({ ...ruleFormData, gracePeriodMinutes: parseInt(e.target.value) || 15 })}
@@ -2119,7 +2119,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Penalty Rate ($/hr)</label>
-              <input
+              <input placeholder="e.g. 150"
                 type="number"
                 value={ruleFormData.delayPenaltyPerHour}
                 onChange={(e) => setRuleFormData({ ...ruleFormData, delayPenaltyPerHour: parseFloat(e.target.value) || 0 })}
@@ -2128,7 +2128,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Compliance Target (%)</label>
-              <input
+              <input placeholder="e.g. 98.5"
                 type="number"
                 step="0.1"
                 value={ruleFormData.targetCompliancePct}
@@ -2140,7 +2140,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
 
           <div>
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Description</label>
-            <textarea
+            <textarea placeholder="Describe the SLA threshold and escalation policy..."
               rows={2}
               value={ruleFormData.description}
               onChange={(e) => setRuleFormData({ ...ruleFormData, description: e.target.value })}

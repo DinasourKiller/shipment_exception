@@ -876,7 +876,7 @@ export default function RecoveryView({ onNavigate }) {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Authorized Spot Rate (USD)
                 </label>
-                <input
+                <input placeholder="e.g. 1200.00"
                   type="number"
                   step="0.01"
                   required
@@ -890,7 +890,7 @@ export default function RecoveryView({ onNavigate }) {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Estimated Turnaround (Hours)
                 </label>
-                <input
+                <input placeholder="e.g. 4.0"
                   type="number"
                   step="0.5"
                   required
@@ -905,7 +905,7 @@ export default function RecoveryView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Operational Directives &amp; Handover Notes
               </label>
-              <textarea
+              <textarea placeholder="Enter step-by-step recovery instructions..."
                 rows={3}
                 value={newPlan.instructions}
                 onChange={(e) => setNewPlan({ ...newPlan, instructions: e.target.value })}
@@ -946,7 +946,7 @@ export default function RecoveryView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Assigned Driver Name
               </label>
-              <input
+              <input placeholder="e.g. Rajesh Kumar"
                 type="text"
                 required
                 value={dispatchForm.driver_name}
@@ -959,7 +959,7 @@ export default function RecoveryView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Driver Contact Phone
               </label>
-              <input
+              <input placeholder="e.g. +91 9876543210"
                 type="text"
                 required
                 value={dispatchForm.driver_phone}
@@ -972,7 +972,7 @@ export default function RecoveryView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Relief Vehicle License Plate
               </label>
-              <input
+              <input placeholder="e.g. OD-02-AB-1234"
                 type="text"
                 required
                 value={dispatchForm.vehicle_plate}
@@ -985,7 +985,7 @@ export default function RecoveryView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Special Dispatch Instructions
               </label>
-              <textarea
+              <textarea placeholder="Enter driver dispatch notes..."
                 rows={2}
                 value={dispatchForm.dispatch_notes}
                 onChange={(e) => setDispatchForm({ ...dispatchForm, dispatch_notes: e.target.value })}
@@ -1029,7 +1029,7 @@ export default function RecoveryView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Rejection Rationale
               </label>
-              <textarea
+              <textarea placeholder="Explain why this recovery plan is being rejected..."
                 rows={3}
                 required
                 value={rejectionReason}

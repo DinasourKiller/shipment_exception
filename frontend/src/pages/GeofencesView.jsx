@@ -98,7 +98,7 @@ export default function GeofencesView() {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Shipment Reference
               </label>
-              <input
+              <input placeholder="e.g. TRK-001"
                 type="text"
                 value={testShipment}
                 onChange={(e) => setTestShipment(e.target.value)}
@@ -111,7 +111,7 @@ export default function GeofencesView() {
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Latitude (e.g. 34.7465)
                 </label>
-                <input
+                <input placeholder="e.g. 20.8481"
                   type="text"
                   value={testLat}
                   onChange={(e) => setTestLat(e.target.value)}
@@ -122,7 +122,7 @@ export default function GeofencesView() {
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Longitude (e.g. -92.2896)
                 </label>
-                <input
+                <input placeholder="e.g. 86.3377"
                   type="text"
                   value={testLng}
                   onChange={(e) => setTestLng(e.target.value)}

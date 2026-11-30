@@ -173,7 +173,7 @@ export default function DeliveryView() {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Receiving Authority / Officer Name
               </label>
-              <input
+              <input placeholder="Enter recipient full name"
                 type="text"
                 required
                 value={recipientName}

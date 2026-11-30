@@ -742,7 +742,7 @@ export default function UsersView() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Full Name *
               </label>
-              <input
+              <input placeholder="Enter user full name"
                 type="text"
                 required
                 value={editForm.full_name}
@@ -755,7 +755,7 @@ export default function UsersView() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Email Address *
               </label>
-              <input
+              <input placeholder="Enter user email address"
                 type="email"
                 required
                 value={editForm.email}

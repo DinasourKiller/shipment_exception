@@ -384,7 +384,7 @@ export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' })
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Carrier Counter-Offer Settlement ($)
               </label>
-              <input
+              <input placeholder="e.g. 1500.00"
                 type="text"
                 required
                 value={counterOffer}

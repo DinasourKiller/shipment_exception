@@ -580,7 +580,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Asset Identifier *
               </label>
-              <input
+              <input placeholder="e.g. VEH-001"
                 type="text"
                 required
                 value={formData.id}
@@ -612,7 +612,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 {formData.type === 'Vehicle' ? 'Vehicle Model' : 'Driver Full Name'} *
               </label>
-              <input
+              <input placeholder="e.g. Volvo FH16 Reefer"
                 type="text"
                 required
                 value={formData.model}
@@ -628,7 +628,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 {formData.type === 'Vehicle' ? 'License Plate #' : 'CDL License #'}
               </label>
-              <input
+              <input placeholder="e.g. TX-8821-BRG"
                 type="text"
                 value={formData.plateNumber}
                 onChange={(e) => setFormData({ ...formData, plateNumber: e.target.value })}
@@ -641,7 +641,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Payload Capacity / Endorsement
               </label>
-              <input
+              <input placeholder="e.g. 24 Tons / 33 Pallets"
                 type="text"
                 value={formData.capacity}
                 onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
@@ -656,7 +656,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Carrier / Organization Name
               </label>
-              <input
+              <input placeholder="e.g. Swift Intermodal Express"
                 type="text"
                 value={formData.carrierName}
                 onChange={(e) => setFormData({ ...formData, carrierName: e.target.value })}
@@ -687,7 +687,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
               Current Hub / Base Location
             </label>
-            <input
+            <input placeholder="e.g. Dallas Logistics Hub"
               type="text"
               value={formData.currentLocation}
               onChange={(e) => setFormData({ ...formData, currentLocation: e.target.value })}

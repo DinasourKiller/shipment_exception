@@ -440,7 +440,7 @@ export default function TrackingEventsView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Telemetry Core Reading (°C)
               </label>
-              <input
+              <input placeholder="e.g. -18.5"
                 type="number"
                 step="0.1"
                 value={simForm.temperature}
@@ -454,7 +454,7 @@ export default function TrackingEventsView({ onNavigate }) {
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
               Reported Geographical Corridor / Hub
             </label>
-            <input
+            <input placeholder="e.g. Bhubaneswar Hub"
               type="text"
               value={simForm.location}
               onChange={(e) => setSimForm({ ...simForm, location: e.target.value })}
@@ -466,7 +466,7 @@ export default function TrackingEventsView({ onNavigate }) {
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
               Diagnostic Narrative
             </label>
-            <textarea
+            <textarea placeholder="Enter telemetry event notes or description..."
               rows={2}
               value={simForm.details}
               onChange={(e) => setSimForm({ ...simForm, details: e.target.value })}

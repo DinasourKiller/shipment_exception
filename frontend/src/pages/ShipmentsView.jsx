@@ -568,7 +568,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Tracking Reference *
                 </label>
-                <input
+                <input placeholder="e.g. TRK-2026-001"
                   type="text"
                   required
                   value={onboardForm.tracking_number}
@@ -581,7 +581,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Customer Account *
                 </label>
-                <input
+                <input placeholder="e.g. Acme BioPharma Corp"
                   type="text"
                   required
                   value={onboardForm.customer}
@@ -595,7 +595,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Commodity &amp; Packaging Description
               </label>
-              <input
+              <input placeholder="e.g. Cold-Chain Pharmaceuticals"
                 type="text"
                 required
                 value={onboardForm.commodity}
@@ -609,7 +609,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Origin Hub / City
                 </label>
-                <input
+                <input placeholder="e.g. Jajpur"
                   type="text"
                   required
                   value={onboardForm.origin_city}
@@ -622,7 +622,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Destination Hub / City
                 </label>
-                <input
+                <input placeholder="e.g. Bhubaneswar"
                   type="text"
                   required
                   value={onboardForm.destination_city}
@@ -637,7 +637,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Assigned Carrier Partner
                 </label>
-                <input
+                <input placeholder="e.g. EKart"
                   type="text"
                   required
                   value={onboardForm.carrier_name}
@@ -650,7 +650,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Cold-Chain Ceiling (°C)
                 </label>
-                <input
+                <input placeholder="e.g. -20.0"
                   type="number"
                   step="0.5"
                   required

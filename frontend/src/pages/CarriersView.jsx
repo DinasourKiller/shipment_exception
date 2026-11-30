@@ -1631,7 +1631,7 @@ export default function CarriersView() {
                       Initial Temporary Password *
                     </label>
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <input
+                      <input placeholder="Auto-generated secure password"
                         type="text"
                         aria-invalid={!!onboardErrors.temp_password}
                         value={onboardTempPassword}
@@ -1719,7 +1719,7 @@ export default function CarriersView() {
                 Initial Temporary Password *
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
-                <input
+                <input placeholder="Auto-generated secure password"
                   type="text"
                   value={accountForm.temp_password}
                   onChange={(e) => {
@@ -1968,7 +1968,7 @@ export default function CarriersView() {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Total Packages
                 </label>
-                <input
+                <input placeholder="e.g. 1"
                   type="number"
                   min="1"
                   value={manualShipmentForm.total_packages}
@@ -1981,7 +1981,7 @@ export default function CarriersView() {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Total Weight (kg)
                 </label>
-                <input
+                <input placeholder="e.g. 100.0"
                   type="number"
                   step="0.1"
                   value={manualShipmentForm.total_weight_kg}

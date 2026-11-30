@@ -514,7 +514,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
         <div className="cs-search-bar" style={{ display: 'flex', alignItems: 'center', background: '#F8FAFC', padding: '6px 14px', borderRadius: 9999, border: '1px solid #CBD5E1', gap: 8 }}>
           <Search size={14} color="#64748B" />
-          <input
+          <input placeholder="e.g. TRK-001"
             type="text"
             value={trackingInput}
             onChange={(e) => setTrackingInput(e.target.value)}
@@ -887,7 +887,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                       )}
                     </div>
 
-                    <textarea
+                    <textarea placeholder="Enter customer notification message..."
                       rows={2}
                       disabled={queueFilter === 'COMPLETED'}
                       value={msg.draft}
@@ -1539,7 +1539,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Target Consignment #
                 </label>
-                <input
+                <input placeholder="e.g. TRK-001 (optional)"
                   type="text"
                   value={supportForm.consignment}
                   onChange={(e) => setSupportForm({ ...supportForm, consignment: e.target.value })}

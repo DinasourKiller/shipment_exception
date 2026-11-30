@@ -635,7 +635,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                 <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
                   Current Location / Hub
                 </label>
-                <input
+                <input placeholder="e.g. Dallas Central Hub"
                   type="text"
                   value={execState.currentLocation}
                   onChange={(e) => setExecState({ ...execState, currentLocation: e.target.value })}

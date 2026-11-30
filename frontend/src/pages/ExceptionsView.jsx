@@ -1031,7 +1031,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Shipment Tracking Ref *
                 </label>
-                <input
+                <input placeholder="e.g. TRK-001"
                   type="text"
                   required
                   value={reportForm.shipment_ref}
@@ -1078,7 +1078,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Incident Title
               </label>
-              <input
+              <input placeholder="e.g. Refrigeration unit temperature excursion"
                 type="text"
                 required
                 value={reportForm.title}
@@ -1091,7 +1091,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Operational Notes &amp; Driver Observations
               </label>
-              <textarea
+              <textarea placeholder="Describe the shipment exception details..."
                 rows={3}
                 required
                 value={reportForm.description}

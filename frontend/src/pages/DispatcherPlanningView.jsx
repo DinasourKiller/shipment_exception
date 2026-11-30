@@ -246,7 +246,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Spot Tender Value ($ USD)
                 </label>
-                <input
+                <input placeholder="e.g. 1250"
                   type="number"
                   value={tenderParams.spotRate}
                   onChange={(e) => setTenderParams({ ...tenderParams, spotRate: parseFloat(e.target.value) || 0 })}
@@ -260,7 +260,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Relief Vehicle Asset
                 </label>
-                <input
+                <input placeholder="e.g. TRK-RELIEF-01"
                   type="text"
                   value={tenderParams.reliefVehicle}
                   onChange={(e) => setTenderParams({ ...tenderParams, reliefVehicle: e.target.value })}
@@ -272,7 +272,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Assigned Certified Driver
                 </label>
-                <input
+                <input placeholder="e.g. John Doe"
                   type="text"
                   value={tenderParams.assignedDriver}
                   onChange={(e) => setTenderParams({ ...tenderParams, assignedDriver: e.target.value })}
@@ -285,7 +285,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Emergency Cross-Dock Rendezvous Hub
               </label>
-              <input
+              <input placeholder="e.g. Memphis Cross-Dock"
                 type="text"
                 value={tenderParams.rendezvousHub}
                 onChange={(e) => setTenderParams({ ...tenderParams, rendezvousHub: e.target.value })}
@@ -298,7 +298,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Detour Distance (Miles)
                 </label>
-                <input
+                <input placeholder="e.g. 45"
                   type="number"
                   value={tenderParams.detourMiles}
                   onChange={(e) => setTenderParams({ ...tenderParams, detourMiles: parseInt(e.target.value) || 0 })}
@@ -310,7 +310,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Estimated Delay (Hours)
                 </label>
-                <input
+                <input placeholder="e.g. 2.5"
                   type="number"
                   step="0.1"
                   value={tenderParams.transitDelayHours}
@@ -324,7 +324,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Handling Directives &amp; Dispatch Instructions
               </label>
-              <textarea
+              <textarea placeholder="Enter dispatch instructions and route notes..."
                 rows={3}
                 value={tenderParams.dispatchNotes}
                 onChange={(e) => setTenderParams({ ...tenderParams, dispatchNotes: e.target.value })}
