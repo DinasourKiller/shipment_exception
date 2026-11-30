@@ -441,3 +441,19 @@ html[data-theme="midnight"] .login-page [style*="background-color: rgb(248, 250,
   background-color: #172136 !important;
   border-color: #334155 !important;
 }
+
+/* Sidebar User Profile Popover in Dark / Midnight Modes */
+html[data-theme="dark"] .sidebar-profile-popover,
+html[data-theme="midnight"] .sidebar-profile-popover {
+  background-color: var(--color-white) !important;
+  border-color: var(--color-border) !important;
+}
+
+html[data-theme="dark"] .sidebar-profile-popover [style*="background: rgb(248, 250, 252)"],
+html[data-theme="dark"] .sidebar-profile-popover [style*="background-color: rgb(248, 250, 252)"],
+html[data-theme="midnight"] .sidebar-profile-popover [style*="background: rgb(248, 250, 252)"],
+html[data-theme="midnight"] .sidebar-profile-popover [style*="background-color: rgb(248, 250, 252)"] {
+  background-color: #172136 !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
