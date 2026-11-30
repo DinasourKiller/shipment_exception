@@ -414,13 +414,13 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                 No shipment loading readiness records available in database.
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>
                 {readinessItems.map((item, idx) => (
-                  <div key={idx} style={{ background: '#F8FAFC', padding: '16px', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div key={idx} style={{ background: '#F8FAFC', padding: '16px', borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', maxWidth: readinessItems.length === 1 ? 420 : 'none' }}>
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A' }}>{item.ref}</span>
-                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: item.status === 'Passed' ? '#DCFCE7' : '#FEF3C7', color: item.status === 'Passed' ? '#15803D' : '#B45309' }}>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 9999, background: item.status === 'Passed' ? '#DCFCE7' : '#FEF3C7', color: item.status === 'Passed' ? '#15803D' : '#B45309' }}>
                           {item.status}
                         </span>
                       </div>
@@ -434,22 +434,23 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
                       </div>
                     </div>
 
-                    <button
-                      onClick={() => handleOpenVerify(item)}
-                      style={{
-                        marginTop: 14,
-                        padding: '7px 12px',
-                        borderRadius: 6,
-                        background: '#0F172A',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Verify Loading Readiness &amp; Seals
-                    </button>
+                    <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-start' }}>
+                      <button
+                        onClick={() => handleOpenVerify(item)}
+                        style={{
+                          padding: '7px 16px',
+                          borderRadius: 9999,
+                          background: '#0F172A',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Verify Loading Readiness &amp; Seals
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
