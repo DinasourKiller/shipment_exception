@@ -118,16 +118,16 @@ export default function UsersView() {
       const res = await api.getRoles();
       if (res.ok && res.data) {
         const rolesList = res.data.data || res.data.items || res.data || [];
-        // Strictly exclude Carrier role per specification:
-        // "All users are going to created from here except Carrier, it has it's separate section."
-        const nonCarrier = rolesList.filter(
-          (r) => !r.name.toLowerCase().includes('carrier')
-        );
-        if (nonCarrier.length > 0) {
-          setAvailableRoles(nonCarrier);
+        // Strictly exclude Carrier (managed in Carrier Management) and Customer (created only via SSO)
+        const internalRoles = rolesList.filter((r) => {
+          const name = (r.name || '').trim().toLowerCase();
+          return !name.includes('carrier') && name !== 'customer';
+        });
+        if (internalRoles.length > 0) {
+          setAvailableRoles(internalRoles);
           setInviteForm((prev) => ({
             ...prev,
-            role_id: nonCarrier[0].id,
+            role_id: internalRoles[0].id,
           }));
         }
       }
