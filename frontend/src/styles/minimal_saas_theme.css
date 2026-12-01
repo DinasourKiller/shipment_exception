@@ -501,3 +501,68 @@ html[data-theme="midnight"] .sidebar-profile-popover [style*="background-color: 
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   GLOBAL SLEEK SCROLLBARS & SCROLL CONTAINMENT
+   Unifies all modals, dropdowns, tables, sidebars, and panels across themes
+   ========================================================================== */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.5);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.75);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+html[data-theme="dark"] *,
+html[data-theme="midnight"] * {
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+html[data-theme="dark"] *::-webkit-scrollbar-thumb,
+html[data-theme="midnight"] *::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+}
+
+html[data-theme="dark"] *::-webkit-scrollbar-thumb:hover,
+html[data-theme="midnight"] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.58);
+}
+
+.app-main-content,
+.page-content {
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+}
+
+.modal-dialog,
+.modal-body,
+.table-responsive,
+.table-scroll-container {
+  overscroll-behavior: contain;
+}

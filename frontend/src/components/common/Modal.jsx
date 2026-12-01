@@ -46,7 +46,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 640
           boxShadow: '0 20px 40px rgba(0,0,0,0.28)',
           display: 'flex',
           flexDirection: 'column',
-          maxHeight: '90vh',
+          maxHeight: '92vh',
           overflow: 'hidden',
           animation: 'fadeIn 0.15s ease',
         }}
@@ -58,6 +58,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 640
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexShrink: 0,
           }}
         >
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--color-midnight, #070724)' }}>
@@ -79,7 +80,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 640
             <X size={18} />
           </button>
         </div>
-        <div style={{ padding: 20, overflowY: 'auto' }}>
+        <div className="modal-body" style={{ padding: 20, flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
           {children}
         </div>
       </div>

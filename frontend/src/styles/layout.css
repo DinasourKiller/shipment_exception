@@ -150,6 +150,7 @@
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 16px 12px;
 }
 
@@ -801,6 +802,8 @@ html[data-theme="midnight"] .suggestions-footer {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
   padding: 0;
   background-color: var(--color-bg-page, #F8F9FA);
   box-sizing: border-box;
@@ -1022,7 +1025,10 @@ html[data-theme="midnight"] .suggestions-footer {
 
 .modal-body {
   padding: 20px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .modal-footer {
