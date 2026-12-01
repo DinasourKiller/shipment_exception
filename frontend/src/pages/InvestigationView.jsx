@@ -1,55 +1,68 @@
 import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
+import Modal from '../components/common/Modal';
 import {
   Flame,
-  Thermometer,
-  Navigation,
   Phone,
   ShieldAlert,
-  ArrowRight,
-  Clock,
-  Radio,
-  FileCheck,
   CheckCircle2,
+  Sparkles,
+  RefreshCw,
   AlertTriangle,
-  User,
-  Truck,
-  Layers,
-  ChevronDown,
 } from 'lucide-react';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
-export default function InvestigationView({ onNavigate }) {
+export default function InvestigationView({ onNavigate, currentView }) {
+  const { user } = useAuth();
   const { showToast } = useToast();
+  const isAnalyst = currentView === 'analyst_investigation' || (user?.role || '').toLowerCase().includes('analyst');
+
   const [exceptions, setExceptions] = useState([]);
+  const [fleetResources, setFleetResources] = useState([]);
   const [selectedExceptionId, setSelectedExceptionId] = useState('');
   const [activeException, setActiveException] = useState(null);
   const [shipment, setShipment] = useState(null);
   const [timeline, setTimeline] = useState([]);
   const [carrierCallOpen, setCarrierCallOpen] = useState(false);
   const [escalated, setEscalated] = useState(false);
+  const [escalating, setEscalating] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  // AI Forensic Diagnosis & Mitigation state
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosisResult, setDiagnosisResult] = useState(null);
+  const [recoveryResult, setRecoveryResult] = useState(null);
 
   // Pagination for Forensic Telemetry Chronology
   const [telemetryPage, setTelemetryPage] = useState(1);
   const [telemetryPageSize, setTelemetryPageSize] = useState(5);
 
-  // 1. Load active exceptions from database
+  // 1. Load active exceptions & fleet resources from PostgreSQL
   useEffect(() => {
-    async function loadExceptions() {
+    async function loadInitialData() {
       setLoading(true);
       try {
-        const res = await api.getExceptions({ page_size: 20 });
-        if (res.ok && res.data?.data) {
-          const items = res.data.data.items || res.data.data || [];
-          setExceptions(items);
-          if (items.length > 0) {
-            // Pick critical or first
-            const crit = items.find((e) => (e.severity || '').toUpperCase() === 'CRITICAL') || items[0];
+        const [excRes, resRes] = await Promise.allSettled([
+          api.getExceptions({ page_size: 50 }),
+          api.getResources(),
+        ]);
+
+        if (excRes.status === 'fulfilled' && excRes.value?.ok && excRes.value.data?.data) {
+          const items = excRes.value.data.data.items || excRes.value.data.data || [];
+          const list = Array.isArray(items) ? items : [];
+          setExceptions(list);
+          if (list.length > 0) {
+            const crit = list.find((e) => (e.severity || '').toUpperCase() === 'CRITICAL') || list[0];
             setSelectedExceptionId(crit.id);
           }
+        }
+
+        if (resRes.status === 'fulfilled' && resRes.value?.ok && resRes.value.data?.data) {
+          const rItems = Array.isArray(resRes.value.data.data) ? resRes.value.data.data : [];
+          setFleetResources(rItems);
         }
       } catch (err) {
         console.warn('Failed to load exceptions for investigation:', err);
@@ -58,7 +71,7 @@ export default function InvestigationView({ onNavigate }) {
       }
     }
 
-    loadExceptions();
+    loadInitialData();
   }, []);
 
   // 2. Load shipment & telemetry timeline when selected exception changes
@@ -66,30 +79,41 @@ export default function InvestigationView({ onNavigate }) {
     if (!selectedExceptionId) return;
     const exc = exceptions.find((e) => e.id === selectedExceptionId);
     if (!exc) return;
+
     setActiveException(exc);
-    setEscalated(exc.status === 'ESCALATED');
+    setEscalated((exc.status || '').toUpperCase() === 'ESCALATED');
     setTelemetryPage(1);
+    setDiagnosisResult(null);
+    setRecoveryResult(null);
 
     async function loadShipmentDetails() {
-      if (!exc.shipment_id) return;
+      if (!exc.shipment_id) {
+        setShipment(null);
+        setTimeline([]);
+        return;
+      }
       try {
         const [shipRes, trkRes] = await Promise.allSettled([
           api.getShipment(exc.shipment_id),
           api.getTrackingTimeline(exc.shipment_id),
         ]);
 
-        if (shipRes.status === 'fulfilled' && shipRes.value.ok && shipRes.value.data?.data) {
+        if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value.data?.data) {
           setShipment(shipRes.value.data.data);
+        } else {
+          setShipment(null);
         }
 
-        if (trkRes.status === 'fulfilled' && trkRes.value.ok && trkRes.value.data?.data) {
-          const trkData = trkRes.value.data.data || [];
-          setTimeline(trkData);
+        if (trkRes.status === 'fulfilled' && trkRes.value?.ok && trkRes.value.data?.data) {
+          const raw = trkRes.value.data.data;
+          const events = Array.isArray(raw) ? raw : (Array.isArray(raw?.events) ? raw.events : []);
+          setTimeline(events);
         } else {
           setTimeline([]);
         }
       } catch (e) {
         console.warn('Failed to load shipment details:', e);
+        setTimeline([]);
       }
     }
 
@@ -97,42 +121,137 @@ export default function InvestigationView({ onNavigate }) {
   }, [selectedExceptionId, exceptions]);
 
   const handleEscalate = async () => {
-    if (!activeException) return;
+    if (!activeException || escalating) return;
+    setEscalating(true);
     try {
-      await api.escalateException(activeException.id, {
-        notes: 'Forensic Investigation: Escalated to Executive Operations & Legal SLA team',
+      const res = await api.escalateException(activeException.id, {
+        notes: 'Forensic Investigation: Escalated to Executive Operations & SLA team',
       });
-      setEscalated(true);
-      showToast('Incident escalated to Executive Operations & Legal SLA team in database', 'warning');
-    } catch (e) {
-      setEscalated(true);
-      showToast('Incident escalated to Executive Operations & Legal SLA team', 'warning');
+      if (res.ok) {
+        setEscalated(true);
+        setExceptions((prev) =>
+          prev.map((item) => (item.id === activeException.id ? { ...item, status: 'ESCALATED' } : item))
+        );
+        showToast('Incident escalated to Executive Operations & SLA team in database.', 'warning');
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to escalate incident.', 'error');
+      }
+    } catch {
+      showToast('Error escalating incident.', 'error');
+    } finally {
+      setEscalating(false);
     }
   };
 
+  const handleRunDiagnosis = async () => {
+    if (!activeException || diagnosing) return;
+    setDiagnosing(true);
+    try {
+      const [diagRes, recRes] = await Promise.allSettled([
+        api.diagnoseException(activeException.id),
+        api.recommendRecovery(activeException.id),
+      ]);
+      if (diagRes.status === 'fulfilled' && diagRes.value?.ok && diagRes.value.data?.data) {
+        setDiagnosisResult(diagRes.value.data.data);
+      }
+      if (recRes.status === 'fulfilled' && recRes.value?.ok && recRes.value.data?.data) {
+        setRecoveryResult(recRes.value.data.data);
+      }
+      showToast('AI Forensic Diagnosis & Mitigation Playbook updated.', 'success');
+    } catch {
+      showToast('Could not run AI diagnosis.', 'error');
+    } finally {
+      setDiagnosing(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div style={{ padding: '40px 24px', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
+        Loading Forensic Investigation workspace...
+      </div>
+    );
+  }
+
+  if (exceptions.length === 0) {
+    return (
+      <div style={{ padding: '40px 24px', display: 'flex', justifyContent: 'center' }}>
+        <div style={{ maxWidth: 480, width: '100%', background: '#FFFFFF', padding: 28, borderRadius: 12, border: '1px solid #E2E8F0', textAlign: 'center' }}>
+          <AlertTriangle size={28} color="#64748B" style={{ marginBottom: 10 }} />
+          <h3 style={{ margin: '0 0 6px 0', fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
+            No Active Exceptions for Forensic Triage
+          </h3>
+          <p style={{ margin: '0 0 18px 0', fontSize: 12.5, color: '#64748B', lineHeight: 1.5 }}>
+            There are currently no exception incidents recorded in the database. Once an exception is reported or detected, it will appear here for deep forensic analysis.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
+            <button
+              type="button"
+              onClick={() => onNavigate(isAnalyst ? 'analyst_queue' : 'exceptions')}
+              style={{ padding: '8px 16px', borderRadius: 8, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            >
+              View Exceptions Queue
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate(isAnalyst ? 'analyst_shipments' : 'shipments')}
+              style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            >
+              View Shipments
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const trackingRef = shipment?.tracking_number || activeException?.shipment_ref || 'N/A';
-  const cargoType = shipment?.cargo_items?.[0]?.description || shipment?.raw_metadata?.cargo_type || 'N/A';
+  const cargoType = shipment?.cargo_items?.[0]?.description || shipment?.raw_metadata?.cargo_description || shipment?.raw_metadata?.cargo_type || 'Standard Freight';
   const carrierName = shipment?.carrier_name || 'Unassigned';
   const carrierCode = shipment?.carrier_code || 'N/A';
 
-  // Format telemetry rows from real timeline
-  const telemetryPoints = timeline.length > 0 ? timeline.map((t, idx) => ({
-    time: t.timestamp ? new Date(t.timestamp).toLocaleTimeString() : `Point ${idx + 1}`,
-    temp: t.raw_metadata?.temperature_celsius !== undefined ? `${t.raw_metadata.temperature_celsius}°C` : 'N/A',
-    speed: t.speed_mph ? `${t.speed_mph} mph` : 'N/A',
-    status: t.status || 'In Transit',
-    location: t.location_description || (t.latitude ? `${t.latitude?.toFixed(4)}, ${t.longitude?.toFixed(4)}` : 'En Route'),
-  })) : [];
+  // Match real Carrier, Vehicle & Driver from PostgreSQL fleet_resources
+  const carrierCodeLower = (shipment?.carrier_code || '').trim().toLowerCase();
+  const carrierNameLower = (shipment?.carrier_name || '').trim().toLowerCase();
+  const matchedFleet = fleetResources.filter((r) => {
+    const rCid = (r.carrier_id || '').trim().toLowerCase();
+    const rCname = (r.carrier_name || '').trim().toLowerCase();
+    return (carrierCodeLower && rCid === carrierCodeLower) || (carrierNameLower && rCname === carrierNameLower);
+  });
+  const carrierRecord = matchedFleet.find((r) => r.type === 'Carrier');
+  const vehicleRecord = matchedFleet.find((r) => r.type === 'Vehicle');
+  const driverRecord = matchedFleet.find((r) => r.type === 'Driver');
 
-  // Paginated slice
+  // Parse "Name | Phone" stored in Carrier's assigned_driver
+  const dispatchParts = (carrierRecord?.assigned_driver || '').split('|').map((s) => s.trim()).filter(Boolean);
+  const dispatchContactName = dispatchParts[0] || 'Carrier Dispatch Desk';
+  const dispatchPhone = dispatchParts[1] || dispatchParts[0] || 'Not recorded';
+  const dispatchEmail = carrierRecord?.plate_number || 'Not recorded';
+
+  // Format telemetry rows from real timeline
+  const telemetryPoints = timeline.map((t, idx) => {
+    const ts = t.event_timestamp || t.timestamp || t.created_at;
+    const tempVal = t.raw_metadata?.temperature_celsius;
+    return {
+      time: ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : `Ping ${idx + 1}`,
+      tempNum: typeof tempVal === 'number' ? tempVal : null,
+      temp: tempVal !== undefined ? `${tempVal}°C` : 'N/A',
+      speed: t.speed_mph ? `${t.speed_mph} mph` : 'N/A',
+      status: t.status || t.event_type || 'In Transit',
+      location: t.location_name || t.location_description || (t.latitude ? `${t.latitude?.toFixed(4)}, ${t.longitude?.toFixed(4)}` : 'En Route'),
+    };
+  });
+
   const paginatedTelemetry = telemetryPoints.slice(
     (telemetryPage - 1) * telemetryPageSize,
     telemetryPage * telemetryPageSize
   );
 
+  const chartPoints = telemetryPoints.slice(-6);
+
   return (
     <div style={{ padding: '20px 24px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 20 }}>
-      {/* Top Banner with Clean Segregation */}
+      {/* Top Banner */}
       <div
         style={{
           background: '#FFFFFF',
@@ -145,7 +264,6 @@ export default function InvestigationView({ onNavigate }) {
           boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
         }}
       >
-        {/* Row 1: Target Consignment, Ref & Severity Status */}
         <div
           style={{
             display: 'flex',
@@ -175,7 +293,7 @@ export default function InvestigationView({ onNavigate }) {
             >
               {trackingRef}
             </span>
-            <StatusBadge status={(activeException?.severity || 'critical').toLowerCase()} />
+            <StatusBadge status={(activeException?.severity || 'high').toLowerCase()} />
             <span
               style={{
                 fontSize: 12,
@@ -199,7 +317,6 @@ export default function InvestigationView({ onNavigate }) {
           </div>
         </div>
 
-        {/* Row 2: Subtitle Description & Clean Action Toolbar */}
         <div
           style={{
             display: 'flex',
@@ -210,40 +327,38 @@ export default function InvestigationView({ onNavigate }) {
           }}
         >
           <p style={{ margin: 0, fontSize: 12.5, color: '#475569', maxWidth: 640, lineHeight: 1.45 }}>
-            {activeException?.description || 'Sensor telemetry reported rapid thermal degradation in transit across monitored corridor.'}
+            {activeException?.description || activeException?.title || 'Exception incident recorded for forensic investigation.'}
           </p>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {/* Target Disrupted Incident Selector */}
-            {exceptions.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>Target Incident:</span>
-                <select
-                  value={selectedExceptionId}
-                  onChange={(e) => setSelectedExceptionId(e.target.value)}
-                  style={{
-                    padding: '7px 12px',
-                    borderRadius: 8,
-                    border: '1px solid #CBD5E1',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: '#0F172A',
-                    background: '#F8FAFC',
-                    cursor: 'pointer',
-                    maxWidth: 240,
-                    outline: 'none',
-                  }}
-                >
-                  {exceptions.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {(e.severity || 'ALERT').toUpperCase()}: {e.title || e.exception_type} ({(e.id || '').substring(0, 6)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>Target Incident:</span>
+              <select
+                value={selectedExceptionId}
+                onChange={(e) => setSelectedExceptionId(e.target.value)}
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: '#0F172A',
+                  background: '#F8FAFC',
+                  cursor: 'pointer',
+                  maxWidth: 260,
+                  outline: 'none',
+                }}
+              >
+                {exceptions.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {(e.severity || 'ALERT').toUpperCase()}: {e.title || e.exception_type} ({(e.id || '').substring(0, 6)})
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <button
+              type="button"
               onClick={() => setCarrierCallOpen(true)}
               style={{
                 padding: '7px 12px',
@@ -257,7 +372,6 @@ export default function InvestigationView({ onNavigate }) {
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
-                transition: 'all 0.15s ease',
               }}
             >
               <Phone size={13} color="#0F172A" />
@@ -265,8 +379,9 @@ export default function InvestigationView({ onNavigate }) {
             </button>
 
             <button
+              type="button"
               onClick={handleEscalate}
-              disabled={escalated}
+              disabled={escalated || escalating}
               style={{
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -275,19 +390,19 @@ export default function InvestigationView({ onNavigate }) {
                 border: 'none',
                 fontSize: 12,
                 fontWeight: 700,
-                cursor: escalated ? 'default' : 'pointer',
+                cursor: escalated || escalating ? 'default' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
-                boxShadow: escalated ? 'none' : '0 1px 3px rgba(234, 52, 31, 0.25)',
               }}
             >
               <ShieldAlert size={14} />
-              <span>{escalated ? '✓ Escalated in DB' : 'Executive Escalation'}</span>
+              <span>{escalated ? '✓ Escalated' : escalating ? 'Escalating...' : 'Executive Escalation'}</span>
             </button>
 
             <button
-              onClick={() => onNavigate('war_room')}
+              type="button"
+              onClick={() => onNavigate(isAnalyst ? 'analyst_war_room' : 'war_room')}
               style={{
                 padding: '7px 14px',
                 borderRadius: 8,
@@ -300,7 +415,6 @@ export default function InvestigationView({ onNavigate }) {
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
-                boxShadow: '0 1px 3px rgba(24, 33, 126, 0.25)',
               }}
             >
               <Flame size={14} />
@@ -310,7 +424,7 @@ export default function InvestigationView({ onNavigate }) {
         </div>
       </div>
 
-      {/* Main Grid: Segregated 2-Column Responsive Layout */}
+      {/* Main Grid */}
       <div
         style={{
           display: 'grid',
@@ -319,123 +433,107 @@ export default function InvestigationView({ onNavigate }) {
           alignItems: 'start',
         }}
       >
-        {/* Left Column: Telemetry Sensor Curve & Chronology Table */}
+        {/* Left Column: Telemetry Curve & Chronology Table */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Telemetry Sensor Curve */}
           <div className="panel">
             <div className="panel-header">
               <div className="panel-title-wrap">
-                <span className="panel-title">IoT Telemetry Curve: Core Cargo Temperature (°C)</span>
+                <span className="panel-title">Telemetry &amp; Corridor Event Progression</span>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#EA341F', background: '#FDE8E6', padding: '2px 8px', borderRadius: 9999 }}>
-                Ceiling Threshold: -20.0°C
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#0F172A', background: '#F1F5F9', padding: '2px 8px', borderRadius: 9999 }}>
+                {timeline.length} Live Events
               </span>
             </div>
 
-            {/* Graphical visualization representation */}
-            <div style={{ background: '#0F172A', borderRadius: 10, padding: '20px', color: '#FFF', position: 'relative', overflow: 'hidden' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#94A3B8', marginBottom: 12 }}>
-                <span>T-60m</span>
-                <span>T-45m</span>
-                <span>T-30m</span>
-                <span>T-15m</span>
-                <span>Current Telemetry Ping</span>
+            {chartPoints.length === 0 ? (
+              <div style={{ background: '#F8FAFC', borderRadius: 10, padding: '28px 20px', textAlign: 'center', color: '#64748B', fontSize: 12.5, border: '1px dashed #CBD5E1' }}>
+                No IoT telemetry pings or tracking events recorded yet for <strong>{trackingRef}</strong>.
               </div>
-
-              {/* Threshold dashed line */}
-              <div style={{ position: 'relative', height: 160, display: 'flex', alignItems: 'flex-end', gap: 18, borderBottom: '1px solid #334155' }}>
-                <div style={{ position: 'absolute', top: 50, left: 0, right: 0, borderTop: '2px dashed #EF4444', display: 'flex', justifyContent: 'flex-end' }}>
-                  <span style={{ background: '#EF4444', color: '#FFF', fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 4, transform: 'translateY(-50%)' }}>
-                    BREACH LIMIT: -20.0°C
-                  </span>
+            ) : (
+              <div style={{ background: '#0F172A', borderRadius: 10, padding: '20px', color: '#FFF', position: 'relative', overflow: 'hidden' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#94A3B8', marginBottom: 12 }}>
+                  <span>Earliest Recorded Ping</span>
+                  <span>Latest Recorded Ping</span>
                 </div>
-
-                {/* Data points visual bars */}
-                {[
-                  { time: '13:00', val: '-22.1°C', h: '35%', color: '#10B981' },
-                  { time: '13:30', val: '-21.4°C', h: '42%', color: '#10B981' },
-                  { time: '14:00', val: '-19.1°C', h: '62%', color: '#F59E0B' },
-                  { time: '14:30', val: '-16.5°C', h: '80%', color: '#EF4444' },
-                  { time: '14:50', val: '-14.2°C', h: '95%', color: '#DC2626' },
-                ].map((bar, idx) => (
-                  <div key={idx} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' }}>
-                    <span style={{ fontSize: 10, fontWeight: 700, color: bar.color, marginBottom: 4 }}>{bar.val}</span>
-                    <div style={{ width: '100%', height: bar.h, background: `linear-gradient(to top, ${bar.color}40, ${bar.color})`, borderRadius: '4px 4px 0 0' }} />
-                    <span style={{ fontSize: 9, color: '#64748B', marginTop: 4 }}>{bar.time}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, fontSize: 11 }}>
-                <div style={{ display: 'flex', gap: 16 }}>
-                  <span style={{ color: '#10B981' }}>● Primary Telemetry Transceiver: Active</span>
-                  <span style={{ color: '#60A5FA' }}>● Ambient Corridor Temp: 28.5°C</span>
+                <div style={{ position: 'relative', height: 140, display: 'flex', alignItems: 'flex-end', gap: 14, borderBottom: '1px solid #334155', paddingBottom: 4 }}>
+                  {chartPoints.map((pt, idx) => {
+                    const hasTemp = pt.tempNum !== null;
+                    const isAlert = (pt.status || '').toUpperCase().includes('BREACH') || (pt.status || '').toUpperCase().includes('DELAY') || (pt.status || '').toUpperCase().includes('EXCEPTION');
+                    const color = isAlert ? '#EF4444' : '#10B981';
+                    const heightPct = hasTemp ? `${Math.min(95, Math.max(25, Math.abs(pt.tempNum) * 3))}%` : `${35 + idx * 10}%`;
+                    return (
+                      <div key={idx} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' }}>
+                        <span style={{ fontSize: 10, fontWeight: 700, color, marginBottom: 4 }}>
+                          {hasTemp ? pt.temp : pt.status}
+                        </span>
+                        <div style={{ width: '100%', height: heightPct, background: `linear-gradient(to top, ${color}40, ${color})`, borderRadius: '4px 4px 0 0' }} />
+                        <span style={{ fontSize: 9.5, color: '#94A3B8', marginTop: 4 }}>{pt.time}</span>
+                      </div>
+                    );
+                  })}
                 </div>
-                <span style={{ color: '#F87171', fontWeight: 700 }}>Telemetry Stream: 1 ping/15s</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, fontSize: 11, color: '#CBD5E1' }}>
+                  <span>Shipment Status: <strong style={{ color: '#FFFFFF' }}>{shipment?.status || 'N/A'}</strong></span>
+                  <span>Latest Location: <strong style={{ color: '#60A5FA' }}>{chartPoints[chartPoints.length - 1]?.location}</strong></span>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Chronology Table with Pagination */}
+          {/* Chronology Table */}
           <div className="panel">
             <div className="panel-header">
               <span className="panel-title">
                 Forensic Telemetry Chronology ({telemetryPoints.length} Pings Recorded)
               </span>
             </div>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left', background: '#F8FAFC' }}>
-                    <th style={{ padding: '8px 10px' }}>Timestamp</th>
-                    <th style={{ padding: '8px 10px' }}>GPS Location</th>
-                    <th style={{ padding: '8px 10px' }}>Core Temp</th>
-                    <th style={{ padding: '8px 10px' }}>Speed</th>
-                    <th style={{ padding: '8px 10px' }}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedTelemetry.map((row, idx) => (
-                    <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '8px 10px', fontWeight: 600, color: '#0F172A' }}>{row.time}</td>
-                      <td style={{ padding: '8px 10px', color: '#475569' }}>{row.location}</td>
-                      <td style={{ padding: '8px 10px', fontWeight: 700, color: row.temp.startsWith('-1') ? '#EA341F' : '#10B981' }}>
-                        {row.temp}
-                      </td>
-                      <td style={{ padding: '8px 10px', color: '#334155' }}>{row.speed}</td>
-                      <td style={{ padding: '8px 10px' }}>
-                        <span
-                          style={{
-                            fontSize: 10.5,
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: 4,
-                            background: row.status.includes('Breach') || row.status.includes('DELAY') ? '#FEE2E2' : '#DCFCE7',
-                            color: row.status.includes('Breach') || row.status.includes('DELAY') ? '#991B1B' : '#166534',
-                          }}
-                        >
-                          {row.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {telemetryPoints.length === 0 ? (
+              <div style={{ padding: '24px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                No telemetry chronology events recorded in PostgreSQL for this shipment.
+              </div>
+            ) : (
+              <>
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+                    <thead>
+                      <tr style={{ borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left', background: '#F8FAFC' }}>
+                        <th style={{ padding: '8px 10px' }}>Timestamp</th>
+                        <th style={{ padding: '8px 10px' }}>Location</th>
+                        <th style={{ padding: '8px 10px' }}>Core Temp</th>
+                        <th style={{ padding: '8px 10px' }}>Speed</th>
+                        <th style={{ padding: '8px 10px' }}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedTelemetry.map((row, idx) => (
+                        <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                          <td style={{ padding: '8px 10px', fontWeight: 600, color: '#0F172A' }}>{row.time}</td>
+                          <td style={{ padding: '8px 10px', color: '#475569' }}>{row.location}</td>
+                          <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0F172A' }}>{row.temp}</td>
+                          <td style={{ padding: '8px 10px', color: '#334155' }}>{row.speed}</td>
+                          <td style={{ padding: '8px 10px' }}>
+                            <StatusBadge status={row.status} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
 
-            {/* Pagination Controls */}
-            <Pagination
-              currentPage={telemetryPage}
-              totalItems={telemetryPoints.length}
-              pageSize={telemetryPageSize}
-              pageSizeOptions={[5, 10, 20]}
-              onPageChange={setTelemetryPage}
-              onPageSizeChange={setTelemetryPageSize}
-            />
+                <Pagination
+                  currentPage={telemetryPage}
+                  totalItems={telemetryPoints.length}
+                  pageSize={telemetryPageSize}
+                  pageSizeOptions={[5, 10, 20]}
+                  onPageChange={setTelemetryPage}
+                  onPageSizeChange={setTelemetryPageSize}
+                />
+              </>
+            )}
           </div>
         </div>
 
-        {/* Right Column: Carrier Details & Mitigation Playbook */}
+        {/* Right Column: Real Carrier Details & AI Mitigation Playbook */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="panel">
             <div className="panel-header">
@@ -448,39 +546,87 @@ export default function InvestigationView({ onNavigate }) {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                 <span style={{ color: '#64748B' }}>Assigned Corridor</span>
-                <strong style={{ color: '#0F172A' }}>{shipment?.origin_city || 'Origin'} → {shipment?.destination_city || 'Destination'}</strong>
+                <strong style={{ color: '#0F172A' }}>{shipment?.origin_city || 'Origin'} &rarr; {shipment?.destination_city || 'Destination'}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                <span style={{ color: '#64748B' }}>Equipment ID</span>
-                <strong style={{ color: '#0F172A' }}>Tractor BG-12 / Reefer RF-04</strong>
+                <span style={{ color: '#64748B' }}>Assigned Vehicle</span>
+                <strong style={{ color: '#0F172A' }}>
+                  {vehicleRecord ? `${vehicleRecord.model} (${vehicleRecord.resource_code})` : 'Not assigned'}
+                </strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                <span style={{ color: '#64748B' }}>Carrier Dispatch Hotline</span>
-                <strong style={{ color: '#0F172A' }}>+1 (555) 019-5519</strong>
+                <span style={{ color: '#64748B' }}>Assigned Driver</span>
+                <strong style={{ color: '#0F172A' }}>
+                  {driverRecord ? `${driverRecord.model} (${driverRecord.resource_code})` : 'Not assigned'}
+                </strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                <span style={{ color: '#64748B' }}>Carrier Dispatch Contact</span>
+                <strong style={{ color: '#0F172A' }}>{dispatchPhone}</strong>
               </div>
             </div>
           </div>
 
           <div className="panel" style={{ background: '#EEF2FF', border: '1px solid #C7D2FE' }}>
-            <div className="panel-header">
-              <span className="panel-title" style={{ color: '#1E1B4B' }}>Mitigation Playbook PB-COLD-04</span>
+            <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="panel-title" style={{ color: '#1E1B4B' }}>
+                AI Forensic Diagnosis &amp; Playbook
+              </span>
+              <button
+                type="button"
+                onClick={handleRunDiagnosis}
+                disabled={diagnosing}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 9999,
+                  border: '1px solid #A5B4FC',
+                  background: '#FFFFFF',
+                  color: '#1E1B4B',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: diagnosing ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                {diagnosing ? <RefreshCw size={12} className="spin" /> : <Sparkles size={12} />}
+                <span>{diagnosing ? 'Analyzing...' : 'Run AI Diagnosis'}</span>
+              </button>
             </div>
-            <p style={{ margin: '0 0 12px 0', fontSize: 12, color: '#3730A3', lineHeight: 1.45 }}>
-              Cargo requires immediate cross-dock transfer within 45 minutes to prevent irreversible biological thawing.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11.5 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#1E1B4B' }}>
-                <CheckCircle2 size={13} color="#10B981" /> Emergency Cross-Dock: Dallas Central Hub (WH-DAL-01)
+
+            {diagnosisResult || recoveryResult ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12, color: '#1E1B4B' }}>
+                {diagnosisResult?.root_cause && (
+                  <div>
+                    <strong>Root Cause:</strong> {diagnosisResult.root_cause}
+                  </div>
+                )}
+                {diagnosisResult?.summary && (
+                  <div style={{ color: '#3730A3', lineHeight: 1.45 }}>{diagnosisResult.summary}</div>
+                )}
+                {recoveryResult?.recommended_strategy && (
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+                    <CheckCircle2 size={14} color="#10B981" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <span><strong>Recommended Action:</strong> {recoveryResult.recommended_strategy}</span>
+                  </div>
+                )}
+                {Array.isArray(recoveryResult?.action_steps) && recoveryResult.action_steps.slice(0, 3).map((step, i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+                    <CheckCircle2 size={13} color="#10B981" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <span>{step}</span>
+                  </div>
+                ))}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#1E1B4B' }}>
-                <CheckCircle2 size={13} color="#10B981" /> Relief Reefer Unit: Pre-cooling to -25.0°C
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#1E1B4B' }}>
-                <CheckCircle2 size={13} color="#10B981" /> Tender ready for Carrier Dispatch
-              </div>
-            </div>
+            ) : (
+              <p style={{ margin: '0 0 12px 0', fontSize: 12, color: '#3730A3', lineHeight: 1.45 }}>
+                Type: <strong>{activeException?.exception_type || 'Exception'}</strong> &bull; Status: <strong>{activeException?.status || 'OPEN'}</strong>. Click <strong>Run AI Diagnosis</strong> to generate root-cause analysis and a live recovery playbook.
+              </p>
+            )}
+
             <button
-              onClick={() => onNavigate('recovery')}
+              type="button"
+              onClick={() => onNavigate(isAnalyst ? 'analyst_recoveries' : 'recovery')}
               style={{
                 marginTop: 14,
                 width: '100%',
@@ -494,55 +640,47 @@ export default function InvestigationView({ onNavigate }) {
                 cursor: 'pointer',
               }}
             >
-              Issue Emergency Recovery Tender →
+              Issue Emergency Recovery Tender &rarr;
             </button>
           </div>
         </div>
       </div>
 
       {/* Carrier Hotline Modal */}
-      {carrierCallOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 999,
-          }}
-        >
-          <div style={{ background: '#FFF', borderRadius: 12, padding: 24, width: 400, boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}>
-            <h3 style={{ margin: '0 0 8px 0', fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
-              Carrier Emergency Dispatch Hotline
-            </h3>
-            <p style={{ fontSize: 12, color: '#64748B', margin: '0 0 16px 0' }}>
-              Connected to 24/7 Priority Freight Command:
-            </p>
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, marginBottom: 16 }}>
-              <div style={{ fontSize: 12, color: '#475569' }}>Carrier: <strong>{carrierName}</strong></div>
-              <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>Dispatcher: <strong>Norman Reedus (Direct)</strong></div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#0F172A', marginTop: 8 }}>+1 (555) 019-5519</div>
-            </div>
-            <button
-              onClick={() => setCarrierCallOpen(false)}
-              style={{
-                width: '100%',
-                padding: '10px',
-                borderRadius: 8,
-                background: '#0F172A',
-                color: '#FFF',
-                border: 'none',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              Close Dispatch Window
-            </button>
+      <Modal
+        isOpen={carrierCallOpen}
+        onClose={() => setCarrierCallOpen(false)}
+        title="Carrier Emergency Dispatch Contact"
+        maxWidth={420}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <p style={{ fontSize: 12.5, color: '#64748B', margin: 0 }}>
+            Live dispatch contact details from the Carrier Registry:
+          </p>
+          <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div>Carrier: <strong>{carrierName} ({carrierCode})</strong></div>
+            <div>Dispatcher: <strong>{dispatchContactName}</strong></div>
+            <div>Phone: <strong>{dispatchPhone}</strong></div>
+            <div>Email: <strong>{dispatchEmail}</strong></div>
           </div>
+          <button
+            type="button"
+            onClick={() => setCarrierCallOpen(false)}
+            style={{
+              width: '100%',
+              padding: '10px',
+              borderRadius: 8,
+              background: '#0F172A',
+              color: '#FFF',
+              border: 'none',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Close Dispatch Window
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
