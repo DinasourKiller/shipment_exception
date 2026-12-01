@@ -1101,8 +1101,12 @@ export default function Login({ onLoginSuccess }) {
               justifyContent: 'center',
             }}
           >
+            {/* Ambient Depth Halo behind Globe */}
+            <div className="login-ambient-glow" />
+
             {/* Floating Icon Badge Top-Left */}
             <div
+              className="login-float-a"
               style={{
                 position: 'absolute',
                 top: '24px',
@@ -1115,7 +1119,7 @@ export default function Login({ onLoginSuccess }) {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)',
+                boxShadow: '0 14px 28px -6px rgba(15, 23, 42, 0.16), 0 4px 10px rgba(34, 197, 94, 0.2)',
                 zIndex: 3,
               }}
             >
@@ -1124,6 +1128,7 @@ export default function Login({ onLoginSuccess }) {
 
             {/* Floating Icon Badge Middle-Right */}
             <div
+              className="login-float-b"
               style={{
                 position: 'absolute',
                 top: '130px',
@@ -1136,7 +1141,7 @@ export default function Login({ onLoginSuccess }) {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)',
+                boxShadow: '0 14px 28px -6px rgba(15, 23, 42, 0.16)',
                 zIndex: 3,
               }}
             >
@@ -1148,7 +1153,7 @@ export default function Login({ onLoginSuccess }) {
               viewBox="0 0 360 280"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
-              style={{ width: '100%', height: '100%', maxWidth: '340px' }}
+              style={{ width: '100%', height: '100%', maxWidth: '340px', position: 'relative', zIndex: 2, filter: 'drop-shadow(0 16px 24px rgba(15, 23, 42, 0.08))' }}
             >
               {/* Soft flowing orbit line behind center */}
               <path
@@ -1158,7 +1163,7 @@ export default function Login({ onLoginSuccess }) {
                 strokeLinecap="round"
               />
               {/* Ground shadow */}
-              <ellipse cx="185" cy="236" rx="115" ry="12" fill="#E2EDE6" />
+              <ellipse cx="185" cy="236" rx="115" ry="12" fill="#D4E5DA" />
 
               {/* Control Tower / Logistics Globe Centerpiece */}
               <circle cx="185" cy="132" r="78" fill="#FFFFFF" stroke="#0F172A" strokeWidth="2.5" />
@@ -1167,14 +1172,22 @@ export default function Login({ onLoginSuccess }) {
               <path d="M122 92C146 104 224 104 248 92" stroke="#CBD5E1" strokeWidth="1.8" />
               <path d="M122 172C146 160 224 160 248 172" stroke="#CBD5E1" strokeWidth="1.8" />
 
-              {/* Accent Route Path across Globe */}
+              {/* Accent Route Path across Globe with Live Flow */}
               <path
                 d="M134 150C156 112 204 114 234 94"
-                stroke="#22C55E"
-                strokeWidth="3.5"
+                stroke="#BBF7D0"
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+              <path
+                className="login-route-flow"
+                d="M134 150C156 112 204 114 234 94"
+                stroke="#16A34A"
+                strokeWidth="3"
                 strokeLinecap="round"
               />
               <circle cx="134" cy="150" r="6" fill="#0F172A" />
+              <circle className="login-radar-pulse" cx="234" cy="94" r="6" fill="#22C55E" />
               <circle cx="234" cy="94" r="6" fill="#22C55E" stroke="#0F172A" strokeWidth="2" />
 
               {/* Stylised Operator Figure / Shield Emblem */}
@@ -1197,6 +1210,7 @@ export default function Login({ onLoginSuccess }) {
 
             {/* Floating Bottom-Left Status Card (Directly inspired by reference "Canva Design 84%" card) */}
             <div
+              className="login-card-float"
               style={{
                 position: 'absolute',
                 bottom: '22px',
@@ -1205,7 +1219,7 @@ export default function Login({ onLoginSuccess }) {
                 borderRadius: '18px',
                 padding: '14px 16px',
                 border: '1px solid #E2E8F0',
-                boxShadow: '0 14px 30px rgba(15, 23, 42, 0.08)',
+                boxShadow: '0 22px 44px -10px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '14px',

@@ -457,3 +457,82 @@ html[data-theme="midnight"] .sidebar-profile-popover [style*="background-color: 
   border-color: #334155 !important;
   color: #F8FAFC !important;
 }
+
+/* Login Showcase Depth & Lightweight GPU-Composited Animations */
+@keyframes loginFloatSlow {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -7px, 0); }
+}
+
+@keyframes loginFloatAlt {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, 7px, 0); }
+}
+
+@keyframes loginCardFloat {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -5px, 0); }
+}
+
+@keyframes loginRadarPulse {
+  0% { transform: scale(1); opacity: 0.75; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+@keyframes loginRouteFlow {
+  to { stroke-dashoffset: -24; }
+}
+
+@keyframes loginGlowBreathe {
+  0%, 100% { transform: scale(0.95); opacity: 0.55; }
+  50% { transform: scale(1.06); opacity: 0.9; }
+}
+
+.login-ambient-glow {
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(34, 197, 94, 0.22) 0%, rgba(99, 102, 241, 0.1) 45%, transparent 72%);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: loginGlowBreathe 6s ease-in-out infinite;
+}
+
+.login-float-a {
+  will-change: transform;
+  animation: loginFloatSlow 4.8s ease-in-out infinite;
+}
+
+.login-float-b {
+  will-change: transform;
+  animation: loginFloatAlt 5.4s ease-in-out infinite;
+}
+
+.login-card-float {
+  will-change: transform;
+  animation: loginCardFloat 6.2s ease-in-out infinite;
+}
+
+.login-radar-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: loginRadarPulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.login-route-flow {
+  stroke-dasharray: 6 6;
+  animation: loginRouteFlow 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-ambient-glow,
+  .login-float-a,
+  .login-float-b,
+  .login-card-float,
+  .login-radar-pulse,
+  .login-route-flow {
+    animation: none !important;
+  }
+}
