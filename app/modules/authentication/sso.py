@@ -386,18 +386,7 @@ async def complete_customer_sso_login(
             raise UnauthorizedException("User account is inactive. Please contact support.")
 
         existing_roles = {r.name for r in user.roles}
-        non_customer_roles = existing_roles - {"Customer"}
-        if non_customer_roles:
-            logger.warning(
-                "Blocked SSO login for non-Customer account %s (roles=%s)",
-                clean_email,
-                sorted(existing_roles),
-            )
-            raise ForbiddenException(
-                "SSO login is restricted to Customer accounts. Please sign in with your corporate credentials."
-            )
-
-        if "Customer" not in existing_roles:
+        if not existing_roles:
             user.roles.append(customer_role)
         user.is_verified = True
         await session.flush()
