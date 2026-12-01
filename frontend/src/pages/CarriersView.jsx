@@ -160,14 +160,13 @@ export default function CarriersView() {
       errs.phone = phoneErr;
     }
 
-    if (email && !EMAIL_REGEX.test(email)) {
+    if (!email) {
+      errs.email = 'Dispatcher email address is required.';
+    } else if (!EMAIL_REGEX.test(email)) {
       errs.email = 'Enter a valid email address (e.g. dispatch@carrier.com).';
     }
 
     if (!editingCarrier && createLoginOnOnboard) {
-      if (!email) {
-        errs.email = 'Dispatcher email is required to create a portal login.';
-      }
       const pwd = onboardTempPassword || '';
       if (
         !pwd ||
@@ -1546,15 +1545,38 @@ export default function CarriersView() {
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Dispatcher Email Address
+                Dispatcher Email Address *
               </label>
               <input
                 type="email"
+                aria-invalid={!!onboardErrors.email}
                 placeholder="e.g. dispatch@carrier.com"
                 value={onboardForm.email}
                 onChange={(e) => {
-                  setOnboardForm({ ...onboardForm, email: e.target.value });
-                  if (onboardErrors.email) setOnboardErrors((prev) => ({ ...prev, email: undefined }));
+                  const val = e.target.value;
+                  setOnboardForm({ ...onboardForm, email: val });
+                  if (onboardErrors.email) {
+                    const trimmed = val.trim();
+                    setOnboardErrors((prev) => ({
+                      ...prev,
+                      email: !trimmed
+                        ? 'Dispatcher email address is required.'
+                        : !EMAIL_REGEX.test(trimmed)
+                          ? 'Enter a valid email address (e.g. dispatch@carrier.com).'
+                          : undefined,
+                    }));
+                  }
+                }}
+                onBlur={() => {
+                  const trimmed = (onboardForm.email || '').trim();
+                  setOnboardErrors((prev) => ({
+                    ...prev,
+                    email: !trimmed
+                      ? 'Dispatcher email address is required.'
+                      : !EMAIL_REGEX.test(trimmed)
+                        ? 'Enter a valid email address (e.g. dispatch@carrier.com).'
+                        : undefined,
+                  }));
                 }}
                 style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${onboardErrors.email ? '#EF4444' : '#CBD5E1'}`, fontSize: 12, boxSizing: 'border-box' }}
               />
