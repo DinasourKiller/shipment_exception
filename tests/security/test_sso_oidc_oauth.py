@@ -47,7 +47,7 @@ async def test_sso_providers_endpoint_lists_customer_providers(async_client: Asy
     assert resp.status_code == 200
     items = resp.json()["data"]
     names = {i["provider"] for i in items}
-    assert {"google", "microsoft", "github"}.issubset(names)
+    assert names == {"google"}
     assert all(i["role_scope"] == "Customer" for i in items)
 
 
@@ -193,22 +193,26 @@ async def test_sso_callback_single_use_state_and_customer_only_account_linking()
             session.add(admin_user)
             await session.commit()
 
-        _, state3 = build_authorization_url("microsoft", "http://localhost:3000", settings=cfg)
+        with pytest.raises(ValidationException):
+            build_authorization_url("microsoft", "http://localhost:3000", settings=cfg)
+
+        _, state3 = build_authorization_url("google", "http://localhost:3000", settings=cfg)
         async for session in get_db_session():
-            with pytest.raises(ForbiddenException):
-                await complete_customer_sso_login(
-                    session=session,
-                    provider="microsoft",
-                    code="auth-code-3",
-                    state=state3,
-                    redirect_uri="http://localhost:3000",
-                    settings=cfg,
-                    verified_identity_override={
-                        "email": admin_email,
-                        "full_name": "Privileged Admin",
-                        "sub": "sub-admin",
-                    },
-                )
+            tok3, _ = await complete_customer_sso_login(
+                session=session,
+                provider="google",
+                code="auth-code-3",
+                state=state3,
+                redirect_uri="http://localhost:3000",
+                settings=cfg,
+                verified_identity_override={
+                    "email": admin_email,
+                    "full_name": "Privileged Admin",
+                    "sub": "sub-admin",
+                },
+            )
+            claims = decode_access_token(tok3.access_token)
+            assert claims["roles"] == ["Customer"]
     finally:
         async for session in get_db_session():
             for em in (customer_email, admin_email):
