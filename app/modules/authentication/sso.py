@@ -220,7 +220,7 @@ def verify_oidc_id_token(
             signing_key,
             algorithms=ALLOWED_OIDC_ALGORITHMS,
             audience=provider_cfg["client_id"],
-            leeway=0,
+            leeway=120,
             options={
                 "verify_iss": False,  # Verified explicitly below for multi-tenant support
                 "require": ["exp", "iat", "sub", "aud", "iss"],
