@@ -1477,27 +1477,123 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   </div>
                 </div>
 
-                {/* Milestone Progress Timeline */}
-                <h4 style={{ margin: '0 0 12px 0', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+                {/* Milestone Progress Timeline (Start to End) */}
+                <h4 style={{ margin: '0 0 14px 0', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
                   Milestone Progression Timeline
                 </h4>
-                {milestones.length === 0 ? (
-                  <div style={{ fontSize: 12, color: '#94A3B8', padding: '12px 0' }}>
-                    No tracking milestone events recorded yet for this shipment.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14, borderLeft: '2px solid #CBD5E1', paddingLeft: 16, marginLeft: 8 }}>
-                    {milestones.map((m, idx) => (
-                      <div key={m.id || idx} style={{ position: 'relative' }}>
-                        <div style={{ position: 'absolute', left: -22, top: 2, width: 10, height: 10, borderRadius: '50%', background: '#10B981' }} />
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A' }}>{m.event_type || m.title || 'Tracking Event'}</div>
-                        <div style={{ fontSize: 11, color: '#64748B' }}>
-                          {m.location || 'Corridor'} • {m.created_at ? new Date(m.created_at).toLocaleString() : ''}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {(() => {
+                  const st = (trackedShipment.status || 'CREATED').toUpperCase();
+                  const milestoneTexts = milestones.map((m) => `${m.event_type || ''} ${m.title || ''} ${m.status || ''}`.toUpperCase()).join(' ');
+                  let completedStage = 0; // 0 = Order Created
+                  if (['PICKED_UP', 'DISPATCHED', 'BOOKED'].includes(st) || trackedShipment.pickup_time_actual || /PICKUP|DISPATCH/.test(milestoneTexts)) {
+                    completedStage = Math.max(completedStage, 1);
+                  }
+                  if (['IN_TRANSIT', 'DELAYED', 'EXCEPTION', 'CUSTOMS_HOLD'].includes(st) || /TRANSIT|DEPARTED|CORRIDOR/.test(milestoneTexts)) {
+                    completedStage = Math.max(completedStage, 2);
+                  }
+                  if (st === 'OUT_FOR_DELIVERY' || /OUT_FOR_DELIVERY|OUT FOR DELIVERY/.test(milestoneTexts)) {
+                    completedStage = Math.max(completedStage, 3);
+                  }
+                  if (['DELIVERED', 'COMPLETED'].includes(st) || trackedShipment.actual_delivery || /DELIVERED/.test(milestoneTexts)) {
+                    completedStage = 4;
+                  }
+
+                  const steps = [
+                    {
+                      title: 'Order Created & Confirmed',
+                      desc: `Origin: ${trackedShipment.origin_city || 'Origin Hub'}`,
+                      time: trackedShipment.created_at ? new Date(trackedShipment.created_at).toLocaleString() : 'Recorded',
+                    },
+                    {
+                      title: 'Dispatched / Picked Up',
+                      desc: `Carrier: ${trackedShipment.carrier_name || trackedShipment.carrier_code || 'Assigned Carrier'}`,
+                      time: trackedShipment.pickup_time_actual ? new Date(trackedShipment.pickup_time_actual).toLocaleString() : '',
+                    },
+                    {
+                      title: 'In Transit',
+                      desc: `${trackedShipment.origin_city || 'Origin'} → ${trackedShipment.destination_city || 'Destination'}`,
+                      time: milestones[0]?.created_at ? new Date(milestones[0].created_at).toLocaleString() : '',
+                    },
+                    {
+                      title: 'Out for Delivery',
+                      desc: `Destination Hub: ${trackedShipment.destination_city || 'Destination'}`,
+                      time: '',
+                    },
+                    {
+                      title: 'Delivered (ePOD)',
+                      desc: trackedShipment.actual_delivery
+                        ? `Delivered at ${trackedShipment.destination_city || 'Destination'}`
+                        : `Expected: ${trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleString() : 'Scheduled'}`,
+                      time: trackedShipment.actual_delivery ? new Date(trackedShipment.actual_delivery).toLocaleString() : '',
+                    },
+                  ];
+
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                      {steps.map((step, idx) => {
+                        const isDone = idx <= completedStage;
+                        const isLast = idx === steps.length - 1;
+                        const nextDone = idx + 1 <= completedStage;
+                        return (
+                          <div key={step.title} style={{ display: 'flex', gap: 12, position: 'relative' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 20, flexShrink: 0 }}>
+                              <div
+                                style={{
+                                  width: 18,
+                                  height: 18,
+                                  borderRadius: '50%',
+                                  background: isDone ? '#10B981' : '#E2E8F0',
+                                  border: `2px solid ${isDone ? '#10B981' : '#CBD5E1'}`,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  color: '#FFFFFF',
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  zIndex: 1,
+                                }}
+                              >
+                                {isDone ? '✓' : ''}
+                              </div>
+                              {!isLast && (
+                                <div
+                                  style={{
+                                    width: 2,
+                                    flex: 1,
+                                    minHeight: 26,
+                                    background: isDone && nextDone ? '#10B981' : '#E2E8F0',
+                                  }}
+                                />
+                              )}
+                            </div>
+                            <div style={{ flex: 1, paddingBottom: isLast ? 0 : 16 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <span style={{ fontSize: 12.5, fontWeight: 700, color: isDone ? '#0F172A' : '#64748B' }}>
+                                  {step.title}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: 10.5,
+                                    fontWeight: 700,
+                                    padding: '2px 8px',
+                                    borderRadius: 9999,
+                                    background: isDone ? '#DCFCE7' : '#F1F5F9',
+                                    color: isDone ? '#166534' : '#64748B',
+                                  }}
+                                >
+                                  {isDone ? 'Completed' : 'Pending'}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: 11.5, color: isDone ? '#475569' : '#94A3B8', marginTop: 2 }}>
+                                {step.desc}{step.time ? ` • ${step.time}` : ''}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </>
             ) : (
               <div style={{ padding: '30px 10px', textAlign: 'center', color: '#64748B' }}>
