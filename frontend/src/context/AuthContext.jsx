@@ -336,19 +336,19 @@ export function AuthProvider({ children }) {
       const me = meRes.data.data;
       const rawName = me.full_name || '';
       const cleanName = rawName.replace(/\s*\(.*?\)/, '').trim() || rawName || me.email.split('@')[0];
-      const primaryRole = (me.roles && me.roles.length > 0) ? me.roles[0] : 'Customer';
+      const primaryRole = 'Customer';
 
       const userData = {
         id: me.id,
         name: cleanName,
         fullName: rawName || cleanName,
         email: me.email,
-        roles: me.roles || [primaryRole],
+        roles: ['Customer'],
         role: primaryRole,
         title: primaryRole,
         isActive: me.is_active,
         avatar: generateAvatarUrl(cleanName, me.email),
-        defaultRoute: resolveDefaultRoute(primaryRole),
+        defaultRoute: 'customer_home',
       };
 
       setRememberSession(true);

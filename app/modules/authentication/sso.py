@@ -386,7 +386,7 @@ async def complete_customer_sso_login(
             raise UnauthorizedException("User account is inactive. Please contact support.")
 
         existing_roles = {r.name for r in user.roles}
-        if not existing_roles:
+        if "Customer" not in existing_roles:
             user.roles.append(customer_role)
         user.is_verified = True
         await session.flush()
@@ -402,7 +402,8 @@ async def complete_customer_sso_login(
         session.add(user)
         await session.flush()
 
-    role_names = [r.name for r in user.roles] or ["Customer"]
+    # Customer SSO sessions always operate under the Customer role scope
+    role_names = ["Customer"]
     access_token = create_access_token(user_id=user.id, email=user.email, roles=role_names)
 
     raw_refresh = generate_opaque_token(48)
