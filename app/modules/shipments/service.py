@@ -24,7 +24,7 @@ from app.integrations.base.canonical import (
 from app.integrations.mendix.client import MendixClient
 from app.modules.shipments.models import Shipment
 from app.modules.shipments.repository import ShipmentRepository
-from app.modules.shipments.schemas import ManualShipmentCreateRequest
+from app.modules.shipments.schemas import ManualShipmentCreateRequest, ManualShipmentUpdateRequest
 
 logger = get_logger("control_tower.shipments.service")
 
@@ -227,3 +227,33 @@ class ShipmentService:
         shipment = await self.repo.upsert_canonical_shipment(canonical)
         logger.info(f"Manual shipment created successfully: {shipment.id} (Ref: {ref_id})")
         return shipment
+
+    async def update_manual_shipment(
+        self,
+        shipment_id: uuid.UUID,
+        payload: ManualShipmentUpdateRequest,
+    ) -> Shipment:
+        """Updates editable fields of an existing shipment."""
+        shipment = await self.get_shipment_by_id(shipment_id)
+        if payload.customer_name is not None:
+            shipment.customer_name = payload.customer_name.strip()
+        if payload.customer_email is not None:
+            shipment.customer_email = payload.customer_email.strip().lower()
+        if payload.origin_city is not None:
+            shipment.origin_city = payload.origin_city.strip()
+        if payload.destination_city is not None:
+            shipment.destination_city = payload.destination_city.strip()
+        if payload.transport_mode is not None:
+            shipment.transport_mode = payload.transport_mode.strip().upper()
+        if payload.estimated_delivery is not None:
+            shipment.estimated_delivery = payload.estimated_delivery
+        if payload.cargo_description is not None:
+            desc = payload.cargo_description.strip()
+            if shipment.cargo_items:
+                shipment.cargo_items[0].description = desc
+            meta = dict(shipment.raw_metadata or {})
+            meta["cargo_description"] = desc
+            shipment.raw_metadata = meta
+
+        await self.repo.session.commit()
+        return await self.get_shipment_by_id(shipment_id)

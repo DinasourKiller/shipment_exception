@@ -17,6 +17,8 @@ import {
   CheckCircle2,
   Calendar,
   Plus,
+  Eye,
+  Edit2,
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -28,6 +30,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedShipment, setSelectedShipment] = useState(null);
+  const [editingShipment, setEditingShipment] = useState(null);
   const [timelineEvents, setTimelineEvents] = useState([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
   const [onboardModalOpen, setOnboardModalOpen] = useState(openOnboarding);
@@ -372,22 +375,64 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                           <span>{etaStr}</span>
                         </div>
                       </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                        <button
-                          onClick={() => handleOpenMilestones(s)}
-                          style={{
-                            padding: '5px 12px',
-                            borderRadius: 6,
-                            border: '1px solid #CBD5E1',
-                            background: '#FFFFFF',
-                            color: '#0F172A',
-                            fontSize: 11.5,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Milestones
-                        </button>
+                      <td style={{ padding: '12px 16px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenMilestones(s)}
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: 6,
+                              border: '1px solid #CBD5E1',
+                              background: '#FFFFFF',
+                              color: '#0F172A',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Eye size={13} />
+                            <span>View</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingShipment(s);
+                              setOnboardForm({
+                                tracking_number: s.tracking_number || s.external_reference || '',
+                                customer: s.customer_name || s.order_number || '',
+                                customer_email: s.customer_email || '',
+                                commodity: s.cargo_items?.[0]?.description || s.raw_metadata?.cargo_description || 'Standard Freight Cargo',
+                                origin_city: s.origin_city || '',
+                                destination_city: s.destination_city || '',
+                                carrier_code: s.carrier_code || availableCarriers[0]?.code || '',
+                                carrier_name: s.carrier_name || availableCarriers[0]?.name || '',
+                                transport_mode: (s.transport_mode || 'ROAD').toUpperCase(),
+                                target_temp: -20.0,
+                              });
+                              setOnboardModalOpen(true);
+                            }}
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: 6,
+                              border: '1px solid #CBD5E1',
+                              background: '#FFFFFF',
+                              color: '#0F172A',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Edit2 size={13} />
+                            <span>Edit</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -556,13 +601,37 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
       {onboardModalOpen && (
         <Modal
           isOpen={onboardModalOpen}
-          onClose={() => setOnboardModalOpen(false)}
-          title="Shipment Onboarding & Manifest Ingestion"
+          onClose={() => { setOnboardModalOpen(false); setEditingShipment(null); }}
+          title={editingShipment ? `Edit Shipment (${editingShipment.tracking_number || editingShipment.external_reference})` : 'Shipment Onboarding & Manifest Ingestion'}
           maxWidth={540}
         >
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (!onboardForm.customer.trim() || !onboardForm.customer_email.trim()) {
+                showToast('Customer Name and Customer Email are required.', 'warning');
+                return;
+              }
+              if (editingShipment) {
+                const updatePayload = {
+                  customer_name: onboardForm.customer.trim(),
+                  customer_email: onboardForm.customer_email.trim().toLowerCase(),
+                  origin_city: onboardForm.origin_city.trim(),
+                  destination_city: onboardForm.destination_city.trim(),
+                  transport_mode: onboardForm.transport_mode,
+                  cargo_description: onboardForm.commodity.trim(),
+                };
+                const res = await api.updateShipment(editingShipment.id, updatePayload);
+                if (res.ok && res.data?.data) {
+                  setShipments((prev) => prev.map((item) => (item.id === editingShipment.id ? res.data.data : item)));
+                  showToast(`Shipment ${editingShipment.tracking_number || ''} updated!`, 'success');
+                  setOnboardModalOpen(false);
+                  setEditingShipment(null);
+                } else {
+                  showToast(res.data?.error?.message || res.data?.detail || 'Failed to update shipment.', 'error');
+                }
+                return;
+              }
               const selectedCar = availableCarriers.find((c) => c.code === onboardForm.carrier_code) || availableCarriers[0];
               if (!selectedCar) {
                 showToast('No active carrier partner available. Register a carrier first.', 'warning');
@@ -573,10 +642,6 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 ? onboardForm.transport_mode
                 : allowedModes[0].value;
 
-              if (!onboardForm.customer.trim() || !onboardForm.customer_email.trim()) {
-                showToast('Customer Name and Customer Email are required.', 'warning');
-                return;
-              }
               const payload = {
                 order_number: onboardForm.customer.trim() || onboardForm.tracking_number.trim(),
                 tracking_number: onboardForm.tracking_number.trim(),
@@ -751,7 +816,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
               <button
                 type="button"
-                onClick={() => setOnboardModalOpen(false)}
+                onClick={() => { setOnboardModalOpen(false); setEditingShipment(null); }}
                 style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}
               >
                 Cancel
@@ -760,7 +825,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 type="submit"
                 style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
-                Confirm &amp; Ingest Manifest
+                {editingShipment ? 'Save Changes' : 'Confirm & Ingest Manifest'}
               </button>
             </div>
           </form>

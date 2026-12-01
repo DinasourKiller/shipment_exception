@@ -366,6 +366,13 @@ class ApiService {
     return this.request(`/shipments/${id}`);
   }
 
+  async updateShipment(id, payload) {
+    return this.request(`/shipments/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async syncMendixShipment(trackingRef) {
     return this.request(`/shipments/sync/${trackingRef}`, { method: 'POST' });
   }

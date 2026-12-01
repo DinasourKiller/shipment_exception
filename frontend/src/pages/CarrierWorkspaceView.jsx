@@ -18,6 +18,8 @@ import {
   FileText,
   Filter,
   Plus,
+  Eye,
+  Edit2,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -52,6 +54,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
   const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [editingShipment, setEditingShipment] = useState(null);
+  const [viewShipment, setViewShipment] = useState(null);
   const [submittingManual, setSubmittingManual] = useState(false);
   const [manualForm, setManualForm] = useState({
     tracking_number: '',
@@ -449,6 +453,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
 
     const openManualShipmentModal = () => {
       const randNum = Math.floor(1000 + Math.random() * 9000);
+      setEditingShipment(null);
       setManualForm({
         tracking_number: `TRK-${new Date().getFullYear()}-${randNum}`,
         customer: '',
@@ -462,6 +467,38 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
       setManualModalOpen(true);
     };
 
+    const openEditShipmentModal = (s) => {
+      setEditingShipment(s);
+      const etaLocal = s.estimated_delivery
+        ? new Date(new Date(s.estimated_delivery).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+        : '';
+      setManualForm({
+        tracking_number: s.tracking_number || s.external_reference || '',
+        customer: s.customer_name || s.shipper_name || s.order_number || '',
+        customer_email: s.customer_email || '',
+        commodity: s.cargo_items?.[0]?.description || s.raw_metadata?.cargo_description || 'Standard Freight Cargo',
+        origin_city: s.origin_city || '',
+        destination_city: s.destination_city || '',
+        transport_mode: effectiveAllowedModes.some((m) => m.value === (s.transport_mode || '').toUpperCase())
+          ? (s.transport_mode || '').toUpperCase()
+          : effectiveAllowedModes[0].value,
+        estimated_delivery: etaLocal,
+      });
+      setManualModalOpen(true);
+    };
+
+    const handleViewShipment = async (s) => {
+      setViewShipment(s);
+      try {
+        const res = await api.getShipment(s.id);
+        if (res.ok && res.data?.data) {
+          setViewShipment((prev) => (prev?.id === s.id ? { ...s, ...res.data.data } : prev));
+        }
+      } catch {
+        // Keep summary fields if detail fetch fails
+      }
+    };
+
     const handleCreateManualShipment = async (e) => {
       e.preventDefault();
       if (!manualForm.tracking_number.trim() || !manualForm.customer.trim() || !manualForm.customer_email.trim() || !manualForm.origin_city.trim() || !manualForm.destination_city.trim()) {
@@ -473,31 +510,53 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         const mode = effectiveAllowedModes.some((m) => m.value === manualForm.transport_mode)
           ? manualForm.transport_mode
           : effectiveAllowedModes[0].value;
-        const payload = {
-          order_number: manualForm.customer.trim() || manualForm.tracking_number.trim(),
-          tracking_number: manualForm.tracking_number.trim(),
-          carrier_code: currentCarrierCode,
-          carrier_name: currentCarrierName,
-          origin_city: manualForm.origin_city.trim(),
-          destination_city: manualForm.destination_city.trim(),
-          shipper_name: manualForm.customer.trim(),
-          customer_email: manualForm.customer_email.trim().toLowerCase(),
-          cargo_description: manualForm.commodity.trim() || 'Standard Freight Cargo',
-          transport_mode: mode,
-          total_packages: 1,
-          total_weight_kg: 100,
-          ...(manualForm.estimated_delivery ? { estimated_delivery: new Date(manualForm.estimated_delivery).toISOString() } : {}),
-        };
-        const res = await api.createShipment(payload);
-        if (res.ok && res.data?.data) {
-          setShipments((prev) => [res.data.data, ...prev]);
-          showToast(`Manual shipment ${manualForm.tracking_number.trim()} created!`, 'success');
-          setManualModalOpen(false);
+
+        if (editingShipment) {
+          const updatePayload = {
+            customer_name: manualForm.customer.trim(),
+            customer_email: manualForm.customer_email.trim().toLowerCase(),
+            origin_city: manualForm.origin_city.trim(),
+            destination_city: manualForm.destination_city.trim(),
+            transport_mode: mode,
+            cargo_description: manualForm.commodity.trim() || 'Standard Freight Cargo',
+            ...(manualForm.estimated_delivery ? { estimated_delivery: new Date(manualForm.estimated_delivery).toISOString() } : {}),
+          };
+          const res = await api.updateShipment(editingShipment.id, updatePayload);
+          if (res.ok && res.data?.data) {
+            setShipments((prev) => prev.map((item) => (item.id === editingShipment.id ? res.data.data : item)));
+            showToast(`Shipment ${editingShipment.tracking_number || ''} updated!`, 'success');
+            setManualModalOpen(false);
+            setEditingShipment(null);
+          } else {
+            showToast(res.data?.error?.message || res.data?.detail || 'Failed to update shipment.', 'error');
+          }
         } else {
-          showToast(res.data?.error?.message || res.data?.detail || 'Failed to create manual shipment.', 'error');
+          const payload = {
+            order_number: manualForm.customer.trim() || manualForm.tracking_number.trim(),
+            tracking_number: manualForm.tracking_number.trim(),
+            carrier_code: currentCarrierCode,
+            carrier_name: currentCarrierName,
+            origin_city: manualForm.origin_city.trim(),
+            destination_city: manualForm.destination_city.trim(),
+            shipper_name: manualForm.customer.trim(),
+            customer_email: manualForm.customer_email.trim().toLowerCase(),
+            cargo_description: manualForm.commodity.trim() || 'Standard Freight Cargo',
+            transport_mode: mode,
+            total_packages: 1,
+            total_weight_kg: 100,
+            ...(manualForm.estimated_delivery ? { estimated_delivery: new Date(manualForm.estimated_delivery).toISOString() } : {}),
+          };
+          const res = await api.createShipment(payload);
+          if (res.ok && res.data?.data) {
+            setShipments((prev) => [res.data.data, ...prev]);
+            showToast(`Manual shipment ${manualForm.tracking_number.trim()} created!`, 'success');
+            setManualModalOpen(false);
+          } else {
+            showToast(res.data?.error?.message || res.data?.detail || 'Failed to create manual shipment.', 'error');
+          }
         }
       } catch (err) {
-        showToast('Error creating manual shipment.', 'error');
+        showToast(editingShipment ? 'Error updating shipment.' : 'Error creating manual shipment.', 'error');
       } finally {
         setSubmittingManual(false);
       }
@@ -609,11 +668,13 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                     <th style={{ padding: '10px 12px' }}>Delivery Deadline / ETA</th>
                     <th style={{ padding: '10px 12px' }}>Status</th>
                     <th style={{ padding: '10px 12px' }}>Progress</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginated.map((s) => {
                     const progressPct = s.normalizedStatus === 'DELIVERED' ? 100 : s.normalizedStatus === 'IN_TRANSIT' ? 60 : 20;
+                    const custDisplay = s.customer_name || s.shipper_name || s.customer || s.order_number || 'Enterprise Shipper';
                     return (
                       <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                         <td style={{ padding: '12px', fontWeight: 800, color: '#0F172A' }}>{s.tracking_number}</td>
@@ -622,7 +683,10 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             {s.isRecovery ? 'Recovery' : 'Regular'}
                           </span>
                         </td>
-                        <td style={{ padding: '12px', color: '#334155' }}>{s.shipper_name || s.customer_name || s.customer || 'Enterprise Shipper'}</td>
+                        <td style={{ padding: '12px', color: '#334155' }}>
+                          <div style={{ fontWeight: 600, color: '#0F172A' }}>{custDisplay}</div>
+                          {s.customer_email && <div style={{ fontSize: 11, color: '#64748B' }}>{s.customer_email}</div>}
+                        </td>
                         <td style={{ padding: '12px', color: '#0F172A' }}>{s.origin_city || 'Origin'} &rarr; {s.destination_city || 'Destination'}</td>
                         <td style={{ padding: '12px', color: '#475569' }}>
                           {s.estimated_delivery ? new Date(s.estimated_delivery).toLocaleString() : 'Scheduled'}
@@ -638,6 +702,28 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             <span style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>{progressPct}%</span>
                           </div>
                         </td>
+                        <td style={{ padding: '12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              onClick={() => handleViewShipment(s)}
+                              title="View Shipment"
+                              style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            >
+                              <Eye size={13} />
+                              <span>View</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditShipmentModal(s)}
+                              title="Edit Shipment"
+                              style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            >
+                              <Edit2 size={13} />
+                              <span>Edit</span>
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}
@@ -649,8 +735,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
 
         <Modal
           isOpen={manualModalOpen}
-          onClose={() => setManualModalOpen(false)}
-          title="Add Manual Shipment"
+          onClose={() => { setManualModalOpen(false); setEditingShipment(null); }}
+          title={editingShipment ? `Edit Shipment (${editingShipment.tracking_number || editingShipment.external_reference})` : 'Add Manual Shipment'}
           maxWidth={560}
         >
           <form onSubmit={handleCreateManualShipment} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -662,10 +748,12 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 <input
                   type="text"
                   required
+                  readOnly={!!editingShipment}
+                  disabled={!!editingShipment}
                   placeholder="e.g. TRK-2026-001"
                   value={manualForm.tracking_number}
                   onChange={(e) => setManualForm({ ...manualForm, tracking_number: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box', background: editingShipment ? '#F8FAFC' : '#FFFFFF', color: editingShipment ? '#475569' : '#0F172A', cursor: editingShipment ? 'not-allowed' : 'text' }}
                 />
               </div>
               <div>
@@ -796,10 +884,73 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 disabled={submittingManual}
                 style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: submittingManual ? 'not-allowed' : 'pointer', opacity: submittingManual ? 0.7 : 1 }}
               >
-                {submittingManual ? 'Creating...' : 'Create Shipment'}
+                {submittingManual ? 'Saving...' : editingShipment ? 'Save Changes' : 'Create Shipment'}
               </button>
             </div>
           </form>
+        </Modal>
+
+        <Modal
+          isOpen={!!viewShipment}
+          onClose={() => setViewShipment(null)}
+          title={`Shipment Details — ${viewShipment?.tracking_number || viewShipment?.external_reference || ''}`}
+          maxWidth={560}
+        >
+          {viewShipment && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 12.5 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Tracking Reference</div>
+                  <div style={{ fontWeight: 800, color: '#0F172A', marginTop: 2 }}>{viewShipment.tracking_number || viewShipment.external_reference}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Status</div>
+                  <div style={{ marginTop: 2 }}><StatusBadge status={(viewShipment.status || 'created').toLowerCase()} /></div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Customer Name</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.customer_name || viewShipment.shipper_name || viewShipment.order_number || 'N/A'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Customer Email</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.customer_email || 'Not specified'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Route</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.origin_city} &rarr; {viewShipment.destination_city}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Transport Mode &amp; Carrier</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.transport_mode || 'ROAD'} &bull; {viewShipment.carrier_name || viewShipment.carrier_code}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Delivery Deadline / ETA</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.estimated_delivery ? new Date(viewShipment.estimated_delivery).toLocaleString() : 'Pending'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Cargo Description</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.cargo_items?.[0]?.description || viewShipment.raw_metadata?.cargo_description || 'Standard Freight Cargo'}</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => { const s = viewShipment; setViewShipment(null); openEditShipmentModal(s); }}
+                  style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <Edit2 size={13} />
+                  <span>Edit Shipment</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewShipment(null)}
+                  style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
         </Modal>
       </div>
     );

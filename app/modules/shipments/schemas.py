@@ -131,6 +131,18 @@ class ShipmentStatusUpdateRequest(BaseModel):
     actual_delivery: Optional[datetime] = None
 
 
+class ManualShipmentUpdateRequest(BaseModel):
+    """Request to edit operational details of an existing shipment."""
+
+    customer_name: Optional[str] = Field(default=None, min_length=2, max_length=200)
+    customer_email: Optional[str] = Field(default=None, max_length=255)
+    origin_city: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    destination_city: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    transport_mode: Optional[str] = Field(default=None, max_length=50)
+    estimated_delivery: Optional[datetime] = None
+    cargo_description: Optional[str] = Field(default=None, max_length=500)
+
+
 class ManualShipmentCreateRequest(BaseModel):
     """Payload to create a shipment manually when TMS is offline."""
 

@@ -22,6 +22,7 @@ from app.modules.shipments.models import Shipment
 from app.modules.shipments.repository import ShipmentRepository
 from app.modules.shipments.schemas import (
     ManualShipmentCreateRequest,
+    ManualShipmentUpdateRequest,
     ShipmentDetailResponse,
     ShipmentListResponse,
     ShipmentStatusUpdateRequest,
@@ -221,5 +222,30 @@ async def update_shipment_status(
         success=True,
         data=ShipmentDetailResponse.model_validate(updated),
         message=f"Shipment status transitioned to {payload.status.upper()}",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.patch(
+    "/{shipment_id}",
+    response_model=ApiResponse[ShipmentDetailResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Update shipment details",
+)
+async def update_shipment_details(
+    shipment_id: uuid.UUID,
+    payload: ManualShipmentUpdateRequest,
+    session: AsyncSession = Depends(get_db_session),
+    service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
+) -> ApiResponse[ShipmentDetailResponse]:
+    """Updates editable operational fields of an existing shipment."""
+    existing = await service.get_shipment_by_id(shipment_id)
+    await assert_shipment_access(session, current_user, existing)
+    updated = await service.update_manual_shipment(shipment_id=shipment_id, payload=payload)
+    return ApiResponse(
+        success=True,
+        data=ShipmentDetailResponse.model_validate(updated),
+        message=f"Shipment '{updated.tracking_number or shipment_id}' updated successfully",
         correlation_id=get_correlation_id(),
     )
