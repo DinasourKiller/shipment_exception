@@ -1531,32 +1531,65 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
       )}
 
       {/* Cust View 3: Notifications & Updates (Shipment status change alerts, delay notices, delivery confirmations) */}
-      {!isCS && tab === 'customer_notifications' && (
-        <div style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
-          <h3 style={{ margin: '0 0 14px 0', fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
-            Notifications &amp; Consignment Updates
-          </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {commHistory.length === 0 ? (
-              <div style={{ padding: '30px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
-                No notifications or consignment updates recorded in database.
-              </div>
-            ) : (
-              commHistory.map((item) => (
-                <div key={item.id} style={{ background: '#F8FAFC', padding: '14px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: 13, color: '#2563EB' }}>{item.subject || item.title || 'Consignment Update'}</strong>
-                    <span style={{ fontSize: 11, color: '#64748B' }}>{item.sentAt || item.timestamp || ''}</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
-                    {item.message || item.summary || ''}
-                  </div>
+      {!isCS && tab === 'customer_notifications' && (() => {
+        const notificationItems = [
+          ...commHistory
+            .filter((item) => item.channel !== 'AI_CHAT')
+            .map((item) => ({
+              id: `comm-${item.id}`,
+              title: item.subject || item.title || item.type || 'Consignment Update',
+              message: item.message || item.summary || item.customerResponse || 'Status update recorded.',
+              timestamp: item.sentAt || item.timestamp || '',
+              consignment: item.consignment || '',
+              badge: item.deliveryConfirmation || item.status || 'Update',
+            })),
+          ...shipments.map((s) => ({
+            id: `shp-${s.id}`,
+            title: `Shipment ${s.tracking_number || s.external_reference} — ${(s.status || 'CREATED').replace(/_/g, ' ')}`,
+            message: `${s.origin_city || 'Origin'} → ${s.destination_city || 'Destination'} via ${s.carrier_name || s.carrier_code || 'Carrier'}. ${s.estimated_delivery ? `Estimated Delivery: ${new Date(s.estimated_delivery).toLocaleString()}` : ''}`,
+            timestamp: s.updated_at ? new Date(s.updated_at).toLocaleString() : '',
+            consignment: s.tracking_number || s.external_reference || '',
+            badge: (s.status || 'CREATED').replace(/_/g, ' '),
+          })),
+        ];
+
+        return (
+          <div style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+            <h3 style={{ margin: '0 0 14px 0', fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
+              Notifications &amp; Consignment Updates
+            </h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {notificationItems.length === 0 ? (
+                <div style={{ padding: '30px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                  No notifications or consignment updates recorded in database.
                 </div>
-              ))
-            )}
+              ) : (
+                notificationItems.map((item) => (
+                  <div key={item.id} style={{ background: '#F8FAFC', padding: '14px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <strong style={{ fontSize: 13, color: '#2563EB' }}>{item.title}</strong>
+                        {item.consignment && (
+                          <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#EEF2FF', color: '#0F172A' }}>
+                            {item.consignment}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <StatusBadge status={item.badge} />
+                        {item.timestamp && <span style={{ fontSize: 11, color: '#64748B' }}>{item.timestamp}</span>}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#334155', marginTop: 6 }}>
+                      {item.message}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Cust View 4: Contact Support (Submit support ticket, request callback, live chat) */}
       {!isCS && tab === 'customer_support' && (
