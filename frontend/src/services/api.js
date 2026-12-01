@@ -477,6 +477,25 @@ class ApiService {
     });
   }
 
+  async getSupportTickets(params = {}) {
+    const q = new URLSearchParams(params).toString();
+    return this.request(`/ai/support-tickets${q ? '?' + q : ''}`);
+  }
+
+  async createSupportTicket(payload) {
+    return this.request('/ai/support-tickets', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateSupportTicket(ticketId, payload) {
+    return this.request(`/ai/support-tickets/${ticketId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
   // ==========================================================================
   // 8. CARRIER RECOVERY OPERATIONS & TENDERS
   // ==========================================================================

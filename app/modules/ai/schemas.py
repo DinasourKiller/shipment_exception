@@ -130,3 +130,17 @@ class ChatSessionSummary(BaseModel):
     expires_at: datetime
     is_expired: bool = False
     days_remaining: int = 7
+
+
+class SupportTicketCreate(BaseModel):
+    """Request to submit a Customer Support ticket/query."""
+    subject: str = Field(..., min_length=2, max_length=250)
+    category: str = Field(default="General Inquiry", max_length=120)
+    shipment_ref: Optional[str] = Field(default=None, max_length=120)
+    message: Optional[str] = Field(default="", max_length=4000)
+
+
+class SupportTicketUpdate(BaseModel):
+    """Request to update Support Ticket status or resolution note."""
+    status: str = Field(..., min_length=2, max_length=32)
+    resolution_note: Optional[str] = Field(default=None, max_length=2000)

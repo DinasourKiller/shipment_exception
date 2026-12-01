@@ -803,6 +803,69 @@ class AIService:
         await self.db.refresh(entry)
         return entry
 
+    async def list_support_tickets(self, current_user: Any, limit: int = 100) -> list:
+        """List support tickets: all tickets for Customer Service/Operators, own tickets for Customers."""
+        from app.modules.ai.models import UserCommunicationHistory
+
+        roles = await get_user_roles_set(self.db, current_user.id)
+        stmt = select(UserCommunicationHistory).where(UserCommunicationHistory.channel == "SUPPORT_TICKET")
+        if not is_global_operator(roles):
+            stmt = stmt.where(UserCommunicationHistory.user_id == current_user.id)
+        stmt = stmt.order_by(UserCommunicationHistory.created_at.desc()).limit(min(max(limit, 1), 200))
+        return list((await self.db.execute(stmt)).scalars().all())
+
+    async def create_support_ticket(self, current_user: Any, payload: Any):
+        """Persist a Customer Support ticket in PostgreSQL."""
+        from app.modules.ai.models import UserCommunicationHistory
+
+        ticket_code = f"TKT-{uuid.uuid4().hex[:6].upper()}"
+        note = (payload.message or "").strip() or "Ticket submitted to Customer Care team."
+        entry = UserCommunicationHistory(
+            user_id=current_user.id,
+            user_email=getattr(current_user, "email", None),
+            session_id=ticket_code,
+            session_title=(payload.category or "General Inquiry")[:200],
+            channel="SUPPORT_TICKET",
+            shipment_ref=(payload.shipment_ref or "").strip() or None,
+            recipient=(getattr(current_user, "full_name", None) or getattr(current_user, "email", None) or "Customer")[:200],
+            question_or_subject=payload.subject.strip(),
+            response_or_content=note,
+            tone=(payload.category or "General Inquiry")[:32],
+            provider="support_portal",
+            from_cache=False,
+            status="In Progress",
+        )
+        self.db.add(entry)
+        await self.db.commit()
+        await self.db.refresh(entry)
+        return entry
+
+    async def update_support_ticket(self, current_user: Any, ticket_id: uuid.UUID, payload: Any):
+        """Update support ticket status/resolution note with ownership or operator check."""
+        from app.modules.ai.models import UserCommunicationHistory
+
+        entry = (
+            await self.db.execute(
+                select(UserCommunicationHistory).where(
+                    UserCommunicationHistory.id == ticket_id,
+                    UserCommunicationHistory.channel == "SUPPORT_TICKET",
+                )
+            )
+        ).scalar_one_or_none()
+        if not entry:
+            raise EntityNotFoundException("SupportTicket", str(ticket_id))
+
+        roles = await get_user_roles_set(self.db, current_user.id)
+        if not is_global_operator(roles) and entry.user_id != current_user.id:
+            raise ForbiddenException("Access denied: you do not have access to this support ticket.")
+
+        entry.status = payload.status.strip()[:32]
+        if payload.resolution_note is not None and payload.resolution_note.strip():
+            entry.response_or_content = payload.resolution_note.strip()
+        await self.db.commit()
+        await self.db.refresh(entry)
+        return entry
+
     async def answer_cs_query(
         self,
         payload: CSAssistantRequest,

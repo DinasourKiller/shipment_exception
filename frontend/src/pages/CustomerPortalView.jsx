@@ -107,14 +107,32 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     async function fetchShipments() {
       setLoading(true);
       try {
-        const [shipRes, excRes, recRes, notifRes, userHistRes, chatSessRes] = await Promise.allSettled([
+        const [shipRes, excRes, recRes, notifRes, userHistRes, chatSessRes, ticketsRes] = await Promise.allSettled([
           api.getShipments({ page_size: 50 }),
           api.getExceptions({ page_size: 50 }),
           api.getRecoveryPlans({ page_size: 50 }),
           api.getNotifications(),
           api.getUserCommunicationHistory({ limit: 100 }),
           api.getChatSessions(),
+          api.getSupportTickets({ limit: 100 }),
         ]);
+
+        if (ticketsRes.status === 'fulfilled' && ticketsRes.value?.ok && Array.isArray(ticketsRes.value.data?.data)) {
+          setTickets(
+            ticketsRes.value.data.data.map((t) => ({
+              dbId: t.id,
+              id: t.session_id || `TKT-${(t.id || '').slice(0, 6).toUpperCase()}`,
+              topic: t.question_or_subject || 'Support Inquiry',
+              category: t.session_title || t.tone || 'General Inquiry',
+              consignment: t.shipment_ref || 'General',
+              customerName: t.recipient || t.user_email || 'Customer',
+              customerEmail: t.user_email || '',
+              status: t.status || 'In Progress',
+              date: t.created_at ? new Date(t.created_at).toLocaleString() : 'Recent',
+              resolution: t.response_or_content || 'Ticket submitted to Customer Care team.',
+            }))
+          );
+        }
 
         if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value.data) {
           const payload = shipRes.value.data?.data || shipRes.value.data;
@@ -463,25 +481,62 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
   };
 
   // Customer: Submit Support Ticket
-  const handleSubmitTicket = (e) => {
+  const handleSubmitTicket = async (e) => {
     e.preventDefault();
     if (!supportForm.subject.trim()) {
       showToast('Please provide a subject for your inquiry', 'warning');
       return;
     }
 
-    const newTkt = {
-      id: `TKT-${Math.floor(1000 + Math.random() * 9000)}`,
-      topic: supportForm.subject,
-      consignment: supportForm.consignment,
-      status: 'In Progress',
-      date: 'Just now',
-      resolution: 'Ticket submitted to Customer Care team. SLA response within 30 minutes.',
-    };
+    try {
+      const res = await api.createSupportTicket({
+        subject: supportForm.subject.trim(),
+        category: supportForm.category || 'Delivery Delay',
+        shipment_ref: supportForm.consignment?.trim() || null,
+        message: supportForm.message?.trim() || '',
+      });
+      if (res.ok && res.data?.data) {
+        const t = res.data.data;
+        const newTkt = {
+          dbId: t.id,
+          id: t.session_id || `TKT-${(t.id || '').slice(0, 6).toUpperCase()}`,
+          topic: t.question_or_subject,
+          category: t.session_title || t.tone || supportForm.category,
+          consignment: t.shipment_ref || 'General',
+          customerName: t.recipient || t.user_email || 'Customer',
+          customerEmail: t.user_email || '',
+          status: t.status || 'In Progress',
+          date: t.created_at ? new Date(t.created_at).toLocaleString() : 'Just now',
+          resolution: t.response_or_content || 'Ticket submitted to Customer Care team.',
+        };
+        setTickets((prev) => [newTkt, ...prev]);
+        showToast(`Support ticket ${newTkt.id} created!`, 'success');
+        setSupportForm({ subject: '', category: 'Delivery Delay', consignment: '', message: '' });
+        if (onNavigate) onNavigate('cust_queries');
+        else setTab('cust_queries');
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to submit support ticket.', 'error');
+      }
+    } catch {
+      showToast('Error submitting support ticket.', 'error');
+    }
+  };
 
-    setTickets((prev) => [newTkt, ...prev]);
-    showToast(`Support ticket ${newTkt.id} created! Customer Care agent assigned.`, 'success');
-    setSupportForm({ subject: '', category: 'Delivery Window Inquiry', consignment: '', message: '' });
+  const handleUpdateTicketStatus = async (ticket, nextStatus) => {
+    if (!ticket?.dbId) return;
+    try {
+      const res = await api.updateSupportTicket(ticket.dbId, { status: nextStatus });
+      if (res.ok && res.data?.data) {
+        setTickets((prev) =>
+          prev.map((q) => (q.dbId === ticket.dbId ? { ...q, status: res.data.data.status || nextStatus } : q))
+        );
+        showToast(`Query ${ticket.id} marked as ${nextStatus}.`, 'success');
+      } else {
+        showToast('Failed to update ticket status.', 'error');
+      }
+    } catch {
+      showToast('Error updating ticket status.', 'error');
+    }
   };
 
   // Customer: Rate Delivery
@@ -661,29 +716,35 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 </div>
               ) : (
                 tickets.map((t) => (
-                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                  <div key={t.dbId || t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>{t.id}</span>
                         <strong style={{ fontSize: 13, color: '#0F172A' }}>{t.topic}</strong>
-                        <span style={{ fontSize: 11, color: '#64748B' }}>({t.consignment})</span>
+                        <span style={{ fontSize: 11, color: '#64748B' }}>({t.consignment || 'General'})</span>
+                        {t.customerName && <span style={{ fontSize: 11, color: '#475569' }}>&bull; {t.customerName}{t.customerEmail ? ` (${t.customerEmail})` : ''}</span>}
                       </div>
                       <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{t.resolution}</div>
+                      <span style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 2, display: 'block' }}>Submitted: {t.date}</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <StatusBadge status={t.status} />
-                    {t.status === 'Resolved' && (
-                      <button
-                        onClick={() => {
-                          setTickets((prev) => prev.map((q) => (q.id === t.id ? { ...q, status: 'Open' } : q)));
-                          showToast(`Query ${t.id} reopened.`, 'info');
-                        }}
-                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                      >
-                        Reopen
-                      </button>
-                    )}
-                  </div>
+                      <StatusBadge status={t.status} />
+                      {t.status !== 'Resolved' ? (
+                        <button
+                          onClick={() => handleUpdateTicketStatus(t, 'Resolved')}
+                          style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#166534', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Resolve
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleUpdateTicketStatus(t, 'Open')}
+                          style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Reopen
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))
               )}
@@ -1602,10 +1663,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     <StatusBadge status={t.status} />
                     {t.status === 'Resolved' && (
                       <button
-                        onClick={() => {
-                          setTickets((prev) => prev.map((q) => (q.id === t.id ? { ...q, status: 'Open' } : q)));
-                          showToast(`Query ${t.id} reopened.`, 'info');
-                        }}
+                        onClick={() => handleUpdateTicketStatus(t, 'Open')}
                         style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                       >
                         Reopen

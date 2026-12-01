@@ -24,6 +24,8 @@ from app.modules.ai.schemas import (
     CommunicationHistoryResponse,
     CSAssistantRequest,
     CSAssistantResponse,
+    SupportTicketCreate,
+    SupportTicketUpdate,
 )
 from app.modules.ai.service import AIService
 from app.modules.authentication.models import User
@@ -226,5 +228,70 @@ async def get_chat_session_messages(
         success=True,
         data=[CommunicationHistoryResponse.model_validate(r) for r in rows],
         message="Chat session messages retrieved.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.get(
+    "/support-tickets",
+    response_model=ApiResponse[List[CommunicationHistoryResponse]],
+    status_code=status.HTTP_200_OK,
+    summary="List customer support tickets (all for CS/Operators, own for Customers)",
+)
+async def list_support_tickets(
+    limit: int = Query(default=100, ge=1, le=200),
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[List[CommunicationHistoryResponse]]:
+    rows = await service.list_support_tickets(current_user=current_user, limit=limit)
+    return ApiResponse(
+        success=True,
+        data=[CommunicationHistoryResponse.model_validate(r) for r in rows],
+        message="Support tickets retrieved.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/support-tickets",
+    response_model=ApiResponse[CommunicationHistoryResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new customer support ticket",
+)
+async def create_support_ticket(
+    payload: SupportTicketCreate,
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[CommunicationHistoryResponse]:
+    saved = await service.create_support_ticket(current_user=current_user, payload=payload)
+    return ApiResponse(
+        success=True,
+        data=CommunicationHistoryResponse.model_validate(saved),
+        message="Support ticket submitted successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.patch(
+    "/support-tickets/{ticket_id}",
+    response_model=ApiResponse[CommunicationHistoryResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Update support ticket status or resolution note",
+)
+async def update_support_ticket(
+    ticket_id: uuid.UUID,
+    payload: SupportTicketUpdate,
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[CommunicationHistoryResponse]:
+    updated = await service.update_support_ticket(
+        current_user=current_user,
+        ticket_id=ticket_id,
+        payload=payload,
+    )
+    return ApiResponse(
+        success=True,
+        data=CommunicationHistoryResponse.model_validate(updated),
+        message="Support ticket updated.",
         correlation_id=get_correlation_id(),
     )
