@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import {
@@ -57,6 +57,7 @@ export default function Login({ onLoginSuccess }) {
     { provider: 'google', display_name: 'Google', configured: false },
   ]);
   const [ssoLoadingProvider, setSsoLoadingProvider] = useState(null);
+  const ssoCallbackStartedRef = useRef(false);
 
   // First-time system initialization state
   const [systemStatus, setSystemStatus] = useState(null);
@@ -180,7 +181,8 @@ export default function Login({ onLoginSuccess }) {
       return;
     }
 
-    if (code && state) {
+    if (code && state && !ssoCallbackStartedRef.current) {
+      ssoCallbackStartedRef.current = true;
       let pending = null;
       try {
         pending = JSON.parse(sessionStorage.getItem('BRIDGES_SSO_PENDING') || 'null');
@@ -199,7 +201,6 @@ export default function Login({ onLoginSuccess }) {
           state,
           redirectUri: pending.redirectUri,
         }).then((res) => {
-          if (!active) return;
           setSsoLoadingProvider(null);
           if (!res.success) {
             setError(res.error || 'Customer SSO sign-in failed.');
