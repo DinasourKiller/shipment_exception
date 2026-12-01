@@ -815,14 +815,18 @@ class AIService:
         from app.modules.recovery.models import RecoveryPlan
 
         is_carrier_scoped = False
+        is_customer_scoped = False
         carrier_tokens = set()
         if current_user is not None:
             roles = await get_user_roles_set(self.db, current_user.id)
             if not is_global_operator(roles):
-                if "Carrier" not in roles:
+                if "Carrier" in roles:
+                    is_carrier_scoped = True
+                    carrier_tokens = await get_carrier_identity_tokens(self.db, current_user)
+                elif "Customer" in roles:
+                    is_customer_scoped = True
+                else:
                     raise ForbiddenException("Access denied: insufficient privileges for AI support assistant.")
-                is_carrier_scoped = True
-                carrier_tokens = await get_carrier_identity_tokens(self.db, current_user)
 
         # 0. Resolve & validate chat session (7-day active TTL; history stays preserved)
         active_session_id = payload.session_id.strip() if payload.session_id else None
@@ -962,7 +966,7 @@ class AIService:
         exc_stmt = select(ShipmentException)
         if shipment:
             exc_stmt = exc_stmt.where(ShipmentException.shipment_id == shipment.id)
-        elif is_carrier_scoped:
+        elif is_carrier_scoped or is_customer_scoped:
             exc_stmt = exc_stmt.where(ShipmentException.id == None)  # noqa: E711
         exc_stmt = exc_stmt.order_by(ShipmentException.created_at.desc()).limit(5)
         exceptions = list((await self.db.execute(exc_stmt)).scalars().all())
@@ -978,7 +982,7 @@ class AIService:
                     .limit(5)
                 )
                 recoveries = list((await self.db.execute(rec_stmt)).scalars().all())
-        elif not is_carrier_scoped:
+        elif not is_carrier_scoped and not is_customer_scoped:
             rec_stmt = select(RecoveryPlan).order_by(RecoveryPlan.created_at.desc()).limit(5)
             recoveries = list((await self.db.execute(rec_stmt)).scalars().all())
 
@@ -991,6 +995,8 @@ class AIService:
             )
         elif is_carrier_scoped:
             shipment_summary = "Carrier-scoped session: specify one of your assigned shipment references."
+        elif is_customer_scoped:
+            shipment_summary = "Customer-scoped session: specify a tracking or order reference to check its status."
         else:
             total_shipments = len((await self.db.execute(select(Shipment).limit(100))).scalars().all())
             shipment_summary = f"Active shipments in database: {total_shipments} | Matching exceptions: {len(exceptions)} | Recovery plans: {len(recoveries)}"
