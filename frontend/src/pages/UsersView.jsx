@@ -22,6 +22,8 @@ import {
   Info,
   Edit2,
   Trash2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
@@ -46,9 +48,12 @@ export default function UsersView() {
     full_name: '',
     email: '',
     password: '',
+    confirm_password: '',
     role_id: '',
     send_welcome_email: true,
   });
+  const [showInvitePassword, setShowInvitePassword] = useState(false);
+  const [showInviteConfirmPassword, setShowInviteConfirmPassword] = useState(false);
 
   // Edit User Modal State
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -226,6 +231,11 @@ export default function UsersView() {
       return;
     }
 
+    if (inviteForm.password !== inviteForm.confirm_password) {
+      showToast('Passwords do not match. Please verify Confirm Password.', 'warning');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const selectedRoleObj = availableRoles.find((r) => r.id === inviteForm.role_id) || availableRoles[0];
@@ -252,6 +262,7 @@ export default function UsersView() {
           full_name: '',
           email: '',
           password: '',
+          confirm_password: '',
           role_id: availableRoles[0]?.id || '',
           send_welcome_email: true,
         });
@@ -664,15 +675,58 @@ export default function UsersView() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Password *
               </label>
-              <input
-                type="text"
-                required
-                minLength={8}
-                placeholder="Minimum 8 characters"
-                value={inviteForm.password}
-                onChange={(e) => setInviteForm({ ...inviteForm, password: e.target.value })}
-                style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
-              />
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showInvitePassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  placeholder="Minimum 8 characters"
+                  value={inviteForm.password}
+                  onChange={(e) => setInviteForm({ ...inviteForm, password: e.target.value })}
+                  style={{ width: '100%', height: 38, padding: '0 40px 0 14px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowInvitePassword((v) => !v)}
+                  title={showInvitePassword ? 'Hide password' : 'Show password'}
+                  style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', display: 'flex', padding: 2 }}
+                >
+                  {showInvitePassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Confirm Password *
+              </label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showInviteConfirmPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  aria-invalid={!!(inviteForm.confirm_password && inviteForm.password !== inviteForm.confirm_password)}
+                  placeholder="Re-enter password"
+                  value={inviteForm.confirm_password}
+                  onChange={(e) => setInviteForm({ ...inviteForm, confirm_password: e.target.value })}
+                  style={{ width: '100%', height: 38, padding: '0 40px 0 14px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowInviteConfirmPassword((v) => !v)}
+                  title={showInviteConfirmPassword ? 'Hide password' : 'Show password'}
+                  style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', display: 'flex', padding: 2 }}
+                >
+                  {showInviteConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+              {inviteForm.confirm_password && inviteForm.password !== inviteForm.confirm_password && (
+                <span style={{ fontSize: 11, color: '#DC2626', marginTop: 3, display: 'block' }}>
+                  Passwords do not match.
+                </span>
+              )}
             </div>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155', cursor: 'pointer', userSelect: 'none' }}>
