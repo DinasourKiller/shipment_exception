@@ -126,24 +126,47 @@ function getAllowedViewsForRole(roleName) {
 function AppContent() {
   const { isAuthenticated, user, role } = useAuth();
   const [currentView, setCurrentView] = useState('dashboard');
+  const [viewHistory, setViewHistory] = useState([]);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     if (user?.defaultRoute) {
       setCurrentView(user.defaultRoute);
+      setViewHistory([]);
     }
   }, [user]);
 
   if (!isAuthenticated) {
-    return <Login onLoginSuccess={(route) => setCurrentView(route || 'dashboard')} />;
+    return <Login onLoginSuccess={(route) => { setCurrentView(route || 'dashboard'); setViewHistory([]); }} />;
   }
 
   const allowedViews = getAllowedViewsForRole(role || user?.role);
   const handleGuardedNavigate = (nextView) => {
-    if (allowedViews.has(nextView)) {
-      setCurrentView(nextView);
-    } else if (user?.defaultRoute && allowedViews.has(user.defaultRoute)) {
-      setCurrentView(user.defaultRoute);
+    const target = allowedViews.has(nextView)
+      ? nextView
+      : (user?.defaultRoute && allowedViews.has(user.defaultRoute) ? user.defaultRoute : null);
+    if (!target || target === currentView) return;
+    setViewHistory((prev) => [...prev.slice(-19), currentView]);
+    setCurrentView(target);
+  };
+
+  const defaultHomeView = user?.defaultRoute && allowedViews.has(user.defaultRoute)
+    ? user.defaultRoute
+    : 'dashboard';
+  const canGoBack = viewHistory.length > 0 || currentView !== defaultHomeView;
+
+  const handleBack = () => {
+    if (viewHistory.length > 0) {
+      const nextHistory = [...viewHistory];
+      const prevView = nextHistory.pop();
+      setViewHistory(nextHistory);
+      if (prevView && allowedViews.has(prevView)) {
+        setCurrentView(prevView);
+        return;
+      }
+    }
+    if (currentView !== defaultHomeView) {
+      setCurrentView(defaultHomeView);
     }
   };
 
@@ -172,108 +195,108 @@ function AppContent() {
       // 1. Dashboards
       case 'dashboard':
       case 'analyst_dashboard':
-        return <DashboardView onNavigate={setCurrentView} currentView={currentView} />;
+        return <DashboardView onNavigate={handleGuardedNavigate} currentView={currentView} />;
 
       // 2. Shipments & Onboarding
       case 'shipments':
       case 'analyst_shipments':
       case 'warehouse_shipments':
-        return <ShipmentsView onNavigate={setCurrentView} currentView={currentView} />;
+        return <ShipmentsView onNavigate={handleGuardedNavigate} currentView={currentView} />;
       case 'carrier_shipments':
-        return <CarrierWorkspaceView onNavigate={setCurrentView} currentView="carrier_shipments" />;
+        return <CarrierWorkspaceView onNavigate={handleGuardedNavigate} currentView="carrier_shipments" />;
       case 'analyst_onboarding':
-        return <ShipmentsView onNavigate={setCurrentView} currentView={currentView} openOnboarding={true} />;
+        return <ShipmentsView onNavigate={handleGuardedNavigate} currentView={currentView} openOnboarding={true} />;
 
       // 3. Exceptions, Triage & Disruption Queues
       case 'exceptions':
       case 'analyst_queue':
       case 'warehouse_diverted':
-        return <ExceptionsView onNavigate={setCurrentView} currentView={currentView} />;
+        return <ExceptionsView onNavigate={handleGuardedNavigate} currentView={currentView} />;
       case 'analyst_history':
-        return <ExceptionsView onNavigate={setCurrentView} currentView={currentView} filterStatus="CLOSED" />;
+        return <ExceptionsView onNavigate={handleGuardedNavigate} currentView={currentView} filterStatus="CLOSED" />;
       case 'carrier_disruptions':
-        return <CarrierWorkspaceView onNavigate={setCurrentView} currentView="carrier_disruptions" />;
+        return <CarrierWorkspaceView onNavigate={handleGuardedNavigate} currentView="carrier_disruptions" />;
 
       // 4. Investigation Forensic Workspace
       case 'investigation':
       case 'analyst_investigation':
-        return <InvestigationView onNavigate={setCurrentView} currentView={currentView} />;
+        return <InvestigationView onNavigate={handleGuardedNavigate} currentView={currentView} />;
 
       // 5. War Room & Escalations
       case 'war_room':
       case 'analyst_war_room':
       case 'cs_escalations':
-        return <WarRoomView onNavigate={setCurrentView} currentView={currentView} />;
+        return <WarRoomView onNavigate={handleGuardedNavigate} currentView={currentView} />;
 
       // 6. Recovery Tenders & Dispatch
       case 'recovery':
       case 'analyst_recoveries':
-        return <RecoveryView onNavigate={setCurrentView} currentView={currentView} />;
+        return <RecoveryView onNavigate={handleGuardedNavigate} currentView={currentView} />;
       case 'carrier_requests':
-        return <CarrierWorkspaceView onNavigate={setCurrentView} currentView="carrier_requests" />;
+        return <CarrierWorkspaceView onNavigate={handleGuardedNavigate} currentView="carrier_requests" />;
 
       // 6b. Carrier Dashboard & Execution
       case 'carrier_dashboard':
-        return <CarrierDashboardView onNavigate={setCurrentView} activeTab="overview" />;
+        return <CarrierDashboardView onNavigate={handleGuardedNavigate} activeTab="overview" />;
       case 'carrier_execution':
-        return <CarrierDashboardView onNavigate={setCurrentView} activeTab="execution" />;
+        return <CarrierDashboardView onNavigate={handleGuardedNavigate} activeTab="execution" />;
 
       // 7. Claims, SLA & Rules
       case 'claims':
-        return <ClaimsView onNavigate={setCurrentView} currentView={currentView} mode="claims" />;
+        return <ClaimsView onNavigate={handleGuardedNavigate} currentView={currentView} mode="claims" />;
       case 'sla_rules':
-        return <SettingsConfigView onNavigate={setCurrentView} activeTab="sla_rules" />;
+        return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="sla_rules" />;
       case 'notifications_config':
-        return <SettingsConfigView onNavigate={setCurrentView} activeTab="notifications" />;
+        return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="notifications" />;
       case 'ai_config':
-        return <SettingsConfigView onNavigate={setCurrentView} activeTab="ai" />;
+        return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="ai" />;
       case 'database_config':
-        return <SettingsConfigView onNavigate={setCurrentView} activeTab="database" />;
+        return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="database" />;
 
       // 8. Corridors, Routing & Highway Tracking
       case 'geofences':
       case 'tracking':
       case 'analyst_tracking':
-        return <GeofencesView onNavigate={setCurrentView} currentView={currentView} />;
+        return <GeofencesView onNavigate={handleGuardedNavigate} currentView={currentView} />;
       case 'analyst_planning':
-        return <DispatcherPlanningView onNavigate={setCurrentView} currentView={currentView} />;
+        return <DispatcherPlanningView onNavigate={handleGuardedNavigate} currentView={currentView} />;
 
       // 9. Delivery Confirmation & Handover
       case 'delivery':
       case 'carrier_delivery':
       case 'warehouse_loading':
-        return <DeliveryView onNavigate={setCurrentView} currentView={currentView} mode="delivery" />;
+        return <DeliveryView onNavigate={handleGuardedNavigate} currentView={currentView} mode="delivery" />;
 
       // 9b. Fleet Resources & Equipment Register
       case 'resources':
       case 'carrier_vehicles':
       case 'carrier_drivers':
-        return <ResourcesView onNavigate={setCurrentView} currentView={currentView} />;
+        return <ResourcesView onNavigate={handleGuardedNavigate} currentView={currentView} />;
 
       // 10. Carriers & Fleet Capacity
       case 'carriers':
       case 'analyst_carriers':
-        return <CarriersView onNavigate={setCurrentView} currentView={currentView} />;
+        return <CarriersView onNavigate={handleGuardedNavigate} currentView={currentView} />;
 
       // 11. User Directory & RBAC Governance
       case 'users':
-        return <UsersView onNavigate={setCurrentView} currentView={currentView} />;
+        return <UsersView onNavigate={handleGuardedNavigate} currentView={currentView} />;
 
       // 12. Operational Intelligence & Analytics
       case 'analytics':
-        return <AnalyticsView onNavigate={setCurrentView} currentView={currentView} />;
+        return <AnalyticsView onNavigate={handleGuardedNavigate} currentView={currentView} />;
 
       // 13. Audit Trail & IoT Telemetry Events
       case 'audit':
-        return <AuditView onNavigate={setCurrentView} currentView={currentView} mode="audit" />;
+        return <AuditView onNavigate={handleGuardedNavigate} currentView={currentView} mode="audit" />;
       case 'carrier_history':
-        return <CarrierWorkspaceView onNavigate={setCurrentView} currentView="carrier_history" />;
+        return <CarrierWorkspaceView onNavigate={handleGuardedNavigate} currentView="carrier_history" />;
       case 'analyst_events':
-        return <TrackingEventsView onNavigate={setCurrentView} currentView={currentView} />;
+        return <TrackingEventsView onNavigate={handleGuardedNavigate} currentView={currentView} />;
 
       // 14. System Diagnostics
       case 'diagnostics':
-        return <DiagnosticsView onNavigate={setCurrentView} currentView={currentView} mode="diagnostics" />;
+        return <DiagnosticsView onNavigate={handleGuardedNavigate} currentView={currentView} mode="diagnostics" />;
 
       // 15. Warehouse Hub, Readiness, Docks & Staging
       case 'warehouse':
@@ -281,7 +304,7 @@ function AppContent() {
       case 'warehouse_readiness':
       case 'warehouse_docks':
       case 'warehouse_history':
-        return <WarehouseView onNavigate={setCurrentView} currentView={currentView} activeTab={currentView === 'warehouse_history' ? 'history' : currentView.replace('warehouse_', '')} />;
+        return <WarehouseView onNavigate={handleGuardedNavigate} currentView={currentView} activeTab={currentView === 'warehouse_history' ? 'history' : currentView.replace('warehouse_', '')} />;
 
       // 16. Customer Portal, Communications & Copilots
       case 'customer_home':
@@ -300,10 +323,10 @@ function AppContent() {
       case 'cs_history':
       case 'cs_ai_assistant':
       case 'ai_copilot':
-        return <CustomerPortalView onNavigate={setCurrentView} currentView={currentView} activeTab={currentView} />;
+        return <CustomerPortalView onNavigate={handleGuardedNavigate} currentView={currentView} activeTab={currentView} />;
 
       default:
-        return <DashboardView onNavigate={setCurrentView} currentView={currentView} />;
+        return <DashboardView onNavigate={handleGuardedNavigate} currentView={currentView} />;
     }
   };
 
@@ -326,7 +349,7 @@ function AppContent() {
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
       />
       <div className="app-main-wrapper" style={{ flex: 1, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', boxSizing: 'border-box' }}>
-        <Header currentView={currentView} onNavigate={handleGuardedNavigate} />
+        <Header currentView={currentView} onNavigate={handleGuardedNavigate} canGoBack={canGoBack} onBack={handleBack} />
         <main className="page-content app-main-content" style={{ flex: 1, minWidth: 0, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)', boxSizing: 'border-box' }}>
           <ErrorBoundary key={getErrorBoundaryKey(currentView)} onReset={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}>
             <div className="view-transition-wrap" style={{ flex: 1, minHeight: '100%', width: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>

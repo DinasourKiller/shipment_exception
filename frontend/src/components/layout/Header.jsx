@@ -9,12 +9,13 @@ import {
   CheckCircle2,
   AlertTriangle,
   Flame,
+  ArrowLeft,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 
-export default function Header({ currentView, onNavigate }) {
+export default function Header({ currentView, onNavigate, canGoBack = false, onBack }) {
   const { showToast } = useToast();
   const { user } = useAuth();
   const themeStorageKey = user?.email ? `BRIDGES_THEME_${user.email.toLowerCase()}` : 'BRIDGES_THEME';
@@ -283,8 +284,33 @@ export default function Header({ currentView, onNavigate }) {
 
   return (
     <header className="app-topbar">
-      {/* Topbar Left: Page Title */}
-      <div className="topbar-left">
+      {/* Topbar Left: Back Button + Page Title */}
+      <div className="topbar-left" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {canGoBack && onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            title="Go back to previous page"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              height: 30,
+              padding: '0 11px',
+              borderRadius: 9999,
+              border: '1px solid #CBD5E1',
+              background: '#FFFFFF',
+              color: '#0F172A',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <ArrowLeft size={14} />
+            <span>Back</span>
+          </button>
+        )}
         <h1 className="topbar-page-title">{getPageTitle()}</h1>
       </div>
 
