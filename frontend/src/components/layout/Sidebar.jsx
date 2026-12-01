@@ -44,6 +44,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
   const { user, role, logout } = useAuth();
   const { showToast } = useToast();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [configSectionOpen, setConfigSectionOpen] = useState(true);
   const [openExceptionsCount, setOpenExceptionsCount] = useState(null);
 
@@ -470,7 +471,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
             type="button"
             onClick={() => {
               setProfileDropdownOpen(false);
-              logout();
+              setLogoutConfirmOpen(true);
             }}
             style={{
               width: '100%',
@@ -517,7 +518,8 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
             className="profile-logout-icon-btn"
             onClick={(e) => {
               e.stopPropagation();
-              logout();
+              setProfileDropdownOpen(false);
+              setLogoutConfirmOpen(true);
             }}
             title="Log Out"
           >
@@ -525,6 +527,63 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
           </button>
         </div>
       </div>
+
+      {/* Logout Confirmation Modal */}
+      {logoutConfirmOpen && (
+        <Modal
+          isOpen={logoutConfirmOpen}
+          onClose={() => setLogoutConfirmOpen(false)}
+          title="Confirm Sign Out"
+          maxWidth={400}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.5 }}>
+              Are you sure you want to sign out of <strong>{user?.name || user?.email || 'your account'}</strong>?
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => setLogoutConfirmOpen(false)}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 6,
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#0F172A',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoutConfirmOpen(false);
+                  logout();
+                }}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 6,
+                  border: 'none',
+                  background: '#DC2626',
+                  color: '#FFFFFF',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <LogOut size={13} />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* Change Password & Human Verification (CAPTCHA) Modal */}
       {pwdModalOpen && (
