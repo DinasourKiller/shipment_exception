@@ -29,6 +29,7 @@ import {
   X,
   FileCheck,
   Plus,
+  Eye,
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -87,6 +88,29 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
   // Customer: Delivery History (Past deliveries with POD and rating - 100% Dynamic)
   const [deliveryHistory, setDeliveryHistory] = useState([]);
+  const [shipmentDetailModal, setShipmentDetailModal] = useState(null);
+  const [detailMilestones, setDetailMilestones] = useState([]);
+
+  const openCustomerShipmentDetail = async (s) => {
+    if (!s) return;
+    setShipmentDetailModal(s);
+    setDetailMilestones([]);
+    try {
+      const [trkRes, shpRes] = await Promise.allSettled([
+        api.getTrackingTimeline(s.id),
+        api.getShipment(s.id),
+      ]);
+      if (trkRes.status === 'fulfilled' && trkRes.value?.ok && trkRes.value.data?.data) {
+        const events = trkRes.value.data.data.events || trkRes.value.data.data || [];
+        setDetailMilestones(Array.isArray(events) ? events : []);
+      }
+      if (shpRes.status === 'fulfilled' && shpRes.value?.ok && shpRes.value.data?.data) {
+        setShipmentDetailModal((prev) => (prev?.id === s.id ? { ...s, ...shpRes.value.data.data } : prev));
+      }
+    } catch {
+      // Keep summary shipment fields if detail fetch fails
+    }
+  };
 
   // Customer & CS: AI Chat messages
   const welcomeChatMessage = {
@@ -1437,7 +1461,29 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                       {s.origin_city} &rarr; {s.destination_city} • Carrier: {s.carrier_name || 'Unassigned'}
                     </span>
                   </div>
-                  <StatusBadge status={s.status} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <StatusBadge status={s.status} />
+                    <button
+                      type="button"
+                      onClick={() => openCustomerShipmentDetail(s)}
+                      style={{
+                        padding: '5px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #CBD5E1',
+                        background: '#FFFFFF',
+                        color: '#0F172A',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      <Eye size={13} />
+                      <span>View</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1445,47 +1491,160 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
         </div>
       )}
 
-      {/* Cust View 2: Track Shipment (Real-time map & status, milestone progress, estimated delivery window) */}
-      {!isCS && tab === 'customer_track' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 20 }}>
-          <div style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
-                Tracked Consignment: {trackedShipment?.tracking_number || trackingInput}
-              </h3>
-              <StatusBadge status={trackedShipment?.status || 'In Transit'} />
+      {/* Cust View 2: Track Shipment (List of Shipments with View Popup) */}
+      {!isCS && tab === 'customer_track' && (() => {
+        const q = (trackingInput || '').trim().toLowerCase();
+        const visibleShipments = q
+          ? shipments.filter((s) =>
+              (s.tracking_number || '').toLowerCase().includes(q) ||
+              (s.order_number || '').toLowerCase().includes(q) ||
+              (s.external_reference || '').toLowerCase().includes(q) ||
+              (s.origin_city || '').toLowerCase().includes(q) ||
+              (s.destination_city || '').toLowerCase().includes(q) ||
+              (s.carrier_name || '').toLowerCase().includes(q)
+            )
+          : shipments;
+
+        return (
+          <div style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', overflow: 'hidden' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
+                  My Shipments &amp; Consignment Tracking
+                </h3>
+                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
+                  Select <strong>View</strong> on any shipment to inspect full route details, carrier telemetry, and start-to-end milestone progression.
+                </p>
+              </div>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569', background: '#F1F5F9', padding: '4px 10px', borderRadius: 9999 }}>
+                {visibleShipments.length} {visibleShipments.length === 1 ? 'Shipment' : 'Shipments'}
+              </span>
             </div>
 
-            {trackedShipment ? (
-              <>
-                <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 8, marginBottom: 16, border: '1px solid #E2E8F0' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, fontSize: 12 }}>
-                    <div>
-                      <span style={{ color: '#64748B' }}>Origin Hub:</span>
-                      <div style={{ fontWeight: 700, color: '#0F172A' }}>{trackedShipment.origin_city}</div>
-                    </div>
-                    <div>
-                      <span style={{ color: '#64748B' }}>Destination:</span>
-                      <div style={{ fontWeight: 700, color: '#0F172A' }}>{trackedShipment.destination_city}</div>
-                    </div>
-                    <div>
-                      <span style={{ color: '#64748B' }}>Delivery Window:</span>
-                      <div style={{ fontWeight: 800, color: '#0F172A' }}>
-                        {trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleDateString() : 'Active Transit'}
-                      </div>
-                    </div>
+            {visibleShipments.length === 0 ? (
+              <div style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
+                No shipments found for your account.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12.5 }}>
+                  <thead>
+                    <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>
+                      <th style={{ padding: '12px 16px' }}>Tracking #</th>
+                      <th style={{ padding: '12px 16px' }}>Order / Ref</th>
+                      <th style={{ padding: '12px 16px' }}>Origin &rarr; Destination</th>
+                      <th style={{ padding: '12px 16px' }}>Carrier &amp; Mode</th>
+                      <th style={{ padding: '12px 16px' }}>Delivery Window</th>
+                      <th style={{ padding: '12px 16px' }}>Status</th>
+                      <th style={{ padding: '12px 16px', textAlign: 'right' }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleShipments.map((s) => (
+                      <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                        <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A' }}>
+                          {s.tracking_number || s.external_reference || 'N/A'}
+                        </td>
+                        <td style={{ padding: '12px 16px', color: '#334155', fontWeight: 600 }}>
+                          {s.order_number || s.external_reference || '-'}
+                        </td>
+                        <td style={{ padding: '12px 16px', color: '#0F172A' }}>
+                          {s.origin_city || 'Origin'} &rarr; {s.destination_city || 'Destination'}
+                        </td>
+                        <td style={{ padding: '12px 16px', color: '#475569' }}>
+                          {s.carrier_name || s.carrier_code || 'Unassigned'} ({s.transport_mode || 'ROAD'})
+                        </td>
+                        <td style={{ padding: '12px 16px', color: '#475569' }}>
+                          {s.estimated_delivery ? new Date(s.estimated_delivery).toLocaleDateString() : 'Scheduled'}
+                        </td>
+                        <td style={{ padding: '12px 16px' }}>
+                          <StatusBadge status={s.status || 'CREATED'} />
+                        </td>
+                        <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            onClick={() => openCustomerShipmentDetail(s)}
+                            style={{
+                              padding: '5px 12px',
+                              borderRadius: 6,
+                              border: '1px solid #CBD5E1',
+                              background: '#FFFFFF',
+                              color: '#0F172A',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                            }}
+                          >
+                            <Eye size={13} />
+                            <span>View</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Customer Shipment Details & Milestone Timeline Modal */}
+      {!isCS && (
+        <Modal
+          isOpen={!!shipmentDetailModal}
+          onClose={() => setShipmentDetailModal(null)}
+          title={`Tracked Consignment: ${shipmentDetailModal?.tracking_number || shipmentDetailModal?.external_reference || ''}`}
+          maxWidth={720}
+        >
+          {shipmentDetailModal && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }}>
+                <div>
+                  <span style={{ color: '#64748B' }}>Origin Hub:</span>
+                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{shipmentDetailModal.origin_city || 'N/A'}</div>
+                </div>
+                <div>
+                  <span style={{ color: '#64748B' }}>Destination:</span>
+                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{shipmentDetailModal.destination_city || 'N/A'}</div>
+                </div>
+                <div>
+                  <span style={{ color: '#64748B' }}>Status:</span>
+                  <div style={{ marginTop: 2 }}><StatusBadge status={shipmentDetailModal.status || 'CREATED'} /></div>
+                </div>
+                <div>
+                  <span style={{ color: '#64748B' }}>Carrier &amp; Mode:</span>
+                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                    {shipmentDetailModal.carrier_name || shipmentDetailModal.carrier_code || 'Unassigned'} ({shipmentDetailModal.transport_mode || 'ROAD'})
                   </div>
                 </div>
+                <div>
+                  <span style={{ color: '#64748B' }}>Delivery Window / ETA:</span>
+                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                    {shipmentDetailModal.estimated_delivery ? new Date(shipmentDetailModal.estimated_delivery).toLocaleString() : 'Scheduled'}
+                  </div>
+                </div>
+                <div>
+                  <span style={{ color: '#64748B' }}>Cargo / Temperature:</span>
+                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                    {shipmentDetailModal.cargo_items?.[0]?.description || shipmentDetailModal.raw_metadata?.cargo_description || 'Standard Freight'}
+                    {shipmentDetailModal.raw_metadata?.temperature_celsius !== undefined ? ` • ${shipmentDetailModal.raw_metadata.temperature_celsius}°C` : ''}
+                  </div>
+                </div>
+              </div>
 
-                {/* Milestone Progress Timeline (Start to End) */}
-                <h4 style={{ margin: '0 0 14px 0', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+              <div>
+                <h4 style={{ margin: '0 0 12px 0', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
                   Milestone Progression Timeline
                 </h4>
                 {(() => {
-                  const st = (trackedShipment.status || 'CREATED').toUpperCase();
-                  const milestoneTexts = milestones.map((m) => `${m.event_type || ''} ${m.title || ''} ${m.status || ''}`.toUpperCase()).join(' ');
-                  let completedStage = 0; // 0 = Order Created
-                  if (['PICKED_UP', 'DISPATCHED', 'BOOKED'].includes(st) || trackedShipment.pickup_time_actual || /PICKUP|DISPATCH/.test(milestoneTexts)) {
+                  const st = (shipmentDetailModal.status || 'CREATED').toUpperCase();
+                  const milestoneTexts = detailMilestones.map((m) => `${m.event_type || ''} ${m.title || ''} ${m.status || ''}`.toUpperCase()).join(' ');
+                  let completedStage = 0;
+                  if (['PICKED_UP', 'DISPATCHED', 'BOOKED'].includes(st) || shipmentDetailModal.pickup_time_actual || /PICKUP|DISPATCH/.test(milestoneTexts)) {
                     completedStage = Math.max(completedStage, 1);
                   }
                   if (['IN_TRANSIT', 'DELAYED', 'EXCEPTION', 'CUSTOMS_HOLD'].includes(st) || /TRANSIT|DEPARTED|CORRIDOR/.test(milestoneTexts)) {
@@ -1494,37 +1653,37 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   if (st === 'OUT_FOR_DELIVERY' || /OUT_FOR_DELIVERY|OUT FOR DELIVERY/.test(milestoneTexts)) {
                     completedStage = Math.max(completedStage, 3);
                   }
-                  if (['DELIVERED', 'COMPLETED'].includes(st) || trackedShipment.actual_delivery || /DELIVERED/.test(milestoneTexts)) {
+                  if (['DELIVERED', 'COMPLETED'].includes(st) || shipmentDetailModal.actual_delivery || /DELIVERED/.test(milestoneTexts)) {
                     completedStage = 4;
                   }
 
                   const steps = [
                     {
                       title: 'Order Created & Confirmed',
-                      desc: `Origin: ${trackedShipment.origin_city || 'Origin Hub'}`,
-                      time: trackedShipment.created_at ? new Date(trackedShipment.created_at).toLocaleString() : 'Recorded',
+                      desc: `Origin: ${shipmentDetailModal.origin_city || 'Origin Hub'}`,
+                      time: shipmentDetailModal.created_at ? new Date(shipmentDetailModal.created_at).toLocaleString() : 'Recorded',
                     },
                     {
                       title: 'Dispatched / Picked Up',
-                      desc: `Carrier: ${trackedShipment.carrier_name || trackedShipment.carrier_code || 'Assigned Carrier'}`,
-                      time: trackedShipment.pickup_time_actual ? new Date(trackedShipment.pickup_time_actual).toLocaleString() : '',
+                      desc: `Carrier: ${shipmentDetailModal.carrier_name || shipmentDetailModal.carrier_code || 'Assigned Carrier'}`,
+                      time: shipmentDetailModal.pickup_time_actual ? new Date(shipmentDetailModal.pickup_time_actual).toLocaleString() : '',
                     },
                     {
                       title: 'In Transit',
-                      desc: `${trackedShipment.origin_city || 'Origin'} → ${trackedShipment.destination_city || 'Destination'}`,
-                      time: milestones[0]?.created_at ? new Date(milestones[0].created_at).toLocaleString() : '',
+                      desc: `${shipmentDetailModal.origin_city || 'Origin'} → ${shipmentDetailModal.destination_city || 'Destination'}`,
+                      time: detailMilestones[0]?.created_at ? new Date(detailMilestones[0].created_at).toLocaleString() : '',
                     },
                     {
                       title: 'Out for Delivery',
-                      desc: `Destination Hub: ${trackedShipment.destination_city || 'Destination'}`,
+                      desc: `Destination Hub: ${shipmentDetailModal.destination_city || 'Destination'}`,
                       time: '',
                     },
                     {
                       title: 'Delivered (ePOD)',
-                      desc: trackedShipment.actual_delivery
-                        ? `Delivered at ${trackedShipment.destination_city || 'Destination'}`
-                        : `Expected: ${trackedShipment.estimated_delivery ? new Date(trackedShipment.estimated_delivery).toLocaleString() : 'Scheduled'}`,
-                      time: trackedShipment.actual_delivery ? new Date(trackedShipment.actual_delivery).toLocaleString() : '',
+                      desc: shipmentDetailModal.actual_delivery
+                        ? `Delivered at ${shipmentDetailModal.destination_city || 'Destination'}`
+                        : `Expected: ${shipmentDetailModal.estimated_delivery ? new Date(shipmentDetailModal.estimated_delivery).toLocaleString() : 'Scheduled'}`,
+                      time: shipmentDetailModal.actual_delivery ? new Date(shipmentDetailModal.actual_delivery).toLocaleString() : '',
                     },
                   ];
 
@@ -1560,13 +1719,13 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                                   style={{
                                     width: 2,
                                     flex: 1,
-                                    minHeight: 26,
+                                    minHeight: 24,
                                     background: isDone && nextDone ? '#10B981' : '#E2E8F0',
                                   }}
                                 />
                               )}
                             </div>
-                            <div style={{ flex: 1, paddingBottom: isLast ? 0 : 16 }}>
+                            <div style={{ flex: 1, paddingBottom: isLast ? 0 : 14 }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <span style={{ fontSize: 12.5, fontWeight: 700, color: isDone ? '#0F172A' : '#64748B' }}>
                                   {step.title}
@@ -1594,36 +1753,32 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     </div>
                   );
                 })()}
-              </>
-            ) : (
-              <div style={{ padding: '30px 10px', textAlign: 'center', color: '#64748B' }}>
-                Enter Shipment ID or Order ID above to view timeline.
               </div>
-            )}
-          </div>
 
-          {/* Quick Route Card */}
-          <div style={{ background: '#FFFFFF', padding: 20, borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-            <div>
-              <h4 style={{ margin: '0 0 10px 0', fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
-                Shipment &amp; Telemetry Summary
-              </h4>
-              <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
-                <div>Carrier: <strong>{trackedShipment?.carrier_name || trackedShipment?.carrier_code || 'Unassigned'}</strong></div>
-                <div>Current Location: <strong>{milestones[0]?.location || trackedShipment?.last_known_location || trackedShipment?.origin_city || 'N/A'}</strong></div>
-                <div>Status: <strong>{trackedShipment?.status || 'N/A'}</strong></div>
-                <div>Temperature: <strong>{trackedShipment?.raw_metadata?.temperature_celsius !== undefined ? `${trackedShipment.raw_metadata.temperature_celsius}°C` : 'N/A'}</strong></div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 8, borderTop: '1px solid #E2E8F0' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ref = shipmentDetailModal.tracking_number || shipmentDetailModal.external_reference || '';
+                    setSupportForm((prev) => ({ ...prev, consignment: ref }));
+                    setShipmentDetailModal(null);
+                    onNavigate('customer_support');
+                  }}
+                  style={{ padding: '8px 14px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Inquire About this Shipment
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShipmentDetailModal(null)}
+                  style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Close
+                </button>
               </div>
             </div>
-
-            <button
-              onClick={() => onNavigate('customer_support')}
-              style={{ marginTop: 16, padding: '8px 14px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-            >
-              Inquire About this Shipment
-            </button>
-          </div>
-        </div>
+          )}
+        </Modal>
       )}
 
       {/* Cust View 3: Notifications & Updates (Shipment status change alerts, delay notices, delivery confirmations) */}
