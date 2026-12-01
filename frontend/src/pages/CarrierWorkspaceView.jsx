@@ -17,11 +17,20 @@ import {
   Send,
   FileText,
   Filter,
+  Plus,
 } from 'lucide-react';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
+const CARRIER_TRANSPORT_MODE_OPTIONS = [
+  { mode: 'ground', value: 'ROAD', label: 'Road Freight (FTL / LTL)' },
+  { mode: 'air', value: 'AIR', label: 'Air Cargo (Express / Cold-Chain)' },
+  { mode: 'water', value: 'OCEAN', label: 'Ocean / Sea Freight' },
+];
+
 export default function CarrierWorkspaceView({ onNavigate, currentView }) {
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [recoveryPlans, setRecoveryPlans] = useState([]);
@@ -42,6 +51,17 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const [shipmentStatusFilter, setShipmentStatusFilter] = useState('ALL'); // ALL | ASSIGNED | IN_TRANSIT | DELIVERED
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [submittingManual, setSubmittingManual] = useState(false);
+  const [manualForm, setManualForm] = useState({
+    tracking_number: '',
+    customer: '',
+    commodity: '',
+    origin_city: '',
+    destination_city: '',
+    transport_mode: 'ROAD',
+    estimated_delivery: '',
+  });
 
   // Disruption Reporting state
   const [disruptionForm, setDisruptionForm] = useState({
@@ -404,8 +424,95 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
 
   // VIEW B: MY SHIPMENTS (carrier_shipments)
   if (currentView === 'carrier_shipments') {
+    const userEmail = (user?.email || '').trim().toLowerCase();
+    const userName = (user?.name || '').trim().toLowerCase();
+    const carrierRecords = resources.filter((r) => r.type === 'Carrier');
+    const matchedCarrier =
+      carrierRecords.find((r) => userEmail && (r.plate_number || '').trim().toLowerCase() === userEmail) ||
+      carrierRecords.find((r) => userName && (r.carrier_name || r.model || '').trim().toLowerCase() === userName) ||
+      null;
+
+    const currentCarrierCode = matchedCarrier?.carrier_id || matchedCarrier?.resource_code || 'CARRIER-01';
+    const currentCarrierName = matchedCarrier?.carrier_name || matchedCarrier?.model || user?.name || 'Carrier Partner';
+    const carrierModes = (matchedCarrier?.category || '')
+      .split(',')
+      .map((m) => m.trim().toLowerCase())
+      .filter(Boolean);
+    const allowedModes =
+      carrierModes.length > 0
+        ? CARRIER_TRANSPORT_MODE_OPTIONS.filter((opt) =>
+            carrierModes.some((m) => m === opt.mode || (opt.mode === 'water' && m === 'sea'))
+          )
+        : CARRIER_TRANSPORT_MODE_OPTIONS;
+    const effectiveAllowedModes = allowedModes.length > 0 ? allowedModes : CARRIER_TRANSPORT_MODE_OPTIONS;
+
+    const openManualShipmentModal = () => {
+      const randNum = Math.floor(1000 + Math.random() * 9000);
+      setManualForm({
+        tracking_number: `TRK-${new Date().getFullYear()}-${randNum}`,
+        customer: '',
+        commodity: '',
+        origin_city: '',
+        destination_city: '',
+        transport_mode: effectiveAllowedModes[0].value,
+        estimated_delivery: '',
+      });
+      setManualModalOpen(true);
+    };
+
+    const handleCreateManualShipment = async (e) => {
+      e.preventDefault();
+      if (!manualForm.tracking_number.trim() || !manualForm.customer.trim() || !manualForm.origin_city.trim() || !manualForm.destination_city.trim()) {
+        showToast('Please fill in all required shipment fields.', 'warning');
+        return;
+      }
+      setSubmittingManual(true);
+      try {
+        const mode = effectiveAllowedModes.some((m) => m.value === manualForm.transport_mode)
+          ? manualForm.transport_mode
+          : effectiveAllowedModes[0].value;
+        const payload = {
+          order_number: manualForm.customer.trim() || manualForm.tracking_number.trim(),
+          tracking_number: manualForm.tracking_number.trim(),
+          carrier_code: currentCarrierCode,
+          carrier_name: currentCarrierName,
+          origin_city: manualForm.origin_city.trim(),
+          destination_city: manualForm.destination_city.trim(),
+          shipper_name: manualForm.customer.trim(),
+          cargo_description: manualForm.commodity.trim() || 'Standard Freight Cargo',
+          transport_mode: mode,
+          total_packages: 1,
+          total_weight_kg: 100,
+          ...(manualForm.estimated_delivery ? { estimated_delivery: new Date(manualForm.estimated_delivery).toISOString() } : {}),
+        };
+        const res = await api.createShipment(payload);
+        if (res.ok && res.data?.data) {
+          setShipments((prev) => [res.data.data, ...prev]);
+          showToast(`Manual shipment ${manualForm.tracking_number.trim()} created!`, 'success');
+          setManualModalOpen(false);
+        } else {
+          showToast(res.data?.error?.message || res.data?.detail || 'Failed to create manual shipment.', 'error');
+        }
+      } catch (err) {
+        showToast('Error creating manual shipment.', 'error');
+      } finally {
+        setSubmittingManual(false);
+      }
+    };
+
     const recoveryShipmentIds = new Set(recoveryPlans.map((p) => p.shipment_id).filter(Boolean));
-    const combinedShipments = shipments.map((s) => ({
+    const carrierScopedShipments = matchedCarrier
+      ? shipments.filter((s) => {
+          const sCode = (s.carrier_code || '').trim().toLowerCase();
+          const sName = (s.carrier_name || '').trim().toLowerCase();
+          return (
+            (currentCarrierCode && sCode === currentCarrierCode.trim().toLowerCase()) ||
+            (currentCarrierName && sName === currentCarrierName.trim().toLowerCase())
+          );
+        })
+      : shipments;
+
+    const combinedShipments = carrierScopedShipments.map((s) => ({
       ...s,
       isRecovery: recoveryShipmentIds.has(s.id) || (s.status || '').toUpperCase().includes('RECOVERY'),
       normalizedStatus: (() => {
@@ -436,7 +543,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               Track all assigned regular and recovery shipments, delivery deadlines, progress, and updated ETAs.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <select
               value={shipmentCategoryFilter}
               onChange={(e) => { setShipmentCategoryFilter(e.target.value); setPage(1); }}
@@ -456,6 +563,27 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               <option value="IN_TRANSIT">In Transit</option>
               <option value="DELIVERED">Delivered</option>
             </select>
+            <button
+              type="button"
+              onClick={openManualShipmentModal}
+              style={{
+                height: 36,
+                padding: '0 16px',
+                borderRadius: 9999,
+                background: '#0F172A',
+                color: '#FFFFFF',
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Plus size={14} />
+              <span>Add Manual Shipment</span>
+            </button>
           </div>
         </div>
 
@@ -491,7 +619,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             {s.isRecovery ? 'Recovery' : 'Regular'}
                           </span>
                         </td>
-                        <td style={{ padding: '12px', color: '#334155' }}>{s.customer_name || s.customer || 'Enterprise Shipper'}</td>
+                        <td style={{ padding: '12px', color: '#334155' }}>{s.shipper_name || s.customer_name || s.customer || 'Enterprise Shipper'}</td>
                         <td style={{ padding: '12px', color: '#0F172A' }}>{s.origin_city || 'Origin'} &rarr; {s.destination_city || 'Destination'}</td>
                         <td style={{ padding: '12px', color: '#475569' }}>
                           {s.estimated_delivery ? new Date(s.estimated_delivery).toLocaleString() : 'Scheduled'}
@@ -515,6 +643,147 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             </div>
           )}
         </div>
+
+        <Modal
+          isOpen={manualModalOpen}
+          onClose={() => setManualModalOpen(false)}
+          title="Add Manual Shipment"
+          maxWidth={560}
+        >
+          <form onSubmit={handleCreateManualShipment} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Tracking Reference *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. TRK-2026-001"
+                  value={manualForm.tracking_number}
+                  onChange={(e) => setManualForm({ ...manualForm, tracking_number: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Customer Account *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Acme BioPharma Corp"
+                  value={manualForm.customer}
+                  onChange={(e) => setManualForm({ ...manualForm, customer: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Commodity &amp; Packaging Description *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Cold-Chain Pharmaceuticals"
+                value={manualForm.commodity}
+                onChange={(e) => setManualForm({ ...manualForm, commodity: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Origin Hub / City *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Mumbai"
+                  value={manualForm.origin_city}
+                  onChange={(e) => setManualForm({ ...manualForm, origin_city: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Destination Hub / City *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Bengaluru"
+                  value={manualForm.destination_city}
+                  onChange={(e) => setManualForm({ ...manualForm, destination_city: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Assigned Carrier Partner *
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={`${currentCarrierName} (${currentCarrierCode})`}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, background: '#F8FAFC', color: '#475569', cursor: 'not-allowed', boxSizing: 'border-box' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Transport Mode *
+                </label>
+                <select
+                  value={manualForm.transport_mode}
+                  onChange={(e) => setManualForm({ ...manualForm, transport_mode: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                >
+                  {effectiveAllowedModes.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Delivery Deadline / ETA
+              </label>
+              <input
+                type="datetime-local"
+                value={manualForm.estimated_delivery}
+                onChange={(e) => setManualForm({ ...manualForm, estimated_delivery: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8, paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>
+              <button
+                type="button"
+                onClick={() => setManualModalOpen(false)}
+                style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingManual}
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: submittingManual ? 'not-allowed' : 'pointer', opacity: submittingManual ? 0.7 : 1 }}
+              >
+                {submittingManual ? 'Creating...' : 'Create Shipment'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       </div>
     );
   }
