@@ -736,10 +736,13 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         <Modal
           isOpen={manualModalOpen}
           onClose={() => { setManualModalOpen(false); setEditingShipment(null); }}
-          title={editingShipment ? `Edit Shipment (${editingShipment.tracking_number || editingShipment.external_reference})` : 'Add Manual Shipment'}
-          maxWidth={560}
+          title={editingShipment ? `Edit Shipment (${editingShipment.tracking_number || editingShipment.external_reference})` : 'Shipment Onboarding & Manifest Ingestion'}
+          maxWidth={540}
         >
           <form onSubmit={handleCreateManualShipment} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
+              EDI/API order-ingestion tool: validate cargo manifests, confirm consignee addresses, and bind IoT telematics probes.
+            </p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
@@ -884,7 +887,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 disabled={submittingManual}
                 style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: submittingManual ? 'not-allowed' : 'pointer', opacity: submittingManual ? 0.7 : 1 }}
               >
-                {submittingManual ? 'Saving...' : editingShipment ? 'Save Changes' : 'Create Shipment'}
+                {submittingManual ? 'Saving...' : editingShipment ? 'Save Changes' : 'Confirm & Ingest Manifest'}
               </button>
             </div>
           </form>

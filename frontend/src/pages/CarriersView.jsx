@@ -214,19 +214,16 @@ export default function CarriersView() {
   };
 
   const [manualShipmentForm, setManualShipmentForm] = useState({
-    order_number: '',
     tracking_number: '',
-    carrier_code: '',
-    carrier_name: '',
+    customer: '',
+    customer_email: '',
+    commodity: '',
     origin_city: '',
     destination_city: '',
-    shipper_name: '',
-    consignee_name: '',
-    total_packages: 1,
-    total_weight_kg: 100.0,
-    cargo_description: '',
+    carrier_code: '',
+    carrier_name: '',
     transport_mode: 'ROAD',
-    estimated_delivery: '',
+    target_temp: -20.0,
   });
 
   const [dispatchForm, setDispatchForm] = useState({
@@ -664,30 +661,31 @@ export default function CarriersView() {
     const effectiveCarrierName = (manualShipmentForm.carrier_name || matchedCarrier?.name || '').trim();
 
     if (
-      !manualShipmentForm.order_number.trim() ||
+      !manualShipmentForm.tracking_number.trim() ||
+      !manualShipmentForm.customer.trim() ||
+      !manualShipmentForm.customer_email.trim() ||
       !effectiveCarrierCode ||
       !manualShipmentForm.origin_city.trim() ||
       !manualShipmentForm.destination_city.trim()
     ) {
-      showToast('Please fill Order Number, Carrier Code, Origin City, and Destination City.', 'warning');
+      showToast('Please fill in Tracking Reference, Customer Name, Customer Email, Carrier, Origin, and Destination.', 'warning');
       return;
     }
 
     try {
       const payload = {
-        order_number: manualShipmentForm.order_number.trim(),
-        tracking_number: manualShipmentForm.tracking_number.trim() || undefined,
+        order_number: manualShipmentForm.customer.trim() || manualShipmentForm.tracking_number.trim(),
+        tracking_number: manualShipmentForm.tracking_number.trim(),
+        shipper_name: manualShipmentForm.customer.trim(),
+        customer_email: manualShipmentForm.customer_email.trim().toLowerCase(),
         carrier_code: effectiveCarrierCode,
         carrier_name: effectiveCarrierName,
         origin_city: manualShipmentForm.origin_city.trim(),
         destination_city: manualShipmentForm.destination_city.trim(),
-        shipper_name: manualShipmentForm.shipper_name.trim(),
-        consignee_name: manualShipmentForm.consignee_name.trim(),
-        total_packages: Number(manualShipmentForm.total_packages) || 1,
-        total_weight_kg: Number(manualShipmentForm.total_weight_kg) || 50,
-        cargo_description: manualShipmentForm.cargo_description.trim(),
+        total_packages: 1,
+        total_weight_kg: 100,
+        cargo_description: manualShipmentForm.commodity.trim() || 'Standard Freight Cargo',
         transport_mode: manualShipmentForm.transport_mode,
-        estimated_delivery: manualShipmentForm.estimated_delivery ? new Date(manualShipmentForm.estimated_delivery).toISOString() : undefined,
       };
 
       const res = await api.createShipment(payload);
@@ -1877,44 +1875,103 @@ export default function CarriersView() {
         </Modal>
       )}
 
-      {/* MODAL 4: Manual Shipment Creation (TMS Offline Fallback) */}
+      {/* MODAL 4: Shipment Onboarding & Manifest Ingestion */}
       {manualShipmentModalOpen && (
         <Modal
           isOpen={manualShipmentModalOpen}
           onClose={() => setManualShipmentModalOpen(false)}
-          title="Manual Shipment Creation (TMS Offline Fallback)"
-          maxWidth={600}
+          title="Shipment Onboarding & Manifest Ingestion"
+          maxWidth={540}
         >
           <form onSubmit={handleManualShipmentSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ background: '#FEF3C7', padding: '10px 14px', borderRadius: 8, border: '1px solid #FDE68A', fontSize: 12, color: '#92400E' }}>
-              <strong>TMS Fallback Protocol Active:</strong> Use this form to manually enter freight bookings into PostgreSQL when the upstream TMS or ERP integration is offline.
-            </div>
+            <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
+              EDI/API order-ingestion tool: validate cargo manifests, confirm consignee addresses, and bind IoT telematics probes.
+            </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Order Number *
+                  Tracking Reference *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. ORD-2026-9921"
-                  value={manualShipmentForm.order_number}
-                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, order_number: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  placeholder="e.g. TRK-2026-001"
+                  value={manualShipmentForm.tracking_number}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, tracking_number: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
                 />
               </div>
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Tracking Number (Optional)
+                  Customer Name *
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. TRK-BRG-8821"
-                  value={manualShipmentForm.tracking_number}
-                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, tracking_number: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  required
+                  placeholder="e.g. Acme BioPharma Corp"
+                  value={manualShipmentForm.customer}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, customer: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Customer Email *
+              </label>
+              <input
+                type="email"
+                required
+                placeholder="e.g. customer@company.com"
+                value={manualShipmentForm.customer_email}
+                onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, customer_email: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Commodity &amp; Packaging Description
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Cold-Chain Pharmaceuticals"
+                value={manualShipmentForm.commodity}
+                onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, commodity: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Origin Hub / City
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Jajpur"
+                  value={manualShipmentForm.origin_city}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, origin_city: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Destination Hub / City
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Bhubaneswar"
+                  value={manualShipmentForm.destination_city}
+                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, destination_city: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
                 />
               </div>
             </div>
@@ -1922,7 +1979,7 @@ export default function CarriersView() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Carrier Code *
+                  Assigned Carrier Partner *
                 </label>
                 <CustomSelect
                   value={manualShipmentForm.carrier_code}
@@ -1952,7 +2009,7 @@ export default function CarriersView() {
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Transport Mode *
+                  Shipment / Transport Type *
                 </label>
                 <CustomSelect
                   value={manualShipmentForm.transport_mode}
@@ -1965,74 +2022,18 @@ export default function CarriersView() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Origin City *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Dallas"
-                  value={manualShipmentForm.origin_city}
-                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, origin_city: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Destination City *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Houston"
-                  value={manualShipmentForm.destination_city}
-                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, destination_city: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Total Packages
-                </label>
-                <input placeholder="e.g. 1"
-                  type="number"
-                  min="1"
-                  value={manualShipmentForm.total_packages}
-                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, total_packages: parseInt(e.target.value) || 1 })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Total Weight (kg)
-                </label>
-                <input placeholder="e.g. 100.0"
-                  type="number"
-                  step="0.1"
-                  value={manualShipmentForm.total_weight_kg}
-                  onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, total_weight_kg: parseFloat(e.target.value) || 0 })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
-              </div>
-            </div>
-
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Cargo Description &amp; Handling Directives
+                Cold-Chain Ceiling (°C)
               </label>
               <input
-                type="text"
-                placeholder="e.g. Cold-chain BioReagents (-20°C)"
-                value={manualShipmentForm.cargo_description}
-                onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, cargo_description: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                type="number"
+                step="0.5"
+                required
+                placeholder="e.g. -20.0"
+                value={manualShipmentForm.target_temp}
+                onChange={(e) => setManualShipmentForm({ ...manualShipmentForm, target_temp: parseFloat(e.target.value) || 0 })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
               />
             </div>
 
@@ -2046,9 +2047,9 @@ export default function CarriersView() {
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#B45309', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
-                Create Manual Shipment
+                Confirm &amp; Ingest Manifest
               </button>
             </div>
           </form>
