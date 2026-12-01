@@ -40,6 +40,7 @@
     opacity: 0;
     transform: translateY(4px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -402,46 +403,6 @@ html[data-theme="midnight"] .badge {
   color: #E2E8F0 !important;
 }
 
-/* Login Page Adaptive Styling in Dark / Midnight Modes */
-html[data-theme="dark"] .login-page,
-html[data-theme="midnight"] .login-page {
-  background-color: var(--color-bg-page) !important;
-  color: var(--color-midnight) !important;
-}
-
-html[data-theme="dark"] .login-showcase-card,
-html[data-theme="midnight"] .login-showcase-card {
-  background-color: #111827 !important;
-  border: 1px solid var(--color-border) !important;
-}
-
-html[data-theme="dark"] .login-showcase-card [style*="background-color: rgb(255, 255, 255)"],
-html[data-theme="midnight"] .login-showcase-card [style*="background-color: rgb(255, 255, 255)"],
-html[data-theme="dark"] .login-showcase-card [style*="background-color: rgba(255, 255, 255, 0.85)"],
-html[data-theme="midnight"] .login-showcase-card [style*="background-color: rgba(255, 255, 255, 0.85)"] {
-  background-color: #1E293B !important;
-  border-color: #334155 !important;
-}
-
-html[data-theme="dark"] .login-primary-btn,
-html[data-theme="midnight"] .login-primary-btn {
-  background-color: #2563EB !important;
-  color: #FFFFFF !important;
-}
-
-html[data-theme="dark"] .login-page button[title="Continue with Google"],
-html[data-theme="midnight"] .login-page button[title="Continue with Google"] {
-  background-color: #1E293B !important;
-  border-color: #334155 !important;
-  color: #F8FAFC !important;
-}
-
-html[data-theme="dark"] .login-page [style*="background-color: rgb(248, 250, 252)"],
-html[data-theme="midnight"] .login-page [style*="background-color: rgb(248, 250, 252)"] {
-  background-color: #172136 !important;
-  border-color: #334155 !important;
-}
-
 /* Sidebar User Profile Popover in Dark / Midnight Modes */
 html[data-theme="dark"] .sidebar-profile-popover,
 html[data-theme="midnight"] .sidebar-profile-popover {
@@ -456,83 +417,4 @@ html[data-theme="midnight"] .sidebar-profile-popover [style*="background-color: 
   background-color: #172136 !important;
   border-color: #334155 !important;
   color: #F8FAFC !important;
-}
-
-/* Login Showcase Depth & Lightweight GPU-Composited Animations */
-@keyframes loginFloatSlow {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -7px, 0); }
-}
-
-@keyframes loginFloatAlt {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, 7px, 0); }
-}
-
-@keyframes loginCardFloat {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -5px, 0); }
-}
-
-@keyframes loginRadarPulse {
-  0% { transform: scale(1); opacity: 0.75; }
-  100% { transform: scale(2.4); opacity: 0; }
-}
-
-@keyframes loginRouteFlow {
-  to { stroke-dashoffset: -24; }
-}
-
-@keyframes loginGlowBreathe {
-  0%, 100% { transform: scale(0.95); opacity: 0.55; }
-  50% { transform: scale(1.06); opacity: 0.9; }
-}
-
-.login-ambient-glow {
-  position: absolute;
-  width: 260px;
-  height: 260px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(34, 197, 94, 0.22) 0%, rgba(99, 102, 241, 0.1) 45%, transparent 72%);
-  pointer-events: none;
-  will-change: transform, opacity;
-  animation: loginGlowBreathe 6s ease-in-out infinite;
-}
-
-.login-float-a {
-  will-change: transform;
-  animation: loginFloatSlow 4.8s ease-in-out infinite;
-}
-
-.login-float-b {
-  will-change: transform;
-  animation: loginFloatAlt 5.4s ease-in-out infinite;
-}
-
-.login-card-float {
-  will-change: transform;
-  animation: loginCardFloat 6.2s ease-in-out infinite;
-}
-
-.login-radar-pulse {
-  transform-box: fill-box;
-  transform-origin: center;
-  will-change: transform, opacity;
-  animation: loginRadarPulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-
-.login-route-flow {
-  stroke-dasharray: 6 6;
-  animation: loginRouteFlow 1.8s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .login-ambient-glow,
-  .login-float-a,
-  .login-float-b,
-  .login-card-float,
-  .login-radar-pulse,
-  .login-route-flow {
-    animation: none !important;
-  }
 }
