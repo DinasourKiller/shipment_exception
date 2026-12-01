@@ -18,13 +18,23 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
+const VEHICLE_CATEGORY_OPTIONS = [
+  { mode: 'ground', value: 'Ground Unit', label: 'Ground Unit (Truck / Reefer)' },
+  { mode: 'air', value: 'Air Unit', label: 'Air Unit (Cargo Aircraft)' },
+  { mode: 'water', value: 'Sea Unit', label: 'Sea Unit (Cargo Vessel)' },
+];
+
 export default function ResourcesView({ onNavigate, currentView }) {
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const isVehicleMode = currentView === 'carrier_vehicles';
   const isDriverMode = currentView === 'carrier_drivers';
+  const isCarrierUser = (user?.role || '').toLowerCase().includes('carrier');
+  const [currentCarrierInfo, setCurrentCarrierInfo] = useState(null);
 
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -83,8 +93,44 @@ export default function ResourcesView({ onNavigate, currentView }) {
       const res = await api.getResources();
       if (res.ok && res.data?.data) {
         const items = Array.isArray(res.data.data) ? res.data.data : [];
+
+        // Resolve current carrier profile when logged in as a Carrier user
+        const userEmail = (user?.email || '').trim().toLowerCase();
+        const userName = (user?.name || '').trim().toLowerCase();
+        const carrierRecords = items.filter((r) => r.type === 'Carrier');
+        const matchedCarrier =
+          carrierRecords.find((r) => userEmail && (r.plate_number || '').trim().toLowerCase() === userEmail) ||
+          carrierRecords.find((r) => userName && (r.carrier_name || r.model || '').trim().toLowerCase() === userName) ||
+          null;
+
+        const parsedModes = (matchedCarrier?.category || '')
+          .split(',')
+          .map((m) => m.trim().toLowerCase())
+          .filter(Boolean);
+
+        const resolvedCarrier = {
+          carrierId: matchedCarrier?.carrier_id || matchedCarrier?.resource_code || '',
+          carrierName: matchedCarrier?.carrier_name || matchedCarrier?.model || user?.name || '',
+          modes: parsedModes,
+        };
+        setCurrentCarrierInfo(resolvedCarrier);
+
+        // Show only fleet assets (Vehicle / Driver) and scope to current carrier when applicable
+        const fleetItems = items.filter((r) => r.type === 'Vehicle' || r.type === 'Driver');
+        const scopedItems = isCarrierUser
+          ? fleetItems.filter((r) => {
+              const rCid = (r.carrier_id || '').trim().toLowerCase();
+              const rCname = (r.carrier_name || '').trim().toLowerCase();
+              const targetCid = resolvedCarrier.carrierId.trim().toLowerCase();
+              const targetCname = resolvedCarrier.carrierName.trim().toLowerCase();
+              if (targetCid && rCid === targetCid) return true;
+              if (targetCname && rCname === targetCname) return true;
+              return false;
+            })
+          : fleetItems;
+
         setResources(
-          items.map((r) => ({
+          scopedItems.map((r) => ({
             dbId: r.id,
             id: r.resource_code,
             type: r.type,
@@ -112,7 +158,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
 
   useEffect(() => {
     loadResources();
-  }, []);
+  }, [user?.email, user?.name, isCarrierUser]);
 
   // Filter & Search
   const filtered = resources.filter((r) => {
@@ -136,21 +182,34 @@ export default function ResourcesView({ onNavigate, currentView }) {
   // KPI Metrics
   const totalVehicles = resources.filter((r) => r.type === 'Vehicle').length;
   const totalDrivers = resources.filter((r) => r.type === 'Driver').length;
-  const activeUnits = resources.filter((r) => r.status === 'Active').length;
-  const maintenanceUnits = resources.filter((r) => r.status === 'Maintenance').length;
+  const activeUnits = resources.filter((r) => r.status === 'Available' || r.status === 'Active').length;
+  const maintenanceUnits = resources.filter((r) => r.status === 'Under Maintenance' || r.status === 'Maintenance').length;
+
+  const getAllowedVehicleCategories = () => {
+    if (isCarrierUser && currentCarrierInfo?.modes?.length > 0) {
+      const matched = VEHICLE_CATEGORY_OPTIONS.filter((opt) =>
+        currentCarrierInfo.modes.some((m) => m === opt.mode || (opt.mode === 'water' && m === 'sea'))
+      );
+      if (matched.length > 0) return matched;
+    }
+    return VEHICLE_CATEGORY_OPTIONS;
+  };
 
   const handleOpenAdd = () => {
     setEditingId(null);
+    const defaultType = isDriverMode ? 'Driver' : 'Vehicle';
+    const allowedVehCats = getAllowedVehicleCategories();
+    const defaultCategory = defaultType === 'Driver' ? 'Transport Driver' : allowedVehCats[0].value;
     setFormData({
       id: isDriverMode ? `DRV-${Math.floor(100 + Math.random() * 900)}` : `TRK-${Math.floor(100 + Math.random() * 900)}`,
       dbId: null,
-      type: isDriverMode ? 'Driver' : 'Vehicle',
-      category: isDriverMode ? 'Transport Driver' : 'Ground Unit',
+      type: defaultType,
+      category: defaultCategory,
       model: '',
       plateNumber: '',
       capacity: '',
-      carrierId: '',
-      carrierName: '',
+      carrierId: isCarrierUser ? (currentCarrierInfo?.carrierId || '') : '',
+      carrierName: isCarrierUser ? (currentCarrierInfo?.carrierName || user?.name || '') : '',
       status: 'Available',
       currentLocation: '',
     });
@@ -568,8 +627,19 @@ export default function ResourcesView({ onNavigate, currentView }) {
               </label>
               <select
                 value={formData.type}
+                disabled={isVehicleMode || isDriverMode || isCarrierUser || !!editingId}
                 onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+                style={{
+                  width: '100%',
+                  height: 36,
+                  padding: '0 10px',
+                  borderRadius: 6,
+                  border: '1px solid #CBD5E1',
+                  fontSize: 12.5,
+                  background: (isVehicleMode || isDriverMode || isCarrierUser || !!editingId) ? '#F8FAFC' : '#FFFFFF',
+                  color: (isVehicleMode || isDriverMode || isCarrierUser || !!editingId) ? '#475569' : '#0F172A',
+                  cursor: (isVehicleMode || isDriverMode || isCarrierUser || !!editingId) ? 'not-allowed' : 'pointer',
+                }}
               >
                 <option value="Vehicle">Fleet Vehicle</option>
                 <option value="Driver">Transport Driver</option>
@@ -601,10 +671,15 @@ export default function ResourcesView({ onNavigate, currentView }) {
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                 style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
               >
-                <option value="Ground Unit">Ground Unit (Truck / Reefer)</option>
-                <option value="Air Unit">Air Unit (Cargo Aircraft)</option>
-                <option value="Sea Unit">Sea Unit (Cargo Vessel)</option>
-                <option value="Transport Driver">Transport Driver</option>
+                {formData.type === 'Driver' ? (
+                  <option value="Transport Driver">Transport Driver</option>
+                ) : (
+                  getAllowedVehicleCategories().map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -656,12 +731,25 @@ export default function ResourcesView({ onNavigate, currentView }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Carrier / Organization Name
               </label>
-              <input placeholder="e.g. Swift Intermodal Express"
+              <input
                 type="text"
                 value={formData.carrierName}
+                readOnly={isCarrierUser}
+                disabled={isCarrierUser}
                 onChange={(e) => setFormData({ ...formData, carrierName: e.target.value })}
                 placeholder="Enter carrier name"
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                style={{
+                  width: '100%',
+                  height: 36,
+                  padding: '0 10px',
+                  borderRadius: 6,
+                  border: '1px solid #CBD5E1',
+                  fontSize: 12.5,
+                  boxSizing: 'border-box',
+                  background: isCarrierUser ? '#F8FAFC' : '#FFFFFF',
+                  color: isCarrierUser ? '#475569' : '#0F172A',
+                  cursor: isCarrierUser ? 'not-allowed' : 'text',
+                }}
               />
             </div>
 
@@ -671,8 +759,19 @@ export default function ResourcesView({ onNavigate, currentView }) {
               </label>
               <select
                 value={formData.status}
+                disabled={!editingId && (isCarrierUser || isVehicleMode || isDriverMode)}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+                style={{
+                  width: '100%',
+                  height: 36,
+                  padding: '0 10px',
+                  borderRadius: 6,
+                  border: '1px solid #CBD5E1',
+                  fontSize: 12.5,
+                  background: (!editingId && (isCarrierUser || isVehicleMode || isDriverMode)) ? '#F8FAFC' : '#FFFFFF',
+                  color: (!editingId && (isCarrierUser || isVehicleMode || isDriverMode)) ? '#475569' : '#0F172A',
+                  cursor: (!editingId && (isCarrierUser || isVehicleMode || isDriverMode)) ? 'not-allowed' : 'pointer',
+                }}
               >
                 <option value="Available">Available</option>
                 <option value="In Transit">In Transit</option>
