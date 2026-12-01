@@ -56,6 +56,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const [manualForm, setManualForm] = useState({
     tracking_number: '',
     customer: '',
+    customer_email: '',
     commodity: '',
     origin_city: '',
     destination_city: '',
@@ -451,6 +452,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
       setManualForm({
         tracking_number: `TRK-${new Date().getFullYear()}-${randNum}`,
         customer: '',
+        customer_email: '',
         commodity: '',
         origin_city: '',
         destination_city: '',
@@ -462,8 +464,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
 
     const handleCreateManualShipment = async (e) => {
       e.preventDefault();
-      if (!manualForm.tracking_number.trim() || !manualForm.customer.trim() || !manualForm.origin_city.trim() || !manualForm.destination_city.trim()) {
-        showToast('Please fill in all required shipment fields.', 'warning');
+      if (!manualForm.tracking_number.trim() || !manualForm.customer.trim() || !manualForm.customer_email.trim() || !manualForm.origin_city.trim() || !manualForm.destination_city.trim()) {
+        showToast('Please fill in all required shipment fields including Customer Name and Email.', 'warning');
         return;
       }
       setSubmittingManual(true);
@@ -479,6 +481,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
           origin_city: manualForm.origin_city.trim(),
           destination_city: manualForm.destination_city.trim(),
           shipper_name: manualForm.customer.trim(),
+          customer_email: manualForm.customer_email.trim().toLowerCase(),
           cargo_description: manualForm.commodity.trim() || 'Standard Freight Cargo',
           transport_mode: mode,
           total_packages: 1,
@@ -667,7 +670,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Customer Account *
+                  Customer Name *
                 </label>
                 <input
                   type="text"
@@ -678,6 +681,20 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
                 />
               </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Customer Email *
+              </label>
+              <input
+                type="email"
+                required
+                placeholder="e.g. customer@company.com"
+                value={manualForm.customer_email}
+                onChange={(e) => setManualForm({ ...manualForm, customer_email: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
             </div>
 
             <div>

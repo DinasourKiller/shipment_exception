@@ -40,6 +40,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   const [onboardForm, setOnboardForm] = useState({
     tracking_number: '',
     customer: '',
+    customer_email: '',
     commodity: '',
     origin_city: '',
     destination_city: '',
@@ -572,9 +573,15 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 ? onboardForm.transport_mode
                 : allowedModes[0].value;
 
+              if (!onboardForm.customer.trim() || !onboardForm.customer_email.trim()) {
+                showToast('Customer Name and Customer Email are required.', 'warning');
+                return;
+              }
               const payload = {
                 order_number: onboardForm.customer.trim() || onboardForm.tracking_number.trim(),
                 tracking_number: onboardForm.tracking_number.trim(),
+                shipper_name: onboardForm.customer.trim(),
+                customer_email: onboardForm.customer_email.trim().toLowerCase(),
                 carrier_code: selectedCar.code,
                 carrier_name: selectedCar.name,
                 origin_city: onboardForm.origin_city.trim(),
@@ -616,16 +623,30 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Customer Account *
+                  Customer Name *
                 </label>
                 <input placeholder="e.g. Acme BioPharma Corp"
                   type="text"
                   required
                   value={onboardForm.customer}
                   onChange={(e) => setOnboardForm({ ...onboardForm, customer: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
                 />
               </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Customer Email *
+              </label>
+              <input
+                placeholder="e.g. customer@company.com"
+                type="email"
+                required
+                value={onboardForm.customer_email}
+                onChange={(e) => setOnboardForm({ ...onboardForm, customer_email: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
             </div>
 
             <div>

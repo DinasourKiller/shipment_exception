@@ -12,9 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
-from app.core.object_auth import assert_shipment_access
+from app.core.object_auth import assert_shipment_access, get_user_roles_set, is_global_operator
 from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
+from app.dependencies import get_current_user
 from app.integrations.mendix.client import MendixClient
 from app.modules.authentication.models import User
 from app.modules.shipments.models import Shipment
@@ -63,9 +64,16 @@ async def list_shipments(
     search: Optional[str] = Query(None, description="Search by order, tracking number, or external ID"),
     start_date: Optional[datetime] = Query(None, description="Earliest estimated delivery"),
     end_date: Optional[datetime] = Query(None, description="Latest estimated delivery"),
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
     service: ShipmentService = Depends(get_shipment_service),
 ) -> ApiResponse[ShipmentListResponse]:
     """Retrieves paginated shipments matching specified criteria."""
+    roles = await get_user_roles_set(session, current_user.id)
+    scoped_customer_email: Optional[str] = None
+    if not is_global_operator(roles) and "Carrier" not in roles and "Customer" in roles:
+        scoped_customer_email = current_user.email
+
     items, total, total_pages = await service.list_shipments(
         page=page,
         page_size=page_size,
@@ -77,6 +85,7 @@ async def list_shipments(
         search=search,
         start_date=start_date,
         end_date=end_date,
+        customer_email=scoped_customer_email,
     )
 
     summaries = [ShipmentSummaryResponse.model_validate(s) for s in items]
@@ -105,7 +114,7 @@ async def get_shipment_by_id(
     shipment_id: uuid.UUID,
     session: AsyncSession = Depends(get_db_session),
     service: ShipmentService = Depends(get_shipment_service),
-    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service", "Customer")),
 ) -> ApiResponse[ShipmentDetailResponse]:
     """Retrieves complete details for a single shipment including cargo items, parties, and milestones."""
     shipment = await service.get_shipment_by_id(shipment_id)

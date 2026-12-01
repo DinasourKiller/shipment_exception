@@ -134,6 +134,13 @@ async def assert_shipment_access(
         )
         raise ForbiddenException("Access denied: shipment is not assigned to your carrier account.")
 
+    if "Customer" in roles:
+        user_email = (current_user.email or "").strip().lower()
+        ship_email = (getattr(shipment, "customer_email", None) or "").strip().lower()
+        if user_email and ship_email and user_email == ship_email:
+            return
+        raise ForbiddenException("Access denied: you do not have access to this shipment.")
+
     raise ForbiddenException("Access denied: you do not have access to this shipment.")
 
 

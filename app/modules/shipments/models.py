@@ -74,6 +74,17 @@ class Shipment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         String(200),
         nullable=False,
     )
+    customer_name: Mapped[Optional[str]] = mapped_column(
+        String(200),
+        nullable=True,
+        comment="Associated customer full name or account",
+    )
+    customer_email: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        index=True,
+        nullable=True,
+        comment="Associated customer email for portal & AI scoping",
+    )
 
     total_weight_kg: Mapped[float] = mapped_column(
         Float,

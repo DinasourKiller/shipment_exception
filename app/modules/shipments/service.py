@@ -79,6 +79,7 @@ class ShipmentService:
         search: Optional[str] = None,
         start_date: Optional[datetime] = None,
         end_date: Optional[datetime] = None,
+        customer_email: Optional[str] = None,
     ) -> Tuple[List[Shipment], int, int]:
         """Lists shipments with pagination and filters. Returns (items, total, total_pages)."""
         items, total = await self.repo.list_shipments(
@@ -92,6 +93,7 @@ class ShipmentService:
             search=search,
             start_date=start_date,
             end_date=end_date,
+            customer_email=customer_email,
         )
         total_pages = math.ceil(total / page_size) if total > 0 else 1
         return items, total, total_pages
@@ -197,6 +199,7 @@ class ShipmentService:
             transport_mode=mode_val,
             shipper=CanonicalParty(
                 name=payload.shipper_name,
+                contact_email=(payload.customer_email.strip().lower() if payload.customer_email else None),
                 address=CanonicalAddress(city=payload.origin_city, country_code="US"),
             ),
             consignee=CanonicalParty(

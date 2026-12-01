@@ -76,11 +76,14 @@ class ShipmentRepository:
         search: Optional[str] = None,
         start_date: Optional[datetime] = None,
         end_date: Optional[datetime] = None,
+        customer_email: Optional[str] = None,
     ) -> Tuple[List[Shipment], int]:
         """Retrieves paginated shipments matching filter criteria with total record count."""
         base_query = select(Shipment)
 
         # Filters
+        if customer_email:
+            base_query = base_query.where(func.lower(Shipment.customer_email) == customer_email.strip().lower())
         if status:
             base_query = base_query.where(Shipment.status == status.upper())
         if carrier_code:
@@ -134,6 +137,12 @@ class ShipmentRepository:
         origin_country = canonical.origin.country_code
         destination_city = canonical.destination.city
         destination_country = canonical.destination.country_code
+        customer_name = canonical.shipper.name if canonical.shipper else None
+        customer_email = (
+            canonical.shipper.contact_email.strip().lower()
+            if canonical.shipper and canonical.shipper.contact_email
+            else None
+        )
 
         if existing:
             # Update attributes
@@ -144,6 +153,10 @@ class ShipmentRepository:
             existing.transport_mode = canonical.transport_mode.value
             existing.carrier_code = canonical.carrier_code
             existing.carrier_name = canonical.carrier_name
+            if customer_name:
+                existing.customer_name = customer_name
+            if customer_email:
+                existing.customer_email = customer_email
             existing.total_weight_kg = canonical.total_weight_kg
             existing.total_volume_cbm = canonical.total_volume_cbm
             existing.total_packages = canonical.total_packages
@@ -173,6 +186,8 @@ class ShipmentRepository:
                 transport_mode=canonical.transport_mode.value,
                 carrier_code=canonical.carrier_code,
                 carrier_name=canonical.carrier_name,
+                customer_name=customer_name,
+                customer_email=customer_email,
                 total_weight_kg=canonical.total_weight_kg,
                 total_volume_cbm=canonical.total_volume_cbm,
                 total_packages=canonical.total_packages,

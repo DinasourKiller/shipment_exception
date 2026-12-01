@@ -65,6 +65,8 @@ class ShipmentSummaryResponse(BaseModel):
     transport_mode: str
     carrier_code: str
     carrier_name: str
+    customer_name: Optional[str] = None
+    customer_email: Optional[str] = None
     origin_city: str
     origin_country: str
     destination_city: str
@@ -91,6 +93,8 @@ class ShipmentDetailResponse(BaseModel):
     transport_mode: str
     carrier_code: str
     carrier_name: str
+    customer_name: Optional[str] = None
+    customer_email: Optional[str] = None
     total_weight_kg: float
     total_volume_cbm: Optional[float] = None
     total_packages: int
@@ -139,6 +143,7 @@ class ManualShipmentCreateRequest(BaseModel):
     destination_city: str = Field(..., min_length=2, max_length=100)
     destination_country: str = Field(default="USA", max_length=100)
     shipper_name: str = Field(default="Enterprise Shipper")
+    customer_email: Optional[str] = Field(default=None, max_length=255)
     consignee_name: str = Field(default="Enterprise Consignee")
     total_packages: int = Field(default=1, ge=1, le=10000, description="Positive integer package count (1 to 10,000)")
     total_weight_kg: float = Field(default=100.0, gt=0.0, le=1000000.0, description="Positive weight in kg (up to 1,000,000)")
