@@ -90,6 +90,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
   const [deliveryHistory, setDeliveryHistory] = useState([]);
   const [shipmentDetailModal, setShipmentDetailModal] = useState(null);
   const [detailMilestones, setDetailMilestones] = useState([]);
+  const [chatbotOpen, setChatbotOpen] = useState(false);
 
   const openCustomerShipmentDetail = async (s) => {
     if (!s) return;
@@ -654,8 +655,6 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             { id: 'customer_support', label: 'Contact Support' },
             { id: 'cust_queries', label: 'My Support Queries' },
             { id: 'customer_history', label: 'Delivery History' },
-            { id: 'cust_ai_assistant', label: 'AI Self-Service Assistant' },
-            // { id: 'customer_shipment_detail', label: 'Shipment Detail' }, // Commented out per SEM spec
           ].map((t) => (
             <button
               key={t.id}
@@ -2027,52 +2026,137 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
         </div>
       )}
 
-      {/* Cust View 7: AI Self-Service Assistant (Chatbot for tracking inquiries, delivery reschedule, FAQ) */}
-      {!isCS && tab === 'cust_ai_assistant' && (
-        <div style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', height: 480 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, borderBottom: '1px solid #E2E8F0', paddingBottom: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Bot size={18} color="#0F172A" />
-              <span style={{ fontSize: 15, fontWeight: 800, color: '#0F172A' }}>24/7 AI Self-Service Assistant</span>
-            </div>
-            <span style={{ fontSize: 11, color: '#10B981', fontWeight: 700 }}>● Online &amp; Ready</span>
-          </div>
-
-          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 4 }}>
-            {chatMessages.map((msg, idx) => (
+      {/* Floating AI Self-Service Chatbot Widget for Customer Portal */}
+      {!isCS && (
+        <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1200 }}>
+          {chatbotOpen ? (
+            <div
+              style={{
+                width: 390,
+                maxWidth: 'calc(100vw - 32px)',
+                height: 510,
+                maxHeight: 'calc(100vh - 96px)',
+                background: '#FFFFFF',
+                borderRadius: 16,
+                border: '1px solid #CBD5E1',
+                boxShadow: '0 20px 45px rgba(15, 23, 42, 0.22)',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+              }}
+            >
               <div
-                key={idx}
                 style={{
-                  alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
-                  maxWidth: '85%',
-                  background: msg.sender === 'user' ? '#0F172A' : '#F1F5F9',
-                  color: msg.sender === 'user' ? '#FFFFFF' : '#0F172A',
-                  padding: '10px 14px',
-                  borderRadius: msg.sender === 'user' ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
-                  fontSize: 12,
-                  lineHeight: 1.45,
+                  background: '#0F172A',
+                  color: '#FFFFFF',
+                  padding: '12px 16px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexShrink: 0,
                 }}
               >
-                {msg.text}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <div style={{ width: 30, height: 30, borderRadius: '50%', background: 'rgba(255,255,255,0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Bot size={16} color="#FFFFFF" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, lineHeight: 1.2 }}>AI Self-Service Assistant</div>
+                    <div style={{ fontSize: 10.5, color: '#34D399', fontWeight: 600 }}>● Online &amp; Ready 24/7</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChatbotOpen(false)}
+                  title="Close Assistant"
+                  style={{ background: 'transparent', border: 'none', color: '#CBD5E1', cursor: 'pointer', padding: 4, display: 'flex' }}
+                >
+                  <X size={18} />
+                </button>
               </div>
-            ))}
-          </div>
 
-          <form onSubmit={handleSendChat} style={{ display: 'flex', gap: 8, marginTop: 12, paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>
-            <input
-              type="text"
-              placeholder="Ask about ETA, live temperature, proof of delivery or reschedule..."
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              style={{ flex: 1, height: 38, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
-            />
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 10, background: '#F8FAFC' }}>
+                {chatMessages.map((msg, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
+                      maxWidth: '85%',
+                      background: msg.sender === 'user' ? '#0F172A' : '#FFFFFF',
+                      color: msg.sender === 'user' ? '#FFFFFF' : '#0F172A',
+                      border: msg.sender === 'user' ? 'none' : '1px solid #E2E8F0',
+                      padding: '10px 13px',
+                      borderRadius: msg.sender === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+                      fontSize: 12,
+                      lineHeight: 1.45,
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
+                    {msg.text}
+                  </div>
+                ))}
+                {aiLoading && (
+                  <div style={{ alignSelf: 'flex-start', background: '#FFFFFF', border: '1px solid #E2E8F0', color: '#64748B', padding: '8px 12px', borderRadius: 12, fontSize: 11.5 }}>
+                    Thinking...
+                  </div>
+                )}
+              </div>
+
+              <div style={{ padding: '8px 12px 4px', background: '#FFFFFF', borderTop: '1px solid #E2E8F0', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {['Where is my shipment?', 'Delivery ETA', 'Carrier & driver details'].map((qp) => (
+                  <button
+                    key={qp}
+                    type="button"
+                    disabled={aiLoading}
+                    onClick={() => handleSendChat(null, qp)}
+                    style={{ fontSize: 10.5, padding: '4px 8px', borderRadius: 9999, border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0F172A', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    {qp}
+                  </button>
+                ))}
+              </div>
+
+              <form onSubmit={handleSendChat} style={{ display: 'flex', gap: 8, padding: '8px 12px 12px', background: '#FFFFFF' }}>
+                <input
+                  type="text"
+                  placeholder="Ask about your shipment, ETA, or carrier..."
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  style={{ flex: 1, height: 36, padding: '0 12px', borderRadius: 9999, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+                <button
+                  type="submit"
+                  disabled={aiLoading}
+                  style={{ width: 36, height: 36, borderRadius: '50%', background: '#0F172A', color: '#FFF', border: 'none', cursor: aiLoading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                >
+                  <Send size={14} />
+                </button>
+              </form>
+            </div>
+          ) : (
             <button
-              type="submit"
-              style={{ padding: '0 16px', borderRadius: 6, background: '#0F172A', color: '#FFF', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              type="button"
+              onClick={() => setChatbotOpen(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 9,
+                padding: '11px 18px',
+                borderRadius: 9999,
+                background: '#0F172A',
+                color: '#FFFFFF',
+                border: 'none',
+                boxShadow: '0 10px 25px rgba(15, 23, 42, 0.28)',
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
             >
-              <Send size={14} />
+              <Bot size={18} />
+              <span>AI Assistant</span>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#34D399' }} />
             </button>
-          </form>
+          )}
         </div>
       )}
     </div>

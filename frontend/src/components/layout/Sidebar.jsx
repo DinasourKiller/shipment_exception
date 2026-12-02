@@ -249,7 +249,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
       ];
     }
 
-    // 6. Customer / Enterprise Shipper (Dashboard, Track Shipment, Notifications & Updates, Contact Support, My Support Queries, Delivery History, AI Self-Service Assistant)
+    // 6. Customer / Enterprise Shipper (Dashboard, Track Shipment, Notifications & Updates, Contact Support, My Support Queries, Delivery History)
     if (r.includes('customer') || r.includes('shipper')) {
       return [
         { id: 'customer_home', label: 'Dashboard', icon: Home },
@@ -259,7 +259,6 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         { id: 'customer_support', label: 'Contact Support', icon: Mail },
         { id: 'cust_queries', label: 'My Support Queries', icon: FileText },
         { id: 'customer_history', label: 'Delivery History', icon: CheckCircle },
-        { id: 'cust_ai_assistant', label: 'AI Self-Service Assistant', icon: Bot },
       ];
     }
 
