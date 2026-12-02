@@ -373,6 +373,13 @@ class ApiService {
     });
   }
 
+  async assignShipmentResources(id, payload) {
+    return this.request(`/shipments/${id}/assign`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async syncMendixShipment(trackingRef) {
     return this.request(`/shipments/sync/${trackingRef}`, { method: 'POST' });
   }

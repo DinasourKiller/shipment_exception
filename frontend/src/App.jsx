@@ -96,7 +96,7 @@ function getAllowedViewsForRole(roleName) {
   if (r.includes('carrier')) {
     return new Set([
       'carrier_dashboard', 'carrier_requests', 'carrier_shipments',
-      'carrier_vehicles', 'carrier_drivers', 'carrier_execution',
+      'carrier_vehicles', 'carrier_drivers', 'carrier_gps',
       'carrier_disruptions', 'carrier_history', 'carrier_delivery', 'delivery',
     ]);
   }
@@ -235,11 +235,11 @@ function AppContent() {
       case 'carrier_requests':
         return <CarrierWorkspaceView onNavigate={handleGuardedNavigate} currentView="carrier_requests" />;
 
-      // 6b. Carrier Dashboard & Execution
+      // 6b. Carrier Dashboard & Live GPS Tracking
       case 'carrier_dashboard':
         return <CarrierDashboardView onNavigate={handleGuardedNavigate} activeTab="overview" />;
-      case 'carrier_execution':
-        return <CarrierDashboardView onNavigate={handleGuardedNavigate} activeTab="execution" />;
+      case 'carrier_gps':
+        return <CarrierWorkspaceView onNavigate={handleGuardedNavigate} currentView="carrier_gps" />;
 
       // 7. Claims, SLA & Rules
       case 'claims':

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import L from 'leaflet';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
@@ -20,6 +21,9 @@ import {
   Plus,
   Eye,
   Edit2,
+  Navigation,
+  UserCheck,
+  Radio,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -41,6 +45,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const [trackingEvents, setTrackingEvents] = useState([]);
   const [resources, setResources] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [slaRules, setSlaRules] = useState([]);
 
   // Assignment Requests state
   const [requestFilter, setRequestFilter] = useState('ALL');
@@ -56,6 +61,9 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [editingShipment, setEditingShipment] = useState(null);
   const [viewShipment, setViewShipment] = useState(null);
+  const [assignModalShipment, setAssignModalShipment] = useState(null);
+  const [assignForm, setAssignForm] = useState({ vehicle_id: '', driver_id: '' });
+  const [submittingAssign, setSubmittingAssign] = useState(false);
   const [submittingManual, setSubmittingManual] = useState(false);
   const [manualForm, setManualForm] = useState({
     tracking_number: '',
@@ -65,8 +73,22 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
     origin_city: '',
     destination_city: '',
     transport_mode: 'ROAD',
+    pickup_time_planned: '',
     estimated_delivery: '',
   });
+
+  // Live GPS Tracking state
+  const [gpsShipmentId, setGpsShipmentId] = useState('');
+  const [gpsTimeline, setGpsTimeline] = useState([]);
+  const [gpsLat, setGpsLat] = useState('');
+  const [gpsLng, setGpsLng] = useState('');
+  const [gpsLocation, setGpsLocation] = useState('');
+  const [gpsEventCode, setGpsEventCode] = useState('GPS_PING');
+  const [gpsNotes, setGpsNotes] = useState('');
+  const [sendingGps, setSendingGps] = useState(false);
+  const [autoGps, setAutoGps] = useState(false);
+  const gpsMapRef = useRef(null);
+  const gpsMapInstanceRef = useRef(null);
 
   // Disruption Reporting state
   const [disruptionForm, setDisruptionForm] = useState({
@@ -85,13 +107,14 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const loadWorkspaceData = useCallback(async () => {
     setLoading(true);
     try {
-      const [recRes, shipRes, excRes, evtRes, resRes, audRes] = await Promise.allSettled([
+      const [recRes, shipRes, excRes, evtRes, resRes, audRes, slaRes] = await Promise.allSettled([
         api.getRecoveryPlans({ page_size: 100 }),
         api.getShipments({ page_size: 100 }),
         api.getExceptions({ page_size: 100 }),
         api.getAllTrackingEvents(100),
         api.getResources(),
         api.getAuditLogs({ page_size: 100 }),
+        api.getSlaRules(),
       ]);
 
       if (recRes.status === 'fulfilled' && recRes.value?.ok) {
@@ -118,6 +141,10 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         const items = audRes.value.data?.data?.items || audRes.value.data?.data || [];
         setAuditLogs(Array.isArray(items) ? items : []);
       }
+      if (slaRes.status === 'fulfilled' && slaRes.value?.ok) {
+        const items = slaRes.value.data?.data || [];
+        setSlaRules(Array.isArray(items) ? items : []);
+      }
     } catch (err) {
       console.warn('Error loading carrier workspace data:', err);
     } finally {
@@ -129,6 +156,260 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
     loadWorkspaceData();
     setPage(1);
   }, [currentView, loadWorkspaceData]);
+
+  // Resolve current logged-in carrier identity, modes, and scoped shipments/assets
+  const userEmailLower = (user?.email || '').trim().toLowerCase();
+  const userNameLower = (user?.name || '').trim().toLowerCase();
+  const carrierRecords = resources.filter((r) => r.type === 'Carrier');
+  const matchedCarrier =
+    carrierRecords.find((r) => userEmailLower && (r.plate_number || '').trim().toLowerCase() === userEmailLower) ||
+    carrierRecords.find((r) => userNameLower && (r.carrier_name || r.model || '').trim().toLowerCase() === userNameLower) ||
+    null;
+
+  const currentCarrierCode = matchedCarrier?.carrier_id || matchedCarrier?.resource_code || 'CARRIER-01';
+  const currentCarrierName = matchedCarrier?.carrier_name || matchedCarrier?.model || user?.name || 'Carrier Partner';
+  const carrierModes = (matchedCarrier?.category || '')
+    .split(',')
+    .map((m) => m.trim().toLowerCase())
+    .filter(Boolean);
+  const allowedModes =
+    carrierModes.length > 0
+      ? CARRIER_TRANSPORT_MODE_OPTIONS.filter((opt) =>
+          carrierModes.some((m) => m === opt.mode || (opt.mode === 'water' && m === 'sea'))
+        )
+      : CARRIER_TRANSPORT_MODE_OPTIONS;
+  const effectiveAllowedModes = allowedModes.length > 0 ? allowedModes : CARRIER_TRANSPORT_MODE_OPTIONS;
+
+  const carrierScopedShipments = matchedCarrier
+    ? shipments.filter((s) => {
+        const sCode = (s.carrier_code || '').trim().toLowerCase();
+        const sName = (s.carrier_name || '').trim().toLowerCase();
+        return (
+          (currentCarrierCode && sCode === currentCarrierCode.trim().toLowerCase()) ||
+          (currentCarrierName && sName === currentCarrierName.trim().toLowerCase())
+        );
+      })
+    : shipments;
+
+  const carrierOwnedFleet = resources.filter((r) => {
+    if (r.type !== 'Vehicle' && r.type !== 'Driver') return false;
+    if (!matchedCarrier) return true;
+    const rCid = (r.carrier_id || '').trim().toLowerCase();
+    const rCname = (r.carrier_name || '').trim().toLowerCase();
+    return (
+      (currentCarrierCode && rCid === currentCarrierCode.trim().toLowerCase()) ||
+      (currentCarrierName && rCname === currentCarrierName.trim().toLowerCase())
+    );
+  });
+
+  // SLA & datetime-local helpers
+  const toLocalDateTimeInput = (dt) => {
+    if (!dt) return '';
+    const d = new Date(dt);
+    if (Number.isNaN(d.getTime())) return '';
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  };
+
+  const getActiveSlaForMode = (mode) => {
+    const active = slaRules.filter((r) => r.is_active !== false);
+    if (active.length === 0) return null;
+    const modeLow = (mode || '').toLowerCase();
+    return (
+      active.find((r) => (r.modality || '').toLowerCase() === modeLow) ||
+      active.find((r) => (r.modality || '').toLowerCase() === 'all') ||
+      active[0]
+    );
+  };
+
+  const computeSlaEtaLocal = (scheduledLocalStr, mode) => {
+    const base = scheduledLocalStr ? new Date(scheduledLocalStr) : new Date();
+    if (Number.isNaN(base.getTime())) return '';
+    const sla = getActiveSlaForMode(mode);
+    const hours = sla?.delivery_deadline_hours ? Number(sla.delivery_deadline_hours) : 24;
+    const eta = new Date(base.getTime() + hours * 3600 * 1000);
+    return toLocalDateTimeInput(eta);
+  };
+
+  // Live GPS Tracking effects
+  const loadGpsTimeline = useCallback(async (shpId) => {
+    if (!shpId) {
+      setGpsTimeline([]);
+      return;
+    }
+    try {
+      const res = await api.getTrackingTimeline(shpId);
+      if (res.ok && res.data?.data) {
+        const raw = res.data.data;
+        const evts = Array.isArray(raw) ? raw : (Array.isArray(raw.events) ? raw.events : []);
+        setGpsTimeline(evts);
+      } else {
+        setGpsTimeline([]);
+      }
+    } catch {
+      setGpsTimeline([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (currentView !== 'carrier_gps') return;
+    if (!gpsShipmentId && carrierScopedShipments.length > 0) {
+      const preferred =
+        carrierScopedShipments.find((s) => ['ASSIGNED', 'IN_TRANSIT', 'PICKED_UP'].includes((s.status || '').toUpperCase())) ||
+        carrierScopedShipments[0];
+      if (preferred?.id) setGpsShipmentId(preferred.id);
+    }
+  }, [currentView, gpsShipmentId, carrierScopedShipments]);
+
+  useEffect(() => {
+    if (currentView === 'carrier_gps' && gpsShipmentId) {
+      loadGpsTimeline(gpsShipmentId);
+    }
+  }, [currentView, gpsShipmentId, loadGpsTimeline]);
+
+  useEffect(() => {
+    if (currentView !== 'carrier_gps' || !gpsMapRef.current) return;
+    if (gpsMapInstanceRef.current) {
+      gpsMapInstanceRef.current.remove();
+      gpsMapInstanceRef.current = null;
+    }
+
+    const coords = gpsTimeline
+      .filter((e) => typeof e.latitude === 'number' && typeof e.longitude === 'number')
+      .map((e) => [e.latitude, e.longitude, e]);
+
+    const parsedLat = parseFloat(gpsLat);
+    const parsedLng = parseFloat(gpsLng);
+    const hasInputCoord = !Number.isNaN(parsedLat) && !Number.isNaN(parsedLng);
+
+    const center = coords.length > 0
+      ? [coords[0][0], coords[0][1]]
+      : hasInputCoord
+        ? [parsedLat, parsedLng]
+        : [20.2961, 85.8245];
+
+    const map = L.map(gpsMapRef.current, { zoomControl: true }).setView(center, coords.length > 0 || hasInputCoord ? 10 : 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+
+    if (coords.length > 0) {
+      const latlngs = coords.map((c) => [c[0], c[1]]);
+      if (latlngs.length > 1) {
+        L.polyline(latlngs, { color: '#0F172A', weight: 3, dashArray: '6 4' }).addTo(map);
+      }
+      coords.forEach(([lat, lng, evt], idx) => {
+        L.circleMarker([lat, lng], {
+          radius: idx === 0 ? 8 : 5,
+          color: idx === 0 ? '#10B981' : '#3B82F6',
+          fillColor: idx === 0 ? '#10B981' : '#3B82F6',
+          fillOpacity: 0.9,
+        })
+          .bindPopup(`<strong>${evt.event_name || evt.event_code || 'GPS Ping'}</strong><br/>${evt.location_name || ''}<br/>${lat.toFixed(5)}, ${lng.toFixed(5)}`)
+          .addTo(map);
+      });
+      if (latlngs.length > 1) {
+        map.fitBounds(latlngs, { padding: [30, 30] });
+      }
+    } else if (hasInputCoord) {
+      L.circleMarker([parsedLat, parsedLng], {
+        radius: 8,
+        color: '#10B981',
+        fillColor: '#10B981',
+        fillOpacity: 0.9,
+      })
+        .bindPopup(`Current GPS Pin: ${parsedLat.toFixed(5)}, ${parsedLng.toFixed(5)}`)
+        .addTo(map);
+    }
+
+    gpsMapInstanceRef.current = map;
+    return () => {
+      if (gpsMapInstanceRef.current) {
+        gpsMapInstanceRef.current.remove();
+        gpsMapInstanceRef.current = null;
+      }
+    };
+  }, [currentView, gpsTimeline, gpsLat, gpsLng]);
+
+  const handleCaptureDeviceGps = () => {
+    if (!navigator.geolocation) {
+      showToast('Browser geolocation is not supported on this device.', 'warning');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsLat(pos.coords.latitude.toFixed(6));
+        setGpsLng(pos.coords.longitude.toFixed(6));
+        showToast('Live device GPS coordinates captured.', 'success');
+      },
+      () => {
+        showToast('Unable to read device GPS. Please allow location permission or enter coordinates manually.', 'warning');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  const handleSendGpsPing = async (e, overrideLat = null, overrideLng = null) => {
+    if (e) e.preventDefault();
+    if (!gpsShipmentId) {
+      showToast('Please select a shipment to track.', 'warning');
+      return;
+    }
+    const latNum = overrideLat !== null ? overrideLat : parseFloat(gpsLat);
+    const lngNum = overrideLng !== null ? overrideLng : parseFloat(gpsLng);
+    if (Number.isNaN(latNum) || Number.isNaN(lngNum)) {
+      showToast('Please capture device GPS or enter valid Latitude and Longitude.', 'warning');
+      return;
+    }
+    setSendingGps(true);
+    try {
+      const eventLabels = {
+        GPS_PING: 'Live GPS Position Ping',
+        PICKUP_SCANNED: 'Picked Up at Origin Hub',
+        HUB_ARRIVED: 'Arrived at Transit Hub',
+        IN_TRANSIT: 'In Transit Corridor Ping',
+        OUT_FOR_DELIVERY: 'Out for Final Delivery',
+        DELIVERED: 'Delivered at Destination',
+      };
+      const res = await api.postTrackingEvent(gpsShipmentId, {
+        event_code: gpsEventCode,
+        event_name: eventLabels[gpsEventCode] || 'Live GPS Position Ping',
+        source: 'GPS_DEVICE',
+        latitude: latNum,
+        longitude: lngNum,
+        location_name: gpsLocation.trim() || `${latNum.toFixed(4)}, ${lngNum.toFixed(4)}`,
+        carrier_code: currentCarrierCode,
+        notes: gpsNotes.trim() || undefined,
+      });
+      if (res.ok) {
+        showToast('Live GPS ping recorded in PostgreSQL!', 'success');
+        setGpsNotes('');
+        await loadGpsTimeline(gpsShipmentId);
+        await loadWorkspaceData();
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to record GPS ping.', 'error');
+      }
+    } catch {
+      showToast('Error sending GPS ping.', 'error');
+    } finally {
+      setSendingGps(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!autoGps || currentView !== 'carrier_gps' || !gpsShipmentId) return;
+    const timer = setInterval(() => {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition((pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          setGpsLat(lat.toFixed(6));
+          setGpsLng(lng.toFixed(6));
+          handleSendGpsPing(null, lat, lng);
+        });
+      }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [autoGps, currentView, gpsShipmentId]);
 
   // Helper: find matching shipment for a recovery plan
   const getShipmentForPlan = (plan) => {
@@ -429,30 +710,39 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
 
   // VIEW B: MY SHIPMENTS (carrier_shipments)
   if (currentView === 'carrier_shipments') {
-    const userEmail = (user?.email || '').trim().toLowerCase();
-    const userName = (user?.name || '').trim().toLowerCase();
-    const carrierRecords = resources.filter((r) => r.type === 'Carrier');
-    const matchedCarrier =
-      carrierRecords.find((r) => userEmail && (r.plate_number || '').trim().toLowerCase() === userEmail) ||
-      carrierRecords.find((r) => userName && (r.carrier_name || r.model || '').trim().toLowerCase() === userName) ||
-      null;
+    const activeSlaRule = getActiveSlaForMode(manualForm.transport_mode);
+    const slaMaxHours = activeSlaRule?.delivery_deadline_hours ? Number(activeSlaRule.delivery_deadline_hours) : 24;
 
-    const currentCarrierCode = matchedCarrier?.carrier_id || matchedCarrier?.resource_code || 'CARRIER-01';
-    const currentCarrierName = matchedCarrier?.carrier_name || matchedCarrier?.model || user?.name || 'Carrier Partner';
-    const carrierModes = (matchedCarrier?.category || '')
-      .split(',')
-      .map((m) => m.trim().toLowerCase())
-      .filter(Boolean);
-    const allowedModes =
-      carrierModes.length > 0
-        ? CARRIER_TRANSPORT_MODE_OPTIONS.filter((opt) =>
-            carrierModes.some((m) => m === opt.mode || (opt.mode === 'water' && m === 'sea'))
-          )
-        : CARRIER_TRANSPORT_MODE_OPTIONS;
-    const effectiveAllowedModes = allowedModes.length > 0 ? allowedModes : CARRIER_TRANSPORT_MODE_OPTIONS;
+    const getSlaValidation = (pickupStr, etaStr, mode) => {
+      if (!pickupStr || !etaStr) return { valid: true, message: '' };
+      const p = new Date(pickupStr).getTime();
+      const e = new Date(etaStr).getTime();
+      if (Number.isNaN(p) || Number.isNaN(e)) return { valid: true, message: '' };
+      if (e <= p) {
+        return { valid: false, message: 'ETA must be later than the Scheduled Pickup Time.' };
+      }
+      const diffHours = (e - p) / 3600000;
+      const rule = getActiveSlaForMode(mode);
+      const maxH = rule?.delivery_deadline_hours ? Number(rule.delivery_deadline_hours) : 24;
+      if (diffHours > maxH) {
+        return {
+          valid: false,
+          message: `ETA exceeds SLA limit of ${maxH}h (${rule?.name || 'Default SLA Policy'}) by ${(diffHours - maxH).toFixed(1)}h.`,
+        };
+      }
+      return {
+        valid: true,
+        message: `SLA Compatible: ${diffHours.toFixed(1)}h transit within ${maxH}h limit (${rule?.name || 'Standard SLA'}).`,
+      };
+    };
+
+    const slaCheck = getSlaValidation(manualForm.pickup_time_planned, manualForm.estimated_delivery, manualForm.transport_mode);
 
     const openManualShipmentModal = () => {
       const randNum = Math.floor(1000 + Math.random() * 9000);
+      const defaultMode = effectiveAllowedModes[0].value;
+      const defaultPickup = toLocalDateTimeInput(new Date(Date.now() + 30 * 60000));
+      const defaultEta = computeSlaEtaLocal(defaultPickup, defaultMode);
       setEditingShipment(null);
       setManualForm({
         tracking_number: `TRK-${new Date().getFullYear()}-${randNum}`,
@@ -461,17 +751,20 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         commodity: '',
         origin_city: '',
         destination_city: '',
-        transport_mode: effectiveAllowedModes[0].value,
-        estimated_delivery: '',
+        transport_mode: defaultMode,
+        pickup_time_planned: defaultPickup,
+        estimated_delivery: defaultEta,
       });
       setManualModalOpen(true);
     };
 
     const openEditShipmentModal = (s) => {
       setEditingShipment(s);
-      const etaLocal = s.estimated_delivery
-        ? new Date(new Date(s.estimated_delivery).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-        : '';
+      const modeVal = effectiveAllowedModes.some((m) => m.value === (s.transport_mode || '').toUpperCase())
+        ? (s.transport_mode || '').toUpperCase()
+        : effectiveAllowedModes[0].value;
+      const pickupLocal = toLocalDateTimeInput(s.pickup_time_planned || s.created_at || new Date());
+      const etaLocal = toLocalDateTimeInput(s.estimated_delivery) || computeSlaEtaLocal(pickupLocal, modeVal);
       setManualForm({
         tracking_number: s.tracking_number || s.external_reference || '',
         customer: s.customer_name || s.shipper_name || s.order_number || '',
@@ -479,9 +772,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         commodity: s.cargo_items?.[0]?.description || s.raw_metadata?.cargo_description || 'Standard Freight Cargo',
         origin_city: s.origin_city || '',
         destination_city: s.destination_city || '',
-        transport_mode: effectiveAllowedModes.some((m) => m.value === (s.transport_mode || '').toUpperCase())
-          ? (s.transport_mode || '').toUpperCase()
-          : effectiveAllowedModes[0].value,
+        transport_mode: modeVal,
+        pickup_time_planned: pickupLocal,
         estimated_delivery: etaLocal,
       });
       setManualModalOpen(true);
@@ -505,6 +797,14 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         showToast('Please fill in all required shipment fields including Customer Name and Email.', 'warning');
         return;
       }
+      if (!manualForm.pickup_time_planned || !manualForm.estimated_delivery) {
+        showToast('Please specify both Scheduled Pickup Time and Delivery Deadline / ETA.', 'warning');
+        return;
+      }
+      if (!slaCheck.valid) {
+        showToast(slaCheck.message, 'warning');
+        return;
+      }
       setSubmittingManual(true);
       try {
         const mode = effectiveAllowedModes.some((m) => m.value === manualForm.transport_mode)
@@ -519,7 +819,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             destination_city: manualForm.destination_city.trim(),
             transport_mode: mode,
             cargo_description: manualForm.commodity.trim() || 'Standard Freight Cargo',
-            ...(manualForm.estimated_delivery ? { estimated_delivery: new Date(manualForm.estimated_delivery).toISOString() } : {}),
+            pickup_time_planned: new Date(manualForm.pickup_time_planned).toISOString(),
+            estimated_delivery: new Date(manualForm.estimated_delivery).toISOString(),
           };
           const res = await api.updateShipment(editingShipment.id, updatePayload);
           if (res.ok && res.data?.data) {
@@ -544,12 +845,13 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             transport_mode: mode,
             total_packages: 1,
             total_weight_kg: 100,
-            ...(manualForm.estimated_delivery ? { estimated_delivery: new Date(manualForm.estimated_delivery).toISOString() } : {}),
+            pickup_time_planned: new Date(manualForm.pickup_time_planned).toISOString(),
+            estimated_delivery: new Date(manualForm.estimated_delivery).toISOString(),
           };
           const res = await api.createShipment(payload);
           if (res.ok && res.data?.data) {
             setShipments((prev) => [res.data.data, ...prev]);
-            showToast(`Manual shipment ${manualForm.tracking_number.trim()} created!`, 'success');
+            showToast(`Manual shipment ${manualForm.tracking_number.trim()} created (Status: CREATED)!`, 'success');
             setManualModalOpen(false);
           } else {
             showToast(res.data?.error?.message || res.data?.detail || 'Failed to create manual shipment.', 'error');
@@ -562,26 +864,66 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
       }
     };
 
-    const recoveryShipmentIds = new Set(recoveryPlans.map((p) => p.shipment_id).filter(Boolean));
-    const carrierScopedShipments = matchedCarrier
-      ? shipments.filter((s) => {
-          const sCode = (s.carrier_code || '').trim().toLowerCase();
-          const sName = (s.carrier_name || '').trim().toLowerCase();
-          return (
-            (currentCarrierCode && sCode === currentCarrierCode.trim().toLowerCase()) ||
-            (currentCarrierName && sName === currentCarrierName.trim().toLowerCase())
-          );
-        })
-      : shipments;
+    // Available Vehicles & Drivers for a shipment's starting point (excluding already assigned assets)
+    const getAvailableAssetsForOrigin = (assetType, originCity) => {
+      const available = carrierOwnedFleet.filter(
+        (r) => r.type === assetType && (r.status || '').trim().toLowerCase() === 'available'
+      );
+      const originLow = (originCity || '').trim().toLowerCase();
+      if (!originLow) return available;
+      const originMatched = available.filter((r) => {
+        const loc = (r.current_location || '').trim().toLowerCase();
+        return loc && (loc.includes(originLow) || originLow.includes(loc));
+      });
+      return originMatched.length > 0 ? originMatched : available;
+    };
 
+    const openAssignShipmentModal = (s) => {
+      const availVehicles = getAvailableAssetsForOrigin('Vehicle', s.origin_city);
+      const availDrivers = getAvailableAssetsForOrigin('Driver', s.origin_city);
+      setAssignModalShipment(s);
+      setAssignForm({
+        vehicle_id: availVehicles[0]?.id || '',
+        driver_id: availDrivers[0]?.id || '',
+      });
+    };
+
+    const handleConfirmAssignShipment = async (e) => {
+      e.preventDefault();
+      if (!assignModalShipment || !assignForm.vehicle_id || !assignForm.driver_id) {
+        showToast('Please select both an available Vehicle and an available Driver.', 'warning');
+        return;
+      }
+      setSubmittingAssign(true);
+      try {
+        const res = await api.assignShipmentResources(assignModalShipment.id, {
+          vehicle_id: assignForm.vehicle_id,
+          driver_id: assignForm.driver_id,
+        });
+        if (res.ok && res.data?.data) {
+          showToast(`Assigned Vehicle & Driver to ${assignModalShipment.tracking_number || assignModalShipment.external_reference}. Status is now ASSIGNED.`, 'success');
+          setAssignModalShipment(null);
+          await loadWorkspaceData();
+        } else {
+          showToast(res.data?.error?.message || res.data?.detail || 'Failed to assign vehicle and driver.', 'error');
+        }
+      } catch {
+        showToast('Error assigning vehicle and driver.', 'error');
+      } finally {
+        setSubmittingAssign(false);
+      }
+    };
+
+    const recoveryShipmentIds = new Set(recoveryPlans.map((p) => p.shipment_id).filter(Boolean));
     const combinedShipments = carrierScopedShipments.map((s) => ({
       ...s,
       isRecovery: recoveryShipmentIds.has(s.id) || (s.status || '').toUpperCase().includes('RECOVERY'),
       normalizedStatus: (() => {
-        const st = (s.status || '').toUpperCase();
+        const st = (s.status || 'CREATED').toUpperCase();
         if (st === 'DELIVERED' || st === 'COMPLETED') return 'DELIVERED';
         if (st === 'IN_TRANSIT' || st === 'DISPATCHED' || st === 'DELAYED') return 'IN_TRANSIT';
-        return 'ASSIGNED';
+        if (st === 'ASSIGNED' || st === 'BOOKED' || st === 'PICKED_UP') return 'ASSIGNED';
+        return 'CREATED';
       })(),
     }));
 
@@ -621,6 +963,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               style={{ height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
             >
               <option value="ALL">All Statuses</option>
+              <option value="CREATED">Created</option>
               <option value="ASSIGNED">Assigned</option>
               <option value="IN_TRANSIT">In Transit</option>
               <option value="DELIVERED">Delivered</option>
@@ -673,7 +1016,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 </thead>
                 <tbody>
                   {paginated.map((s) => {
-                    const progressPct = s.normalizedStatus === 'DELIVERED' ? 100 : s.normalizedStatus === 'IN_TRANSIT' ? 60 : 20;
+                    const progressPct = s.normalizedStatus === 'DELIVERED' ? 100 : s.normalizedStatus === 'IN_TRANSIT' ? 60 : s.normalizedStatus === 'ASSIGNED' ? 25 : 10;
                     const custDisplay = s.customer_name || s.shipper_name || s.customer || s.order_number || 'Enterprise Shipper';
                     return (
                       <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
@@ -689,7 +1032,14 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                         </td>
                         <td style={{ padding: '12px', color: '#0F172A' }}>{s.origin_city || 'Origin'} &rarr; {s.destination_city || 'Destination'}</td>
                         <td style={{ padding: '12px', color: '#475569' }}>
-                          {s.estimated_delivery ? new Date(s.estimated_delivery).toLocaleString() : 'Scheduled'}
+                          {s.pickup_time_planned && (
+                            <div style={{ fontSize: 11, color: '#64748B' }}>
+                              Sched: {new Date(s.pickup_time_planned).toLocaleString()}
+                            </div>
+                          )}
+                          <div style={{ fontWeight: 600, color: '#0F172A' }}>
+                            ETA: {s.estimated_delivery ? new Date(s.estimated_delivery).toLocaleString() : 'Scheduled'}
+                          </div>
                         </td>
                         <td style={{ padding: '12px' }}>
                           <StatusBadge status={s.normalizedStatus.toLowerCase()} />
@@ -704,6 +1054,31 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                         </td>
                         <td style={{ padding: '12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {s.normalizedStatus === 'CREATED' && (
+                              <button
+                                type="button"
+                                onClick={() => openAssignShipmentModal(s)}
+                                title="Assign Vehicle & Driver (Created -> Assigned)"
+                                style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#1E1B4B', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              >
+                                <UserCheck size={13} />
+                                <span>Assign</span>
+                              </button>
+                            )}
+                            {['ASSIGNED', 'IN_TRANSIT'].includes(s.normalizedStatus) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setGpsShipmentId(s.id);
+                                  onNavigate('carrier_gps');
+                                }}
+                                title="Open Live GPS Tracking"
+                                style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#166534', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              >
+                                <MapPin size={13} />
+                                <span>GPS</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleViewShipment(s)}
@@ -850,7 +1225,13 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 </label>
                 <select
                   value={manualForm.transport_mode}
-                  onChange={(e) => setManualForm({ ...manualForm, transport_mode: e.target.value })}
+                  onChange={(e) => {
+                    const nextMode = e.target.value;
+                    const nextEta = !editingShipment
+                      ? computeSlaEtaLocal(manualForm.pickup_time_planned, nextMode)
+                      : manualForm.estimated_delivery;
+                    setManualForm({ ...manualForm, transport_mode: nextMode, estimated_delivery: nextEta });
+                  }}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
                 >
                   {effectiveAllowedModes.map((opt) => (
@@ -862,17 +1243,43 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               </div>
             </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Delivery Deadline / ETA
-              </label>
-              <input
-                type="datetime-local"
-                value={manualForm.estimated_delivery}
-                onChange={(e) => setManualForm({ ...manualForm, estimated_delivery: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
-              />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Scheduled Pickup Time *
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={manualForm.pickup_time_planned}
+                  onChange={(e) => {
+                    const nextPickup = e.target.value;
+                    const nextEta = !editingShipment
+                      ? computeSlaEtaLocal(nextPickup, manualForm.transport_mode)
+                      : manualForm.estimated_delivery;
+                    setManualForm({ ...manualForm, pickup_time_planned: nextPickup, estimated_delivery: nextEta });
+                  }}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Delivery Deadline / ETA (SLA: {slaMaxHours}h) *
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={manualForm.estimated_delivery}
+                  onChange={(e) => setManualForm({ ...manualForm, estimated_delivery: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: `1.5px solid ${slaCheck.valid ? '#CBD5E1' : '#EF4444'}`, fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
             </div>
+            {slaCheck.message && (
+              <div style={{ fontSize: 11.5, fontWeight: 600, padding: '7px 10px', borderRadius: 6, background: slaCheck.valid ? '#F0FDF4' : '#FEF2F2', color: slaCheck.valid ? '#166534' : '#B91C1C', border: `1px solid ${slaCheck.valid ? '#BBF7D0' : '#FECACA'}` }}>
+                {slaCheck.message}
+              </div>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8, paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>
               <button
@@ -927,8 +1334,20 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                   <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.transport_mode || 'ROAD'} &bull; {viewShipment.carrier_name || viewShipment.carrier_code}</div>
                 </div>
                 <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Scheduled Pickup Time</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.pickup_time_planned ? new Date(viewShipment.pickup_time_planned).toLocaleString() : 'Not scheduled'}</div>
+                </div>
+                <div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Delivery Deadline / ETA</div>
                   <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.estimated_delivery ? new Date(viewShipment.estimated_delivery).toLocaleString() : 'Pending'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Assigned Vehicle</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.raw_metadata?.assigned_vehicle_label || 'Not assigned'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Assigned Driver</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewShipment.raw_metadata?.assigned_driver_label || 'Not assigned'}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Cargo Description</div>
@@ -955,6 +1374,296 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             </div>
           )}
         </Modal>
+
+        {/* Assign Available Vehicle & Driver Modal (CREATED -> ASSIGNED) */}
+        <Modal
+          isOpen={!!assignModalShipment}
+          onClose={() => setAssignModalShipment(null)}
+          title={`Assign Vehicle & Driver — ${assignModalShipment?.tracking_number || assignModalShipment?.external_reference || ''}`}
+          maxWidth={500}
+        >
+          {assignModalShipment && (() => {
+            const availVehicles = getAvailableAssetsForOrigin('Vehicle', assignModalShipment.origin_city);
+            const availDrivers = getAvailableAssetsForOrigin('Driver', assignModalShipment.origin_city);
+            return (
+              <form onSubmit={handleConfirmAssignShipment} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }}>
+                  <div>Starting Point: <strong>{assignModalShipment.origin_city || 'Origin'}</strong> &rarr; Destination: <strong>{assignModalShipment.destination_city || 'Destination'}</strong></div>
+                  <div style={{ color: '#64748B', marginTop: 4 }}>Only unassigned (<strong>Available</strong>) vehicles and drivers for {currentCarrierName} are listed below.</div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Available Vehicle *
+                  </label>
+                  {availVehicles.length === 0 ? (
+                    <div style={{ fontSize: 12, color: '#B45309', background: '#FEF3C7', padding: '8px 10px', borderRadius: 6, border: '1px solid #FDE68A' }}>
+                      No available vehicles found. Register or free up a vehicle in Vehicle Management.
+                    </div>
+                  ) : (
+                    <select
+                      required
+                      value={assignForm.vehicle_id}
+                      onChange={(e) => setAssignForm({ ...assignForm, vehicle_id: e.target.value })}
+                      style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                    >
+                      {availVehicles.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.resource_code} — {v.model} ({v.plate_number || 'No Plate'})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Available Driver *
+                  </label>
+                  {availDrivers.length === 0 ? (
+                    <div style={{ fontSize: 12, color: '#B45309', background: '#FEF3C7', padding: '8px 10px', borderRadius: 6, border: '1px solid #FDE68A' }}>
+                      No available drivers found. Register or free up a driver in Driver Management.
+                    </div>
+                  ) : (
+                    <select
+                      required
+                      value={assignForm.driver_id}
+                      onChange={(e) => setAssignForm({ ...assignForm, driver_id: e.target.value })}
+                      style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                    >
+                      {availDrivers.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.resource_code} — {d.model} ({d.plate_number || 'CDL'})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>
+                  <button
+                    type="button"
+                    onClick={() => setAssignModalShipment(null)}
+                    style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingAssign || availVehicles.length === 0 || availDrivers.length === 0}
+                    style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: submittingAssign ? 'not-allowed' : 'pointer', opacity: (submittingAssign || availVehicles.length === 0 || availDrivers.length === 0) ? 0.6 : 1 }}
+                  >
+                    {submittingAssign ? 'Assigning...' : 'Confirm Assignment'}
+                  </button>
+                </div>
+              </form>
+            );
+          })()}
+        </Modal>
+      </div>
+    );
+  }
+
+  // VIEW B2: LIVE GPS TRACKING (carrier_gps)
+  if (currentView === 'carrier_gps') {
+    const selectedGpsShipment = carrierScopedShipments.find((s) => s.id === gpsShipmentId) || null;
+    const gpsCoordsEvents = gpsTimeline.filter((e) => typeof e.latitude === 'number' && typeof e.longitude === 'number');
+
+    return (
+      <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ background: '#FFFFFF', padding: '18px 24px', borderRadius: 12, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A' }}>
+              Live GPS Tracking &amp; Telemetry
+            </h1>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748B' }}>
+              Stream real-time GPS coordinates, monitor corridor routes, and update live shipment checkpoints.
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <select
+              value={gpsShipmentId}
+              onChange={(e) => setGpsShipmentId(e.target.value)}
+              style={{ height: 36, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, fontWeight: 600, minWidth: 240 }}
+            >
+              <option value="">Select Shipment to Track...</option>
+              {carrierScopedShipments.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.tracking_number || s.external_reference} — {s.origin_city} &rarr; {s.destination_city} ({s.status})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setAutoGps((prev) => !prev)}
+              style={{
+                height: 36,
+                padding: '0 14px',
+                borderRadius: 9999,
+                border: `1px solid ${autoGps ? '#10B981' : '#CBD5E1'}`,
+                background: autoGps ? '#ECFDF5' : '#FFFFFF',
+                color: autoGps ? '#065F46' : '#334155',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Radio size={13} />
+              <span>{autoGps ? 'Auto-GPS Active (30s)' : 'Enable Auto-GPS'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(320px, 1fr)', gap: 20, alignItems: 'start' }}>
+          {/* Interactive Map */}
+          <div className="panel" style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', padding: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <strong style={{ fontSize: 14, color: '#0F172A' }}>
+                Live GPS Corridor Map {selectedGpsShipment ? `— ${selectedGpsShipment.tracking_number || selectedGpsShipment.external_reference}` : ''}
+              </strong>
+              <span style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>
+                {gpsCoordsEvents.length} GPS {gpsCoordsEvents.length === 1 ? 'ping' : 'pings'} recorded
+              </span>
+            </div>
+            <div ref={gpsMapRef} style={{ width: '100%', height: 340, borderRadius: 8, border: '1px solid #E2E8F0', overflow: 'hidden', background: '#F8FAFC' }} />
+          </div>
+
+          {/* Send GPS Ping Form */}
+          <div className="panel" style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', padding: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <strong style={{ fontSize: 14, color: '#0F172A' }}>Record Live GPS Ping</strong>
+              <button
+                type="button"
+                onClick={handleCaptureDeviceGps}
+                style={{ padding: '5px 10px', borderRadius: 9999, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#1E1B4B', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <Navigation size={12} />
+                <span>Use Device GPS</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleSendGpsPing} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Latitude *</label>
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    placeholder="e.g. 20.2961"
+                    value={gpsLat}
+                    onChange={(e) => setGpsLat(e.target.value)}
+                    style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Longitude *</label>
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    placeholder="e.g. 85.8245"
+                    value={gpsLng}
+                    onChange={(e) => setGpsLng(e.target.value)}
+                    style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Current Location / Hub Name</label>
+                <input
+                  type="text"
+                  placeholder="e.g. NH-16 Cuttack Toll Plaza"
+                  value={gpsLocation}
+                  onChange={(e) => setGpsLocation(e.target.value)}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Checkpoint / Event Type</label>
+                <select
+                  value={gpsEventCode}
+                  onChange={(e) => setGpsEventCode(e.target.value)}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                >
+                  <option value="GPS_PING">Live GPS Ping</option>
+                  <option value="PICKUP_SCANNED">Picked Up at Origin</option>
+                  <option value="HUB_ARRIVED">Arrived at Transit Hub</option>
+                  <option value="IN_TRANSIT">In Transit</option>
+                  <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
+                  <option value="DELIVERED">Delivered</option>
+                </select>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Telemetry Notes</label>
+                <input
+                  type="text"
+                  placeholder="Optional checkpoint remarks..."
+                  value={gpsNotes}
+                  onChange={(e) => setGpsNotes(e.target.value)}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={sendingGps || !gpsShipmentId}
+                style={{ width: '100%', padding: '9px 14px', borderRadius: 8, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12.5, fontWeight: 700, cursor: sendingGps || !gpsShipmentId ? 'not-allowed' : 'pointer', opacity: sendingGps || !gpsShipmentId ? 0.6 : 1 }}
+              >
+                {sendingGps ? 'Sending GPS Ping...' : 'Send Live GPS Ping'}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* GPS Ping History Table */}
+        <div className="panel" style={{ background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0', padding: 18 }}>
+          <strong style={{ fontSize: 14, color: '#0F172A', display: 'block', marginBottom: 12 }}>
+            GPS Telemetry &amp; Checkpoint Log
+          </strong>
+          {gpsTimeline.length === 0 ? (
+            <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+              No GPS pings recorded yet for this shipment.
+            </div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid #E2E8F0', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>
+                    <th style={{ padding: '8px 10px' }}>Timestamp</th>
+                    <th style={{ padding: '8px 10px' }}>Event</th>
+                    <th style={{ padding: '8px 10px' }}>Location</th>
+                    <th style={{ padding: '8px 10px' }}>GPS Coordinates</th>
+                    <th style={{ padding: '8px 10px' }}>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {gpsTimeline.map((evt, idx) => (
+                    <tr key={evt.id || idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '9px 10px', color: '#0F172A', fontWeight: 600 }}>
+                        {evt.event_timestamp ? new Date(evt.event_timestamp).toLocaleString() : (evt.created_at ? new Date(evt.created_at).toLocaleString() : 'N/A')}
+                      </td>
+                      <td style={{ padding: '9px 10px', fontWeight: 700, color: '#0F172A' }}>{evt.event_name || evt.event_code}</td>
+                      <td style={{ padding: '9px 10px', color: '#334155' }}>{evt.location_name || 'Corridor'}</td>
+                      <td style={{ padding: '9px 10px', fontFamily: 'monospace', color: '#0F172A' }}>
+                        {typeof evt.latitude === 'number' && typeof evt.longitude === 'number'
+                          ? `${evt.latitude.toFixed(5)}, ${evt.longitude.toFixed(5)}`
+                          : 'N/A'}
+                      </td>
+                      <td style={{ padding: '9px 10px', color: '#64748B' }}>{evt.source || 'GPS_DEVICE'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
     );
   }

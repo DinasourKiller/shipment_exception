@@ -206,7 +206,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
       ];
     }
 
-    // 3. Carrier (Dashboard, Assignment Requests, My Shipments, Vehicle Management, Driver Management, Shipment Execution, Disruption Reporting, Activity History)
+    // 3. Carrier (Dashboard, Assignment Requests, My Shipments, Vehicle Management, Driver Management, Live GPS Tracking, Disruption Reporting, Activity History)
     if (r.includes('carrier')) {
       return [
         { id: 'carrier_dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -214,10 +214,9 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         { id: 'carrier_shipments', label: 'My Shipments', icon: Package },
         { id: 'carrier_vehicles', label: 'Vehicle Management', icon: Truck },
         { id: 'carrier_drivers', label: 'Driver Management', icon: Users },
-        { id: 'carrier_execution', label: 'Shipment Execution', icon: Navigation },
+        { id: 'carrier_gps', label: 'Live GPS Tracking', icon: MapPin },
         { id: 'carrier_disruptions', label: 'Disruption Reporting', icon: AlertOctagon },
         { id: 'carrier_history', label: 'Activity History', icon: Clock },
-        // { id: 'carrier_delivery', label: 'Delivery Confirmation', icon: CheckCircle }, // Commented out per SEM spec (handled inside Shipment Execution)
       ];
     }
 

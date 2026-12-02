@@ -507,14 +507,13 @@ export default function ResourcesView({ onNavigate, currentView }) {
                 <th style={{ padding: '12px 16px' }}>Plate / License #</th>
                 <th style={{ padding: '12px 16px' }}>Assigned Partner</th>
                 <th style={{ padding: '12px 16px' }}>Status</th>
-                <th style={{ padding: '12px 16px' }}>Current Location</th>
                 <th style={{ padding: '12px 16px', textAlign: 'center' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                  <td colSpan={7} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
                     No fleet resources registered in database. Click "+ Add Resource" to register a fleet asset.
                   </td>
                 </tr>
@@ -553,12 +552,6 @@ export default function ResourcesView({ onNavigate, currentView }) {
                       <td style={{ padding: '12px 16px' }}>
                         <StatusBadge status={r.status} />
                       </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#475569' }}>
-                          <MapPin size={13} color="#94A3B8" />
-                          <span>{r.currentLocation || 'Hub Base'}</span>
-                        </div>
-                      </td>
                       <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                         <div style={{ display: 'inline-flex', gap: 6 }}>
                           <button
@@ -567,13 +560,6 @@ export default function ResourcesView({ onNavigate, currentView }) {
                             style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
                           >
                             Docs ({(resourceDocs[r.id] || []).length})
-                          </button>
-                          <button
-                            onClick={() => handleOpenAssign(r)}
-                            title={r.type === 'Vehicle' ? 'Assign to Recovery Request' : 'Assign to Shipment'}
-                            style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                          >
-                            Assign
                           </button>
                           <button
                             onClick={() => handleOpenEdit(r)}
@@ -698,32 +684,34 @@ export default function ResourcesView({ onNavigate, currentView }) {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: formData.type === 'Driver' ? '1fr' : '1fr 1fr', gap: 12 }}>
             <div>
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 {formData.type === 'Vehicle' ? 'License Plate #' : 'CDL License #'}
               </label>
-              <input placeholder="e.g. TX-8821-BRG"
+              <input
                 type="text"
                 value={formData.plateNumber}
                 onChange={(e) => setFormData({ ...formData, plateNumber: e.target.value })}
                 placeholder="e.g. TX-492-RFR"
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
               />
             </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                Payload Capacity / Endorsement
-              </label>
-              <input placeholder="e.g. 24 Tons / 33 Pallets"
-                type="text"
-                value={formData.capacity}
-                onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
-                placeholder="e.g. 24.0T or HAZMAT Certified"
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
-              />
-            </div>
+            {formData.type !== 'Driver' && (
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Payload Capacity / Endorsement
+                </label>
+                <input
+                  type="text"
+                  value={formData.capacity}
+                  onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
+                  placeholder="e.g. 24.0T or HAZMAT Certified"
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -780,19 +768,6 @@ export default function ResourcesView({ onNavigate, currentView }) {
                 <option value="Off Duty">Off Duty</option>
               </select>
             </div>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-              Current Hub / Base Location
-            </label>
-            <input placeholder="e.g. Dallas Logistics Hub"
-              type="text"
-              value={formData.currentLocation}
-              onChange={(e) => setFormData({ ...formData, currentLocation: e.target.value })}
-              placeholder="e.g. Dallas Central Hub (WH-DAL-01)"
-              style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
-            />
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10, paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>

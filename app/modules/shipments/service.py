@@ -30,7 +30,8 @@ logger = get_logger("control_tower.shipments.service")
 
 # State transition matrix defining permitted status transitions
 ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
-    "CREATED": {"BOOKED", "CANCELLED", "DELAYED", "EXCEPTION"},
+    "CREATED": {"ASSIGNED", "BOOKED", "CANCELLED", "DELAYED", "EXCEPTION"},
+    "ASSIGNED": {"PICKED_UP", "IN_TRANSIT", "DELAYED", "EXCEPTION", "CANCELLED"},
     "BOOKED": {"PICKED_UP", "DELAYED", "EXCEPTION", "CANCELLED"},
     "PICKED_UP": {"IN_TRANSIT", "DELAYED", "EXCEPTION", "CANCELLED"},
     "IN_TRANSIT": {"OUT_FOR_DELIVERY", "DELIVERED", "DELAYED", "EXCEPTION"},
@@ -212,6 +213,7 @@ class ShipmentService:
             carrier_name=payload.carrier_name,
             total_packages=payload.total_packages,
             total_weight_kg=payload.total_weight_kg,
+            pickup_time_planned=payload.pickup_time_planned,
             estimated_delivery=est_deliv,
             line_items=[
                 CanonicalLineItem(
@@ -245,6 +247,8 @@ class ShipmentService:
             shipment.destination_city = payload.destination_city.strip()
         if payload.transport_mode is not None:
             shipment.transport_mode = payload.transport_mode.strip().upper()
+        if payload.pickup_time_planned is not None:
+            shipment.pickup_time_planned = payload.pickup_time_planned
         if payload.estimated_delivery is not None:
             shipment.estimated_delivery = payload.estimated_delivery
         if payload.cargo_description is not None:
@@ -256,4 +260,53 @@ class ShipmentService:
             shipment.raw_metadata = meta
 
         await self.repo.session.commit()
+        return await self.get_shipment_by_id(shipment_id)
+
+    async def assign_resources(
+        self,
+        shipment_id: uuid.UUID,
+        vehicle_id: uuid.UUID,
+        driver_id: uuid.UUID,
+    ) -> Shipment:
+        """Atomically assigns an Available Vehicle and Driver to a shipment and moves status CREATED -> ASSIGNED."""
+        from sqlalchemy import select
+        from app.modules.resources.models import FleetResource
+
+        shipment = await self.get_shipment_by_id(shipment_id)
+        session = self.repo.session
+
+        vehicle = (await session.execute(select(FleetResource).where(FleetResource.id == vehicle_id))).scalar_one_or_none()
+        driver = (await session.execute(select(FleetResource).where(FleetResource.id == driver_id))).scalar_one_or_none()
+
+        if not vehicle or vehicle.type != "Vehicle":
+            raise EntityNotFoundException("Vehicle", str(vehicle_id))
+        if not driver or driver.type != "Driver":
+            raise EntityNotFoundException("Driver", str(driver_id))
+
+        if (vehicle.status or "").lower() != "available":
+            raise BusinessRuleViolationException(
+                f"Vehicle '{vehicle.resource_code}' is not available (current status: {vehicle.status})."
+            )
+        if (driver.status or "").lower() != "available":
+            raise BusinessRuleViolationException(
+                f"Driver '{driver.resource_code}' is not available (current status: {driver.status})."
+            )
+
+        ref_label = shipment.tracking_number or shipment.external_reference
+        vehicle.status = "Assigned"
+        vehicle.assigned_driver = ref_label
+        driver.status = "Assigned"
+        driver.assigned_driver = ref_label
+
+        meta = dict(shipment.raw_metadata or {})
+        meta["assigned_vehicle_id"] = str(vehicle.id)
+        meta["assigned_vehicle_label"] = f"{vehicle.model} ({vehicle.resource_code})"
+        meta["assigned_driver_id"] = str(driver.id)
+        meta["assigned_driver_label"] = f"{driver.model} ({driver.resource_code})"
+        shipment.raw_metadata = meta
+
+        if (shipment.status or "").upper() in {"CREATED", "BOOKED"}:
+            shipment.status = "ASSIGNED"
+
+        await session.commit()
         return await self.get_shipment_by_id(shipment_id)

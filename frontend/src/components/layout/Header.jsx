@@ -215,8 +215,8 @@ export default function Header({ currentView, onNavigate, canGoBack = false, onB
         return 'Vehicle Management';
       case 'carrier_drivers':
         return 'Driver Management';
-      case 'carrier_execution':
-        return 'Shipment Execution';
+      case 'carrier_gps':
+        return 'Live GPS Tracking';
       case 'carrier_disruptions':
         return 'Disruption Reporting';
       case 'carrier_history':

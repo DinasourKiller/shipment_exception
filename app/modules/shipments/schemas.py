@@ -73,8 +73,10 @@ class ShipmentSummaryResponse(BaseModel):
     destination_country: str
     total_weight_kg: float
     total_packages: int
+    pickup_time_planned: Optional[datetime] = None
     estimated_delivery: datetime
     actual_delivery: Optional[datetime] = None
+    raw_metadata: Dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
 
@@ -139,8 +141,16 @@ class ManualShipmentUpdateRequest(BaseModel):
     origin_city: Optional[str] = Field(default=None, min_length=2, max_length=100)
     destination_city: Optional[str] = Field(default=None, min_length=2, max_length=100)
     transport_mode: Optional[str] = Field(default=None, max_length=50)
+    pickup_time_planned: Optional[datetime] = None
     estimated_delivery: Optional[datetime] = None
     cargo_description: Optional[str] = Field(default=None, max_length=500)
+
+
+class ShipmentAssignRequest(BaseModel):
+    """Request to assign an available Vehicle and Driver to a shipment."""
+
+    vehicle_id: uuid.UUID
+    driver_id: uuid.UUID
 
 
 class ManualShipmentCreateRequest(BaseModel):
@@ -160,6 +170,7 @@ class ManualShipmentCreateRequest(BaseModel):
     total_packages: int = Field(default=1, ge=1, le=10000, description="Positive integer package count (1 to 10,000)")
     total_weight_kg: float = Field(default=100.0, gt=0.0, le=1000000.0, description="Positive weight in kg (up to 1,000,000)")
     cargo_description: str = Field(default="Standard Freight Cargo")
+    pickup_time_planned: Optional[datetime] = None
     estimated_delivery: Optional[datetime] = None
     transport_mode: str = Field(default="ROAD")
 

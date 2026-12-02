@@ -23,6 +23,7 @@ from app.modules.shipments.repository import ShipmentRepository
 from app.modules.shipments.schemas import (
     ManualShipmentCreateRequest,
     ManualShipmentUpdateRequest,
+    ShipmentAssignRequest,
     ShipmentDetailResponse,
     ShipmentListResponse,
     ShipmentStatusUpdateRequest,
@@ -247,5 +248,34 @@ async def update_shipment_details(
         success=True,
         data=ShipmentDetailResponse.model_validate(updated),
         message=f"Shipment '{updated.tracking_number or shipment_id}' updated successfully",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{shipment_id}/assign",
+    response_model=ApiResponse[ShipmentDetailResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Assign available Vehicle and Driver to a shipment (CREATED -> ASSIGNED)",
+)
+async def assign_shipment_resources(
+    shipment_id: uuid.UUID,
+    payload: ShipmentAssignRequest,
+    session: AsyncSession = Depends(get_db_session),
+    service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor")),
+) -> ApiResponse[ShipmentDetailResponse]:
+    """Assigns an available Vehicle and Driver to the shipment and transitions status to ASSIGNED."""
+    existing = await service.get_shipment_by_id(shipment_id)
+    await assert_shipment_access(session, current_user, existing)
+    updated = await service.assign_resources(
+        shipment_id=shipment_id,
+        vehicle_id=payload.vehicle_id,
+        driver_id=payload.driver_id,
+    )
+    return ApiResponse(
+        success=True,
+        data=ShipmentDetailResponse.model_validate(updated),
+        message=f"Vehicle & Driver assigned to shipment '{updated.tracking_number or shipment_id}'",
         correlation_id=get_correlation_id(),
     )
