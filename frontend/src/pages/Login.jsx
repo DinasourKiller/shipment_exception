@@ -107,6 +107,7 @@ export default function Login({ onLoginSuccess }) {
 
   // Feedback states
   const [error, setError] = useState('');
+  const [serverFieldError, setServerFieldError] = useState({ field: null, message: '' });
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -218,6 +219,7 @@ export default function Login({ onLoginSuccess }) {
 
   const handleCustomerSsoStart = async (provider) => {
     setError('');
+    setServerFieldError({ field: null, message: '' });
     setSuccessMsg('');
     setSsoLoadingProvider(provider);
     const basePath = window.location.pathname
@@ -253,19 +255,23 @@ export default function Login({ onLoginSuccess }) {
   const isLoginEmailValid = EMAIL_REGEX.test(loginEmail.trim());
   const isLoginPasswordValid = loginPassword.trim().length >= 6;
   const loginEmailError = !touched.loginEmail
-    ? ''
+    ? (serverFieldError.field === 'email' ? serverFieldError.message : '')
     : !loginEmail.trim()
       ? 'Work email address is required.'
       : !isLoginEmailValid
         ? 'Please enter a valid corporate email address.'
-        : '';
+        : serverFieldError.field === 'email'
+          ? serverFieldError.message
+          : '';
   const loginPasswordError = !touched.loginPassword
-    ? ''
+    ? (serverFieldError.field === 'password' ? serverFieldError.message : '')
     : !loginPassword.trim()
       ? 'Password is required.'
       : loginPassword.length < 6
         ? 'Password must be at least 6 characters.'
-        : '';
+        : serverFieldError.field === 'password'
+          ? serverFieldError.message
+          : '';
 
   const isAdminEmailValid = EMAIL_REGEX.test(adminEmail.trim());
   const isStrongPassword = (pw) =>
@@ -286,6 +292,7 @@ export default function Login({ onLoginSuccess }) {
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setServerFieldError({ field: null, message: '' });
     setSuccessMsg('');
 
     if (!loginEmail.trim()) {
@@ -313,7 +320,14 @@ export default function Login({ onLoginSuccess }) {
     try {
       const res = await login(loginEmail, loginPassword, rememberMe);
       if (!res.success) {
-        setError(res.error || 'Authentication failed. Please verify credentials.');
+        const msg = res.error || 'Authentication failed. Please verify credentials.';
+        const lower = msg.toLowerCase();
+        if (lower.includes('no account') || lower.includes('email') || lower.includes('inactive')) {
+          setServerFieldError({ field: 'email', message: msg });
+        } else if (lower.includes('password')) {
+          setServerFieldError({ field: 'password', message: msg });
+        }
+        setError(msg);
         setLoading(false);
         return;
       }
@@ -332,6 +346,7 @@ export default function Login({ onLoginSuccess }) {
   const handleAdminInitSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setServerFieldError({ field: null, message: '' });
     setSuccessMsg('');
 
     if (!adminName.trim() || adminName.trim().length < 2) {
@@ -847,6 +862,7 @@ export default function Login({ onLoginSuccess }) {
                     onChange={(e) => {
                       setLoginEmail(e.target.value);
                       if (error) setError('');
+                      if (serverFieldError.field === 'email') setServerFieldError({ field: null, message: '' });
                     }}
                     placeholder="Work Email Address"
                     style={{
@@ -899,6 +915,7 @@ export default function Login({ onLoginSuccess }) {
                     onChange={(e) => {
                       setLoginPassword(e.target.value);
                       if (error) setError('');
+                      if (serverFieldError.field === 'password') setServerFieldError({ field: null, message: '' });
                     }}
                     placeholder="Password"
                     style={{

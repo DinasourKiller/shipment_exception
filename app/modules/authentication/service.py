@@ -61,7 +61,7 @@ class AuthenticationService:
                 user_agent=user_agent,
                 failure_reason="User not found",
             )
-            raise UnauthorizedException("Invalid email or password.")
+            raise UnauthorizedException("No account found with this email address.")
 
         # Check account lockout
         if user.locked_until and user.locked_until > now:
@@ -104,7 +104,7 @@ class AuthenticationService:
                 failure_reason="Invalid password",
             )
             await self.repo.session.commit()
-            raise UnauthorizedException("Invalid email or password.")
+            raise UnauthorizedException("Incorrect password. Please try again.")
 
         # Password is valid - reset lock counters
         user.failed_login_attempts = 0
