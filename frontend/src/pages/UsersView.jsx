@@ -39,6 +39,8 @@ export default function UsersView() {
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (newest first) | 'asc' (oldest first)
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [activeSection, setActiveSection] = useState('staff'); // 'staff' | 'customers'
+  const [viewUser, setViewUser] = useState(null);
 
   // Invite Enterprise User Modal State
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
@@ -172,9 +174,16 @@ export default function UsersView() {
     }
   };
 
+  const isCustomerUser = (u) => (u?.role || '').trim().toLowerCase() === 'customer';
+  const staffCount = useMemo(() => userList.filter((u) => !isCustomerUser(u)).length, [userList]);
+  const customerCount = useMemo(() => userList.filter((u) => isCustomerUser(u)).length, [userList]);
+
   // Filter and sort users
   const sortedAndFilteredUsers = useMemo(() => {
     let result = userList.filter((u) => {
+      const isCust = isCustomerUser(u);
+      if (activeSection === 'staff' && isCust) return false;
+      if (activeSection === 'customers' && !isCust) return false;
       if (!searchTerm) return true;
       const term = searchTerm.toLowerCase();
       return (
@@ -377,27 +386,73 @@ export default function UsersView() {
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             <span>Refresh</span>
           </button>
-          <button
-            onClick={() => setInviteModalOpen(true)}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 8,
-              background: '#0F172A',
-              color: '#FFFFFF',
-              border: 'none',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              boxShadow: '0 1px 2px rgba(24, 33, 126, 0.15)',
-            }}
-          >
-            <Plus size={15} />
-            <span>Invite Enterprise User</span>
-          </button>
+          {activeSection === 'staff' && (
+            <button
+              onClick={() => setInviteModalOpen(true)}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 8,
+                background: '#0F172A',
+                color: '#FFFFFF',
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                boxShadow: '0 1px 2px rgba(24, 33, 126, 0.15)',
+              }}
+            >
+              <Plus size={15} />
+              <span>Invite Enterprise User</span>
+            </button>
+          )}
         </div>
+      </div>
+
+      {/* Section Switcher: Staff & Operational Roles vs Customer Accounts */}
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', background: '#FFFFFF', padding: '8px 12px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+        <button
+          type="button"
+          onClick={() => { setActiveSection('staff'); setPage(1); }}
+          style={{
+            padding: '7px 16px',
+            borderRadius: 8,
+            border: 'none',
+            fontSize: 12.5,
+            fontWeight: 700,
+            cursor: 'pointer',
+            background: activeSection === 'staff' ? '#0F172A' : 'transparent',
+            color: activeSection === 'staff' ? '#FFFFFF' : '#475569',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 7,
+          }}
+        >
+          <ShieldCheck size={14} />
+          <span>Staff &amp; Operational Roles ({staffCount})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setActiveSection('customers'); setPage(1); }}
+          style={{
+            padding: '7px 16px',
+            borderRadius: 8,
+            border: 'none',
+            fontSize: 12.5,
+            fontWeight: 700,
+            cursor: 'pointer',
+            background: activeSection === 'customers' ? '#0F172A' : 'transparent',
+            color: activeSection === 'customers' ? '#FFFFFF' : '#475569',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 7,
+          }}
+        >
+          <Users size={14} />
+          <span>Customer Accounts ({customerCount})</span>
+        </button>
       </div>
 
       {/* Search & Active Sort Bar */}
@@ -544,8 +599,8 @@ export default function UsersView() {
                     <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         <button
-                          onClick={() => handleOpenEdit(u)}
-                          title="Edit User"
+                          onClick={() => setViewUser(u)}
+                          title="View User Details"
                           style={{
                             padding: '4px 9px',
                             borderRadius: 6,
@@ -560,9 +615,31 @@ export default function UsersView() {
                             gap: 4,
                           }}
                         >
-                          <Edit2 size={11} />
-                          <span>Edit</span>
+                          <Eye size={11} />
+                          <span>View</span>
                         </button>
+                        {!isCustomerUser(u) && (
+                          <button
+                            onClick={() => handleOpenEdit(u)}
+                            title="Edit User"
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: 6,
+                              border: '1px solid #CBD5E1',
+                              background: '#FFFFFF',
+                              fontSize: 11,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              color: '#0F172A',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Edit2 size={11} />
+                            <span>Edit</span>
+                          </button>
+                        )}
                         <button
                           onClick={() => toggleStatus(u.id, u.status)}
                           style={{
@@ -909,6 +986,60 @@ export default function UsersView() {
                 }}
               >
                 {deleting ? 'Deleting...' : 'Delete User'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* View User Details Modal */}
+      {viewUser && (
+        <Modal
+          isOpen={!!viewUser}
+          onClose={() => setViewUser(null)}
+          title={`User Account Details — ${viewUser.name}`}
+          maxWidth={480}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 12.5 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, background: '#F8FAFC', padding: 14, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Full Name</div>
+                <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{viewUser.name}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Status</div>
+                <div style={{ marginTop: 2 }}><StatusBadge status={viewUser.status} /></div>
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Email Address</div>
+                <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewUser.email}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Assigned Role</div>
+                <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>{viewUser.role}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Account Type</div>
+                <div style={{ fontWeight: 600, color: '#475569', marginTop: 2 }}>
+                  {isCustomerUser(viewUser) ? 'Customer (Google SSO)' : 'Enterprise Staff'}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Created At</div>
+                <div style={{ fontWeight: 600, color: '#0F172A', marginTop: 2 }}>{viewUser.createdAtFormatted}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>User ID</div>
+                <div style={{ fontFamily: 'monospace', fontSize: 11.5, color: '#475569', marginTop: 2, wordBreak: 'break-all' }}>{viewUser.id}</div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setViewUser(null)}
+                style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Close
               </button>
             </div>
           </div>

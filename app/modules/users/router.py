@@ -16,10 +16,12 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse, PaginatedResponse
+from app.core.exceptions import ForbiddenException
 from app.core.logging import get_correlation_id
 from app.core.permissions import require_permissions
 from app.database.connection import get_db_session
 from app.dependencies import get_current_user
+from app.modules.audit.service import AuditService
 from app.modules.authentication.models import User
 from app.modules.roles.repository import RoleRepository
 from app.modules.users.repository import UserRepository
@@ -49,6 +51,35 @@ def get_user_service(
     return UserService(repository=repo, role_repository=role_repo)
 
 
+async def _log_user_audit(
+    session: AsyncSession,
+    actor: User,
+    action: str,
+    target_user_id: uuid.UUID,
+    state_before: Optional[dict] = None,
+    state_after: Optional[dict] = None,
+) -> None:
+    """Persist an immutable SystemAuditLog entry for user management actions."""
+    try:
+        role_repo = RoleRepository(session)
+        actor_roles = await role_repo.get_user_role_names(actor.id)
+        audit = AuditService(session)
+        await audit.record_event(
+            action=action,
+            resource_type="USER",
+            resource_id=str(target_user_id),
+            state_before=state_before,
+            state_after=state_after,
+            actor_id=actor.id,
+            actor_email=actor.email,
+            actor_role=", ".join(actor_roles) if actor_roles else None,
+        )
+        await session.commit()
+    except Exception:
+        # Do not fail user operation if audit logging encounters a secondary issue
+        pass
+
+
 @router.post(
     "",
     response_model=ApiResponse[UserDetailResponse],
@@ -58,9 +89,18 @@ def get_user_service(
 )
 async def create_user(
     payload: UserCreateRequest,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
     service: UserService = Depends(get_user_service),
 ) -> ApiResponse[UserDetailResponse]:
     created = await service.create_user(payload)
+    await _log_user_audit(
+        session=session,
+        actor=current_user,
+        action="CREATE_USER",
+        target_user_id=created.id,
+        state_after={"email": created.email, "full_name": created.full_name, "is_active": created.is_active},
+    )
     return ApiResponse(
         success=True,
         data=created,
@@ -122,11 +162,25 @@ async def update_user(
     user_id: uuid.UUID,
     payload: UserUpdateRequest,
     session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
     service: UserService = Depends(get_user_service),
 ) -> ApiResponse[UserDetailResponse]:
+    before_user = await service.get_user_by_id(user_id)
+    before_roles = [getattr(r, "name", "") for r in (before_user.roles or [])]
+    if any((rn or "").strip().lower() == "customer" for rn in before_roles):
+        raise ForbiddenException("Customer accounts cannot be edited; only activation/deactivation or deletion is permitted.")
+
     updated = await service.update_user(user_id, payload)
     session.expire_all()
     refreshed = await service.get_user_by_id(user_id)
+    await _log_user_audit(
+        session=session,
+        actor=current_user,
+        action="UPDATE_USER",
+        target_user_id=user_id,
+        state_before={"email": before_user.email, "full_name": before_user.full_name, "roles": before_roles},
+        state_after={"email": refreshed.email, "full_name": refreshed.full_name, "roles": [getattr(r, "name", "") for r in (refreshed.roles or [])]},
+    )
     return ApiResponse(
         success=True,
         data=refreshed,
@@ -143,10 +197,20 @@ async def update_user(
 )
 async def delete_user(
     user_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
     current_user: User = Depends(get_current_user),
     service: UserService = Depends(get_user_service),
 ) -> ApiResponse[dict]:
+    before_user = await service.get_user_by_id(user_id)
     await service.delete_user(user_id=user_id, actor_id=current_user.id)
+    await _log_user_audit(
+        session=session,
+        actor=current_user,
+        action="DELETE_USER",
+        target_user_id=user_id,
+        state_before={"email": before_user.email, "full_name": before_user.full_name},
+        state_after={"deleted": True},
+    )
     return ApiResponse(
         success=True,
         data={"deleted_id": str(user_id)},
@@ -164,6 +228,7 @@ async def delete_user(
 async def set_user_status(
     user_id: uuid.UUID,
     payload: UserStatusUpdateRequest,
+    session: AsyncSession = Depends(get_db_session),
     current_user: User = Depends(get_current_user),
     service: UserService = Depends(get_user_service),
 ) -> ApiResponse[UserDetailResponse]:
@@ -173,6 +238,14 @@ async def set_user_status(
         actor_id=current_user.id,
     )
     status_str = "activated" if payload.is_active else "deactivated"
+    await _log_user_audit(
+        session=session,
+        actor=current_user,
+        action="ACTIVATE_USER" if payload.is_active else "DEACTIVATE_USER",
+        target_user_id=user_id,
+        state_before={"email": updated.email, "is_active": not payload.is_active},
+        state_after={"email": updated.email, "is_active": payload.is_active},
+    )
     return ApiResponse(
         success=True,
         data=updated,
@@ -191,11 +264,19 @@ async def sync_user_roles(
     user_id: uuid.UUID,
     payload: UserRoleSyncRequest,
     session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
     service: UserService = Depends(get_user_service),
 ) -> ApiResponse[UserDetailResponse]:
     await service.sync_user_roles(user_id, payload.role_ids)
     session.expire_all()
     refreshed = await service.get_user_by_id(user_id)
+    await _log_user_audit(
+        session=session,
+        actor=current_user,
+        action="SYNC_USER_ROLES",
+        target_user_id=user_id,
+        state_after={"email": refreshed.email, "roles": [getattr(r, "name", "") for r in (refreshed.roles or [])]},
+    )
     return ApiResponse(
         success=True,
         data=refreshed,
@@ -213,9 +294,18 @@ async def sync_user_roles(
 async def admin_reset_password(
     user_id: uuid.UUID,
     payload: AdminResetPasswordRequest,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
     service: UserService = Depends(get_user_service),
 ) -> ApiResponse[dict]:
     await service.admin_reset_password(user_id, payload.new_password)
+    await _log_user_audit(
+        session=session,
+        actor=current_user,
+        action="ADMIN_RESET_PASSWORD",
+        target_user_id=user_id,
+        state_after={"password_reset": True},
+    )
     return ApiResponse(
         success=True,
         data={"message": "Password reset successfully. All active sessions terminated."},
