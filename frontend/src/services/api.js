@@ -724,6 +724,24 @@ class ApiService {
     });
   }
 
+  async getAiConfig() {
+    return this.request('/system/ai-config');
+  }
+
+  async testAiConfig(payload) {
+    return this.request('/system/ai-config/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateAiConfig(payload) {
+    return this.request('/system/ai-config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
   // ==========================================================================
   // 16. USER-WISE COMMUNICATION & AI HISTORY
   // ==========================================================================

@@ -23,6 +23,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.common.constants import CORRELATION_ID_HEADER
 from app.common.schemas import ApiResponse, HealthStatus
 from app.config import get_settings
+from app.core.ai_config_store import apply_ai_config_to_settings, load_runtime_ai_config
 from app.core.exceptions import (
     AppException,
     UnauthorizedException,
@@ -56,6 +57,7 @@ from app.modules.resources.router import router as resources_router
 from app.modules.roles.router import router as roles_router
 from app.modules.shipments.router import router as shipments_router
 from app.modules.sla.router import router as sla_router
+from app.modules.system.ai_config_router import router as ai_config_router
 from app.modules.system.db_config_router import router as db_config_router
 from app.modules.tracking.router import router as tracking_router
 from app.modules.users.router import router as users_router
@@ -171,6 +173,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan context manager for startup and shutdown hooks."""
     # Startup
     setup_logging(log_level=settings.LOG_LEVEL, log_format=settings.LOG_FORMAT)
+    apply_ai_config_to_settings(load_runtime_ai_config())
     logger.info(
         f"Starting {settings.APP_NAME} v{settings.APP_VERSION} "
         f"[Environment: {settings.ENVIRONMENT}, Debug: {settings.DEBUG}]"
@@ -531,6 +534,10 @@ def create_application() -> FastAPI:
     )
     app.include_router(
         db_config_router,
+        prefix=settings.API_V1_PREFIX,
+    )
+    app.include_router(
+        ai_config_router,
         prefix=settings.API_V1_PREFIX,
     )
     app.include_router(
