@@ -252,6 +252,40 @@ class ApiService {
     }
   }
 
+  get(endpoint, params = null) {
+    if (!params || Object.keys(params).length === 0) return this.request(endpoint);
+    const q = new URLSearchParams(params).toString();
+    return this.request(`${endpoint}${q ? `?${q}` : ''}`);
+  }
+
+  post(endpoint, body = undefined, options = {}) {
+    return this.request(endpoint, {
+      ...options,
+      method: 'POST',
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  }
+
+  put(endpoint, body = undefined, options = {}) {
+    return this.request(endpoint, {
+      ...options,
+      method: 'PUT',
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  }
+
+  patch(endpoint, body = undefined, options = {}) {
+    return this.request(endpoint, {
+      ...options,
+      method: 'PATCH',
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  }
+
+  del(endpoint, options = {}) {
+    return this.request(endpoint, { ...options, method: 'DELETE' });
+  }
+
   // ==========================================================================
   // 1. AUTHENTICATION & ACCESS CONTROL
   // ==========================================================================

@@ -34,45 +34,14 @@ from app.modules.ai.schemas import (
     CSAssistantRequest,
     CSAssistantResponse,
 )
+from app.modules.ai.security_utils import _is_sensitive_config_query, _redact_config_leaks
+from app.modules.ai.support_service import AISupportService
 from app.modules.exceptions.models import ExceptionSeverity, ExceptionType, ShipmentException
 from app.modules.impact.models import ImpactAssessment
 from app.modules.recovery.models import RecoveryPlan, RecoveryStrategy
 from app.modules.shipments.models import Shipment
 
 logger = get_logger("control_tower.modules.ai.service")
-
-
-_SENSITIVE_CONFIG_PATTERNS = [
-    r"\.env\b",
-    r"\benv(ironment)?\s*(var|variable|file|config|setting)s?\b",
-    r"\bsecret[_\s]?key\b",
-    r"\bpostgres[_\s]*(password|user|server|port|db|url)\b",
-    r"\b(database|db)\s*(password|credential|secret|connection\s*string|uri|url|config|configuration)\b",
-    r"\bdb_config\.enc\b",
-    r"\bsmtp[_\s]*(password|credential|secret|pass)\b",
-    r"\bjwt[_\s]*(private|public|secret|key)\b",
-    r"\b(api|mendix|sso|oauth|client)[_\s]*(secret|key|token)\b",
-    r"\bapp\s*config(uration)?\b",
-    r"\bsystem\s*config(uration)?\b",
-    r"\bprivate\s*key\b",
-    r"\bkeys[/\\]",
-]
-
-
-def _is_sensitive_config_query(question: str) -> bool:
-    """Return True if the prompt asks for application configuration, secrets, or credentials."""
-    q = (question or "").lower()
-    return any(re.search(pat, q, re.IGNORECASE) for pat in _SENSITIVE_CONFIG_PATTERNS)
-
-
-def _redact_config_leaks(text: Optional[str]) -> Optional[str]:
-    """Strip any accidental connection strings, keys, or secrets from AI text."""
-    if not text:
-        return text
-    cleaned = re.sub(r"(postgresql|mysql|sqlite)\+?[a-z0-9_]*://[^\s\"']+", "[REDACTED_CONNECTION_URI]", text, flags=re.IGNORECASE)
-    cleaned = re.sub(r"-----BEGIN [A-Z ]+-----.*?-----END [A-Z ]+-----", "[REDACTED_KEY]", cleaned, flags=re.DOTALL)
-    cleaned = re.sub(r"\b(SECRET_KEY|POSTGRES_PASSWORD|MENDIX_API_KEY)\s*=\s*[^\s]+", r"\1=[REDACTED]", cleaned, flags=re.IGNORECASE)
-    return cleaned
 
 
 class AIService:
@@ -88,6 +57,7 @@ class AIService:
     ) -> None:
         self.db = db
         self.ollama = ollama_client or OllamaClient()
+        self.support = AISupportService(db)
 
     async def check_health(self) -> AIHealthResponse:
         """Inspects status of local Ollama runtime."""
@@ -627,244 +597,29 @@ class AIService:
             provider="deterministic_fallback (gemma2:2b)",
         )
 
-    async def _record_user_history(
-        self,
-        current_user: Optional[Any],
-        channel: str,
-        question_or_subject: str,
-        response_or_content: str,
-        shipment_ref: Optional[str] = None,
-        recipient: Optional[str] = None,
-        tone: Optional[str] = None,
-        provider: Optional[str] = None,
-        from_cache: bool = False,
-        status_val: str = "RECORDED",
-        session_id: Optional[str] = None,
-        session_title: Optional[str] = None,
-    ) -> None:
-        """Persist a user-scoped communication / AI interaction row."""
-        if current_user is None:
-            return
-        from app.modules.ai.models import UserCommunicationHistory
-
-        entry = UserCommunicationHistory(
-            user_id=current_user.id,
-            user_email=getattr(current_user, "email", None),
-            session_id=session_id,
-            session_title=(session_title or question_or_subject[:80]) if session_id else None,
-            channel=channel,
-            shipment_ref=shipment_ref,
-            recipient=recipient or getattr(current_user, "email", "Customer Service"),
-            question_or_subject=question_or_subject[:500],
-            response_or_content=response_or_content[:5000],
-            tone=tone,
-            provider=provider,
-            from_cache=from_cache,
-            status=status_val,
-        )
-        self.db.add(entry)
-        await self.db.commit()
+    async def _record_user_history(self, *args, **kwargs) -> None:
+        return await self.support.record_user_history(*args, **kwargs)
 
     async def list_user_chat_sessions(self, user_id: uuid.UUID) -> list:
-        """Return active (last 7 days) AI chat sessions for `user_id`."""
-        from datetime import datetime, timedelta, timezone
-        from app.modules.ai.models import UserCommunicationHistory
-        from app.modules.ai.schemas import ChatSessionSummary
-
-        cutoff = datetime.now(timezone.utc) - timedelta(days=7)
-        stmt = (
-            select(UserCommunicationHistory)
-            .where(
-                UserCommunicationHistory.user_id == user_id,
-                UserCommunicationHistory.channel == "AI_CHAT",
-                UserCommunicationHistory.session_id.isnot(None),
-            )
-            .order_by(UserCommunicationHistory.created_at.asc())
-        )
-        rows = list((await self.db.execute(stmt)).scalars().all())
-        grouped: Dict[str, Dict[str, Any]] = {}
-        for r in rows:
-            sid = r.session_id
-            if not sid:
-                continue
-            if sid not in grouped:
-                grouped[sid] = {
-                    "session_id": sid,
-                    "title": r.session_title or r.question_or_subject[:60] or "Chat Session",
-                    "message_count": 0,
-                    "last_message_at": r.created_at,
-                }
-            grouped[sid]["message_count"] += 1
-            if r.created_at and r.created_at > grouped[sid]["last_message_at"]:
-                grouped[sid]["last_message_at"] = r.created_at
-
-        now = datetime.now(timezone.utc)
-        active_sessions = []
-        for g in grouped.values():
-            last_dt = g["last_message_at"]
-            if last_dt.tzinfo is None:
-                last_dt = last_dt.replace(tzinfo=timezone.utc)
-            if last_dt < cutoff:
-                # Expired after 7 days (history remains preserved in user_communication_history)
-                continue
-            expires_at = last_dt + timedelta(days=7)
-            days_left = max(0, (expires_at - now).days)
-            active_sessions.append(
-                ChatSessionSummary(
-                    session_id=g["session_id"],
-                    title=g["title"],
-                    message_count=g["message_count"],
-                    last_message_at=last_dt,
-                    expires_at=expires_at,
-                    is_expired=False,
-                    days_remaining=days_left,
-                )
-            )
-        active_sessions.sort(key=lambda s: s.last_message_at, reverse=True)
-        return active_sessions
+        return await self.support.list_user_chat_sessions(user_id)
 
     async def get_user_chat_session_messages(self, user_id: uuid.UUID, session_id: str) -> list:
-        """Load messages for a specific chat session owned by `user_id` if not expired (>7 days)."""
-        from datetime import datetime, timedelta, timezone
-        from fastapi import HTTPException, status
-        from app.modules.ai.models import UserCommunicationHistory
+        return await self.support.get_user_chat_session_messages(user_id, session_id)
 
-        stmt = (
-            select(UserCommunicationHistory)
-            .where(
-                UserCommunicationHistory.user_id == user_id,
-                UserCommunicationHistory.session_id == session_id,
-                UserCommunicationHistory.channel == "AI_CHAT",
-            )
-            .order_by(UserCommunicationHistory.created_at.asc())
-        )
-        rows = list((await self.db.execute(stmt)).scalars().all())
-        if not rows:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat session not found.")
-        last_dt = rows[-1].created_at
-        if last_dt.tzinfo is None:
-            last_dt = last_dt.replace(tzinfo=timezone.utc)
-        if datetime.now(timezone.utc) - last_dt > timedelta(days=7):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This chat session has expired after 7 days. Please start a new chat (all messages remain saved in Communication History).",
-            )
-        return rows
+    async def list_user_communication_history(self, user_id: uuid.UUID, search: Optional[str] = None, limit: int = 100) -> list:
+        return await self.support.list_user_communication_history(user_id, search=search, limit=limit)
 
-    async def list_user_communication_history(
-        self,
-        user_id: uuid.UUID,
-        search: Optional[str] = None,
-        limit: int = 100,
-    ) -> list:
-        """Return communication history strictly scoped to `user_id`."""
-        from sqlalchemy import or_
-        from app.modules.ai.models import UserCommunicationHistory
-
-        stmt = select(UserCommunicationHistory).where(UserCommunicationHistory.user_id == user_id)
-        if search and search.strip():
-            from app.core.sql_safety import build_ilike_pattern
-
-            pat = build_ilike_pattern(search.strip())
-            stmt = stmt.where(
-                or_(
-                    UserCommunicationHistory.question_or_subject.ilike(pat, escape="\\"),
-                    UserCommunicationHistory.response_or_content.ilike(pat, escape="\\"),
-                    UserCommunicationHistory.shipment_ref.ilike(pat, escape="\\"),
-                    UserCommunicationHistory.recipient.ilike(pat, escape="\\"),
-                )
-            )
-        stmt = stmt.order_by(UserCommunicationHistory.created_at.desc()).limit(min(max(limit, 1), 200))
-        return list((await self.db.execute(stmt)).scalars().all())
-
-    async def create_user_communication_history(
-        self,
-        current_user: Any,
-        payload: Any,
-    ):
-        """Persist an explicit communication entry (e.g. approved queue message) for `current_user`."""
-        from app.modules.ai.models import UserCommunicationHistory
-
-        entry = UserCommunicationHistory(
-            user_id=current_user.id,
-            user_email=getattr(current_user, "email", None),
-            channel=(payload.channel or "EMAIL")[:32],
-            shipment_ref=payload.shipment_ref,
-            recipient=payload.recipient,
-            question_or_subject=payload.question_or_subject,
-            response_or_content=payload.response_or_content,
-            tone=payload.tone,
-            provider="gateway",
-            from_cache=False,
-            status=(payload.status or "SENT")[:32],
-        )
-        self.db.add(entry)
-        await self.db.commit()
-        await self.db.refresh(entry)
-        return entry
+    async def create_user_communication_history(self, current_user: Any, payload: Any):
+        return await self.support.create_user_communication_history(current_user, payload)
 
     async def list_support_tickets(self, current_user: Any, limit: int = 100) -> list:
-        """List support tickets: all tickets for Customer Service/Operators, own tickets for Customers."""
-        from app.modules.ai.models import UserCommunicationHistory
-
-        roles = await get_user_roles_set(self.db, current_user.id)
-        stmt = select(UserCommunicationHistory).where(UserCommunicationHistory.channel == "SUPPORT_TICKET")
-        if not is_global_operator(roles):
-            stmt = stmt.where(UserCommunicationHistory.user_id == current_user.id)
-        stmt = stmt.order_by(UserCommunicationHistory.created_at.desc()).limit(min(max(limit, 1), 200))
-        return list((await self.db.execute(stmt)).scalars().all())
+        return await self.support.list_support_tickets(current_user, limit=limit)
 
     async def create_support_ticket(self, current_user: Any, payload: Any):
-        """Persist a Customer Support ticket in PostgreSQL."""
-        from app.modules.ai.models import UserCommunicationHistory
-
-        ticket_code = f"TKT-{uuid.uuid4().hex[:6].upper()}"
-        note = (payload.message or "").strip() or "Ticket submitted to Customer Care team."
-        entry = UserCommunicationHistory(
-            user_id=current_user.id,
-            user_email=getattr(current_user, "email", None),
-            session_id=ticket_code,
-            session_title=(payload.category or "General Inquiry")[:200],
-            channel="SUPPORT_TICKET",
-            shipment_ref=(payload.shipment_ref or "").strip() or None,
-            recipient=(getattr(current_user, "full_name", None) or getattr(current_user, "email", None) or "Customer")[:200],
-            question_or_subject=payload.subject.strip(),
-            response_or_content=note,
-            tone=(payload.category or "General Inquiry")[:32],
-            provider="support_portal",
-            from_cache=False,
-            status="In Progress",
-        )
-        self.db.add(entry)
-        await self.db.commit()
-        await self.db.refresh(entry)
-        return entry
+        return await self.support.create_support_ticket(current_user, payload)
 
     async def update_support_ticket(self, current_user: Any, ticket_id: uuid.UUID, payload: Any):
-        """Update support ticket status/resolution note with ownership or operator check."""
-        from app.modules.ai.models import UserCommunicationHistory
-
-        entry = (
-            await self.db.execute(
-                select(UserCommunicationHistory).where(
-                    UserCommunicationHistory.id == ticket_id,
-                    UserCommunicationHistory.channel == "SUPPORT_TICKET",
-                )
-            )
-        ).scalar_one_or_none()
-        if not entry:
-            raise EntityNotFoundException("SupportTicket", str(ticket_id))
-
-        roles = await get_user_roles_set(self.db, current_user.id)
-        if not is_global_operator(roles) and entry.user_id != current_user.id:
-            raise ForbiddenException("Access denied: you do not have access to this support ticket.")
-
-        entry.status = payload.status.strip()[:32]
-        if payload.resolution_note is not None and payload.resolution_note.strip():
-            entry.response_or_content = payload.resolution_note.strip()
-        await self.db.commit()
-        await self.db.refresh(entry)
-        return entry
+        return await self.support.update_support_ticket(current_user, ticket_id, payload)
 
     async def answer_cs_query(
         self,

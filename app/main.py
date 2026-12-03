@@ -4,10 +4,7 @@ Initializes FastAPI application with middleware, exception handlers,
 lifespan events, and core monitoring endpoints.
 """
 
-import hmac
 import os
-import time
-import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import AsyncGenerator
@@ -18,154 +15,28 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.common.constants import CORRELATION_ID_HEADER
+from app.api.router_registry import register_api_routers
 from app.common.schemas import ApiResponse, HealthStatus
 from app.config import get_settings
 from app.core.ai_config_store import apply_ai_config_to_settings, load_runtime_ai_config
 from app.core.exceptions import (
     AppException,
-    UnauthorizedException,
     app_exception_handler,
     unhandled_exception_handler,
     validation_exception_handler,
 )
-from app.core.jwt import decode_access_token
 from app.core.logging import (
     get_correlation_id,
     get_logger,
-    set_correlation_id,
     setup_logging,
 )
+from app.core.middleware import CorrelationIdMiddleware, DenyByDefaultAuthMiddleware
 from app.core.rate_limit import RequestProtectionMiddleware
 from app.database.connection import check_database_health
-from app.integrations.mendix.sandbox import sandbox_router
-from app.modules.ai.router import router as ai_router
-from app.modules.analytics.router import router as analytics_router
-from app.modules.audit.router import router as audit_router
-from app.modules.authentication.router import router as auth_router
-from app.modules.claims.router import router as claims_router
-from app.modules.delivery.router import router as delivery_router
-from app.modules.exceptions.router import router as exceptions_router
-from app.modules.geofence.router import router as geofence_router
-from app.modules.impact.router import router as impact_router
-from app.modules.notifications.router import router as notifications_router
-from app.modules.realtime.router import router as realtime_router
-from app.modules.recovery.router import router as recovery_router
-from app.modules.resources.router import router as resources_router
-from app.modules.roles.router import router as roles_router
-from app.modules.shipments.router import router as shipments_router
-from app.modules.sla.router import router as sla_router
-from app.modules.system.ai_config_router import router as ai_config_router
-from app.modules.system.db_config_router import router as db_config_router
-from app.modules.tracking.router import router as tracking_router
-from app.modules.users.router import router as users_router
-from app.modules.webhooks.router import router as webhooks_router
 
 settings = get_settings()
 logger = get_logger("control_tower.main")
-
-
-class CorrelationIdMiddleware(BaseHTTPMiddleware):
-    """Middleware to inject or propagate request correlation IDs and measure request latency."""
-
-    async def dispatch(self, request: Request, call_next) -> Response:
-        # Extract existing correlation ID or generate new UUID4
-        correlation_id = request.headers.get(CORRELATION_ID_HEADER) or uuid.uuid4().hex
-        set_correlation_id(correlation_id)
-
-        start_time = time.perf_counter()
-
-        response = await call_next(request)
-
-        process_time_ms = round((time.perf_counter() - start_time) * 1000, 2)
-        response.headers[CORRELATION_ID_HEADER] = correlation_id
-        response.headers["X-Response-Time-Ms"] = str(process_time_ms)
-
-        # Do not log healthcheck polling in access log to keep logs clean
-        if not request.url.path.startswith("/health"):
-            logger.info(
-                f"{request.method} {request.url.path} returned {response.status_code} in {process_time_ms}ms"
-            )
-
-        return response
-
-
-PUBLIC_API_PATHS = {
-    "/api/v1/auth/login",
-    "/api/v1/auth/register",
-    "/api/v1/auth/refresh",
-    "/api/v1/auth/logout",
-    "/api/v1/auth/roles",
-    "/api/v1/auth/system-status",
-    "/api/v1/auth/initialize-admin",
-    "/api/v1/auth/forgot-password",
-    "/api/v1/auth/reset-password",
-    "/api/v1/auth/sso/providers",
-    "/api/v1/auth/sso/authorize",
-    "/api/v1/auth/sso/callback",
-    "/api/v1/docs",
-    "/api/v1/redoc",
-    "/api/v1/openapi.json",
-    "/api/v1/ping",
-    "/mock/mendix/health",
-}
-
-
-class DenyByDefaultAuthMiddleware(BaseHTTPMiddleware):
-    """Enforces deny-by-default JWT authentication on all protected API and sandbox routes."""
-
-    async def dispatch(self, request: Request, call_next) -> Response:
-        if request.method == "OPTIONS":
-            return await call_next(request)
-
-        path = request.url.path
-        is_protected_prefix = path.startswith(settings.API_V1_PREFIX) or path.startswith("/mock/mendix")
-        if is_protected_prefix and path not in PUBLIC_API_PATHS:
-            if path.startswith(f"{settings.API_V1_PREFIX}/mock/mendix"):
-                api_key = request.headers.get("X-API-Key") or ""
-                if settings.MENDIX_API_KEY and hmac.compare_digest(api_key, settings.MENDIX_API_KEY):
-                    return await call_next(request)
-            auth_header = request.headers.get("Authorization") or ""
-            if not auth_header.startswith("Bearer ") or not auth_header[7:].strip():
-                return JSONResponse(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    content={
-                        "success": False,
-                        "error": {
-                            "code": "UNAUTHORIZED",
-                            "message": "Authentication token is required (deny-by-default).",
-                        },
-                    },
-                )
-            token = auth_header.split(" ", 1)[1].strip()
-            try:
-                decode_access_token(token)
-            except UnauthorizedException as exc:
-                return JSONResponse(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    content={
-                        "success": False,
-                        "error": {
-                            "code": "UNAUTHORIZED",
-                            "message": exc.message,
-                        },
-                    },
-                )
-            except Exception:
-                return JSONResponse(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    content={
-                        "success": False,
-                        "error": {
-                            "code": "UNAUTHORIZED",
-                            "message": "Invalid authentication token.",
-                        },
-                    },
-                )
-
-        return await call_next(request)
 
 
 @asynccontextmanager
@@ -450,114 +321,7 @@ def create_application() -> FastAPI:
         )
 
     # Register Business Domain Routers
-    app.include_router(
-        auth_router,
-        prefix=f"{settings.API_V1_PREFIX}/auth",
-        tags=["Authentication"],
-    )
-    app.include_router(
-        roles_router,
-        prefix=f"{settings.API_V1_PREFIX}/roles",
-        tags=["Roles & RBAC"],
-    )
-    app.include_router(
-        users_router,
-        prefix=f"{settings.API_V1_PREFIX}/users",
-        tags=["User Management"],
-    )
-    app.include_router(
-        shipments_router,
-        prefix=f"{settings.API_V1_PREFIX}/shipments",
-        tags=["Shipment Management"],
-    )
-    app.include_router(
-        tracking_router,
-        prefix=f"{settings.API_V1_PREFIX}/tracking",
-        tags=["Tracking & Milestones"],
-    )
-    app.include_router(
-        resources_router,
-        prefix=f"{settings.API_V1_PREFIX}/resources",
-        tags=["Fleet Resources"],
-    )
-    app.include_router(
-        sla_router,
-        prefix=f"{settings.API_V1_PREFIX}/sla-rules",
-        tags=["SLA & Rules Governance"],
-    )
-    app.include_router(
-        exceptions_router,
-        prefix=f"{settings.API_V1_PREFIX}/exceptions",
-        tags=["Exception Management"],
-    )
-    app.include_router(
-        impact_router,
-        prefix=f"{settings.API_V1_PREFIX}/impact",
-        tags=["Impact Analysis"],
-    )
-    app.include_router(
-        recovery_router,
-        prefix=f"{settings.API_V1_PREFIX}/recovery",
-        tags=["Carrier Recovery"],
-    )
-    app.include_router(
-        notifications_router,
-        prefix=f"{settings.API_V1_PREFIX}/notifications",
-        tags=["Notifications & Alerting"],
-    )
-    app.include_router(
-        analytics_router,
-        prefix=f"{settings.API_V1_PREFIX}/analytics",
-        tags=["Analytics & Reporting"],
-    )
-    app.include_router(
-        ai_router,
-        prefix=f"{settings.API_V1_PREFIX}/ai",
-        tags=["AI & Diagnostics"],
-    )
-    app.include_router(
-        audit_router,
-        prefix=f"{settings.API_V1_PREFIX}/audit",
-        tags=["Audit & Compliance"],
-    )
-    app.include_router(
-        claims_router,
-        prefix=settings.API_V1_PREFIX,
-    )
-    app.include_router(
-        delivery_router,
-        prefix=settings.API_V1_PREFIX,
-    )
-    app.include_router(
-        geofence_router,
-        prefix=settings.API_V1_PREFIX,
-    )
-    app.include_router(
-        db_config_router,
-        prefix=settings.API_V1_PREFIX,
-    )
-    app.include_router(
-        ai_config_router,
-        prefix=settings.API_V1_PREFIX,
-    )
-    app.include_router(
-        realtime_router,
-        prefix=settings.API_V1_PREFIX,
-    )
-    app.include_router(
-        realtime_router,
-        prefix=f"{settings.API_V1_PREFIX}/realtime",
-    )
-    if not settings.is_production:
-        app.include_router(
-            sandbox_router,
-            prefix=settings.API_V1_PREFIX,
-        )
-    app.include_router(
-        webhooks_router,
-        prefix=f"{settings.API_V1_PREFIX}/webhooks",
-        tags=["Webhooks & Ingestion"],
-    )
+    register_api_routers(app, settings)
 
     # Mount React Production Build if present
     frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")

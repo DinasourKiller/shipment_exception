@@ -5,22 +5,18 @@ encrypted at rest with Fernet (AES + HMAC-SHA256) in `keys/ai_config.enc`
 (gitignored), with `.env` settings as bootstrap defaults.
 """
 
-import base64
-import hashlib
-import json
-import os
 from pathlib import Path
 from typing import Any, Dict
 
-from cryptography.fernet import Fernet, InvalidToken
-
 from app.config import get_settings
+from app.core.encrypted_store import load_encrypted_json, save_encrypted_json
 from app.core.logging import get_logger
 
 logger = get_logger("control_tower.ai_config")
 
 _ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 _ENC_AI_CONFIG_PATH = _ROOT_DIR / "keys" / "ai_config.enc"
+_AI_KEY_NAMESPACE = "bridges-ai-cfg-v1"
 
 DEFAULT_APPROVAL_GATES: Dict[str, bool] = {
     "carrier_swap": True,
@@ -31,11 +27,30 @@ DEFAULT_APPROVAL_GATES: Dict[str, bool] = {
 }
 
 
-def _get_fernet() -> Fernet:
-    """Derive a deterministic 32-byte Fernet key from application SECRET_KEY."""
+def load_runtime_ai_config() -> Dict[str, Any]:
+    """Load AI configuration from encrypted store if present, else `.env` defaults."""
+    defaults = _default_ai_config()
+    parsed = load_encrypted_json(_ENC_AI_CONFIG_PATH, _AI_KEY_NAMESPACE)
+    if parsed:
+        merged = {**defaults, **parsed}
+        gates = dict(DEFAULT_APPROVAL_GATES)
+        if isinstance(parsed.get("human_approval_gates"), dict):
+            gates.update({k: bool(v) for k, v in parsed["human_approval_gates"].items() if k in gates})
+        merged["human_approval_gates"] = gates
+        merged["source"] = "encrypted_store"
+        return merged
+    return defaults
+
+
+def apply_ai_config_to_settings(cfg: Dict[str, Any]) -> None:
+    """Hot-update in-memory settings so OllamaClient picks up changes immediately."""
     settings = get_settings()
-    digest = hashlib.sha256(f"bridges-ai-cfg-v1:{settings.SECRET_KEY}".encode("utf-8")).digest()
-    return Fernet(base64.urlsafe_b64encode(digest))
+    if cfg.get("ollama_base_url"):
+        settings.OLLAMA_BASE_URL = str(cfg["ollama_base_url"])
+    if cfg.get("ollama_model"):
+        settings.OLLAMA_MODEL = str(cfg["ollama_model"])
+    if cfg.get("timeout_seconds"):
+        settings.OLLAMA_TIMEOUT_SECONDS = int(cfg["timeout_seconds"])
 
 
 def _default_ai_config() -> Dict[str, Any]:
@@ -55,38 +70,6 @@ def _default_ai_config() -> Dict[str, Any]:
     }
 
 
-def load_runtime_ai_config() -> Dict[str, Any]:
-    """Load AI configuration from encrypted store if present, else `.env` defaults."""
-    defaults = _default_ai_config()
-    if _ENC_AI_CONFIG_PATH.exists():
-        try:
-            token = _ENC_AI_CONFIG_PATH.read_bytes()
-            decrypted = _get_fernet().decrypt(token).decode("utf-8")
-            parsed = json.loads(decrypted)
-            if isinstance(parsed, dict):
-                merged = {**defaults, **parsed}
-                gates = dict(DEFAULT_APPROVAL_GATES)
-                if isinstance(parsed.get("human_approval_gates"), dict):
-                    gates.update({k: bool(v) for k, v in parsed["human_approval_gates"].items() if k in gates})
-                merged["human_approval_gates"] = gates
-                merged["source"] = "encrypted_store"
-                return merged
-        except (InvalidToken, json.JSONDecodeError, OSError) as exc:
-            logger.warning("Failed to decrypt ai_config.enc, falling back to env defaults: %s", exc)
-    return defaults
-
-
-def apply_ai_config_to_settings(cfg: Dict[str, Any]) -> None:
-    """Hot-update in-memory settings so OllamaClient picks up changes immediately."""
-    settings = get_settings()
-    if cfg.get("ollama_base_url"):
-        settings.OLLAMA_BASE_URL = str(cfg["ollama_base_url"])
-    if cfg.get("ollama_model"):
-        settings.OLLAMA_MODEL = str(cfg["ollama_model"])
-    if cfg.get("timeout_seconds"):
-        settings.OLLAMA_TIMEOUT_SECONDS = int(cfg["timeout_seconds"])
-
-
 def save_runtime_ai_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
     """Encrypt and persist AI configuration to `keys/ai_config.enc`."""
     current = load_runtime_ai_config()
@@ -96,15 +79,7 @@ def save_runtime_ai_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
     if not cfg.get("api_key"):
         updated["api_key"] = current.get("api_key", "")
 
-    _ENC_AI_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    payload_bytes = json.dumps(updated).encode("utf-8")
-    encrypted = _get_fernet().encrypt(payload_bytes)
-    _ENC_AI_CONFIG_PATH.write_bytes(encrypted)
-    try:
-        os.chmod(_ENC_AI_CONFIG_PATH, 0o600)
-    except OSError:
-        pass
-
+    save_encrypted_json(_ENC_AI_CONFIG_PATH, _AI_KEY_NAMESPACE, updated)
     apply_ai_config_to_settings(updated)
     updated["source"] = "encrypted_store"
     return updated

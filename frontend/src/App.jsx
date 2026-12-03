@@ -1,31 +1,40 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
 import Login from './pages/Login';
-import DashboardView from './pages/DashboardView';
-import ShipmentsView from './pages/ShipmentsView';
-import ExceptionsView from './pages/ExceptionsView';
-import InvestigationView from './pages/InvestigationView';
-import WarRoomView from './pages/WarRoomView';
-import RecoveryView from './pages/RecoveryView';
-import ClaimsView from './pages/ClaimsView';
-import GeofencesView from './pages/GeofencesView';
-import DeliveryView from './pages/DeliveryView';
-import CarriersView from './pages/CarriersView';
-import UsersView from './pages/UsersView';
-import AnalyticsView from './pages/AnalyticsView';
-import AuditView from './pages/AuditView';
-import DiagnosticsView from './pages/DiagnosticsView';
-import WarehouseView from './pages/WarehouseView';
-import CustomerPortalView from './pages/CustomerPortalView';
-import ResourcesView from './pages/ResourcesView';
-import SettingsConfigView from './pages/SettingsConfigView';
-import TrackingEventsView from './pages/TrackingEventsView';
-import DispatcherPlanningView from './pages/DispatcherPlanningView';
-import CarrierDashboardView from './pages/CarrierDashboardView';
-import CarrierWorkspaceView from './pages/CarrierWorkspaceView';
+
+const DashboardView = lazy(() => import('./pages/DashboardView'));
+const ShipmentsView = lazy(() => import('./pages/ShipmentsView'));
+const ExceptionsView = lazy(() => import('./pages/ExceptionsView'));
+const InvestigationView = lazy(() => import('./pages/InvestigationView'));
+const WarRoomView = lazy(() => import('./pages/WarRoomView'));
+const RecoveryView = lazy(() => import('./pages/RecoveryView'));
+const ClaimsView = lazy(() => import('./pages/ClaimsView'));
+const GeofencesView = lazy(() => import('./pages/GeofencesView'));
+const DeliveryView = lazy(() => import('./pages/DeliveryView'));
+const CarriersView = lazy(() => import('./pages/CarriersView'));
+const UsersView = lazy(() => import('./pages/UsersView'));
+const AnalyticsView = lazy(() => import('./pages/AnalyticsView'));
+const AuditView = lazy(() => import('./pages/AuditView'));
+const DiagnosticsView = lazy(() => import('./pages/DiagnosticsView'));
+const WarehouseView = lazy(() => import('./pages/WarehouseView'));
+const CustomerPortalView = lazy(() => import('./pages/CustomerPortalView'));
+const ResourcesView = lazy(() => import('./pages/ResourcesView'));
+const SettingsConfigView = lazy(() => import('./pages/SettingsConfigView'));
+const TrackingEventsView = lazy(() => import('./pages/TrackingEventsView'));
+const DispatcherPlanningView = lazy(() => import('./pages/DispatcherPlanningView'));
+const CarrierDashboardView = lazy(() => import('./pages/CarrierDashboardView'));
+const CarrierWorkspaceView = lazy(() => import('./pages/CarrierWorkspaceView'));
+
+function RouteLoadingFallback() {
+  return (
+    <div style={{ padding: 32, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 240, color: '#64748B', fontSize: 13, fontWeight: 600 }}>
+      Loading module...
+    </div>
+  );
+}
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -353,7 +362,9 @@ function AppContent() {
         <main className="page-content app-main-content" style={{ flex: 1, minWidth: 0, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)', boxSizing: 'border-box' }}>
           <ErrorBoundary key={getErrorBoundaryKey(currentView)} onReset={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}>
             <div className="view-transition-wrap" style={{ flex: 1, minHeight: '100%', width: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
-              {renderActiveView()}
+              <Suspense fallback={<RouteLoadingFallback />}>
+                {renderActiveView()}
+              </Suspense>
             </div>
           </ErrorBoundary>
         </main>
