@@ -1097,22 +1097,23 @@ export default function CarriersView() {
                       </div>
 
                       {/* Carrier Management Governance Actions */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                           {c.hasLogin ? (
                             <span
                               title={c.loginActive ? `Login active: ${c.loginEmail}` : `Login inactive: ${c.loginEmail}`}
                               style={{
-                                padding: '5px 10px',
-                                borderRadius: 6,
-                                background: c.loginActive ? '#DCFCE7' : '#FEF3C7',
-                                color: c.loginActive ? '#166534' : '#92400E',
-                                border: `1px solid ${c.loginActive ? '#BBF7D0' : '#FCD34D'}`,
+                                height: 28,
+                                padding: '0 10px',
+                                borderRadius: 9999,
+                                background: c.loginActive ? '#ECFDF5' : '#FFFBEB',
+                                color: c.loginActive ? '#065F46' : '#92400E',
+                                border: `1px solid ${c.loginActive ? '#A7F3D0' : '#FDE68A'}`,
                                 fontSize: 11,
                                 fontWeight: 700,
-                                display: 'flex',
+                                display: 'inline-flex',
                                 alignItems: 'center',
-                                gap: 4,
+                                gap: 5,
                               }}
                             >
                               <CheckCircle2 size={12} />
@@ -1123,17 +1124,18 @@ export default function CarriersView() {
                               onClick={() => handleOpenAccountModal(c)}
                               title="Create & Dispatch Login Credentials"
                               style={{
-                                padding: '5px 10px',
-                                borderRadius: 6,
+                                height: 28,
+                                padding: '0 11px',
+                                borderRadius: 9999,
                                 background: '#EFF6FF',
-                                color: '#1E40AF',
+                                color: '#1D4ED8',
                                 border: '1px solid #BFDBFE',
                                 fontSize: 11,
                                 fontWeight: 700,
                                 cursor: 'pointer',
-                                display: 'flex',
+                                display: 'inline-flex',
                                 alignItems: 'center',
-                                gap: 4,
+                                gap: 5,
                               }}
                             >
                               <UserPlus size={12} />
@@ -1145,20 +1147,21 @@ export default function CarriersView() {
                             onClick={() => handleOpenDocsModal(c)}
                             title="Upload & Manage Carrier Compliance Documents (Agreements, SLA, Insurance, Licenses)"
                             style={{
-                              padding: '5px 10px',
-                              borderRadius: 6,
-                              background: '#F0FDF4',
-                              color: '#166534',
-                              border: '1px solid #BBF7D0',
+                              height: 28,
+                              padding: '0 11px',
+                              borderRadius: 9999,
+                              background: '#F8FAFC',
+                              color: '#334155',
+                              border: '1px solid #CBD5E1',
                               fontSize: 11,
                               fontWeight: 700,
                               cursor: 'pointer',
-                              display: 'flex',
+                              display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 4,
+                              gap: 5,
                             }}
                           >
-                            <FileText size={12} />
+                            <FileText size={12} color="#475569" />
                             <span>Documents ({(carrierDocs[c.id] || []).length})</span>
                           </button>
                         </div>
@@ -1168,15 +1171,16 @@ export default function CarriersView() {
                             onClick={() => handleOpenEditCarrier(c)}
                             title="Edit Carrier"
                             style={{
-                              padding: '5px 8px',
-                              borderRadius: 6,
+                              height: 28,
+                              padding: '0 11px',
+                              borderRadius: 9999,
                               background: '#FFFFFF',
                               color: '#0F172A',
                               border: '1px solid #CBD5E1',
                               fontSize: 11,
                               fontWeight: 700,
                               cursor: 'pointer',
-                              display: 'flex',
+                              display: 'inline-flex',
                               alignItems: 'center',
                               gap: 4,
                             }}
@@ -1186,44 +1190,45 @@ export default function CarriersView() {
                           </button>
 
                           <button
-                            onClick={() => handleDeleteCarrier(c)}
-                            title="Delete Carrier"
-                            style={{
-                              padding: '5px 8px',
-                              borderRadius: 6,
-                              background: '#FEF2F2',
-                              color: '#DC2626',
-                              border: '1px solid #FECACA',
-                              fontSize: 11,
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 4,
-                            }}
-                          >
-                            <Trash2 size={12} />
-                            <span>Delete</span>
-                          </button>
-
-                          <button
                             onClick={() => handleToggleStatus(c.id)}
                             style={{
-                              padding: '5px 10px',
-                              borderRadius: 6,
-                              background: isActive ? '#FEF2F2' : '#F0FDF4',
-                              color: isActive ? '#B91C1C' : '#166534',
-                              border: `1px solid ${isActive ? '#FECACA' : '#BBF7D0'}`,
+                              height: 28,
+                              padding: '0 11px',
+                              borderRadius: 9999,
+                              background: isActive ? '#FFFBEB' : '#ECFDF5',
+                              color: isActive ? '#B45309' : '#065F46',
+                              border: `1px solid ${isActive ? '#FDE68A' : '#A7F3D0'}`,
                               fontSize: 11,
                               fontWeight: 700,
                               cursor: 'pointer',
-                              display: 'flex',
+                              display: 'inline-flex',
                               alignItems: 'center',
                               gap: 4,
                             }}
                           >
                             <Power size={11} />
                             <span>{isActive ? 'Deactivate' : 'Activate'}</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleDeleteCarrier(c)}
+                            title="Delete Carrier"
+                            aria-label="Delete Carrier"
+                            style={{
+                              width: 28,
+                              height: 28,
+                              padding: 0,
+                              borderRadius: 9999,
+                              background: '#FEF2F2',
+                              color: '#DC2626',
+                              border: '1px solid #FECACA',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Trash2 size={12} />
                           </button>
                         </div>
                       </div>
