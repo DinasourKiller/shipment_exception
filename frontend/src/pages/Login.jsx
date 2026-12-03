@@ -251,8 +251,26 @@ export default function Login({ onLoginSuccess }) {
   };
 
   const isLoginEmailValid = EMAIL_REGEX.test(loginEmail.trim());
+  const isLoginPasswordValid = loginPassword.trim().length >= 6;
+  const loginEmailError = !touched.loginEmail
+    ? ''
+    : !loginEmail.trim()
+      ? 'Work email address is required.'
+      : !isLoginEmailValid
+        ? 'Please enter a valid corporate email address.'
+        : '';
+  const loginPasswordError = !touched.loginPassword
+    ? ''
+    : !loginPassword.trim()
+      ? 'Password is required.'
+      : loginPassword.length < 6
+        ? 'Password must be at least 6 characters.'
+        : '';
+
   const isAdminEmailValid = EMAIL_REGEX.test(adminEmail.trim());
-  const isAdminPasswordValid = adminPassword.length >= 8;
+  const isStrongPassword = (pw) =>
+    pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /\d/.test(pw);
+  const isAdminPasswordValid = isStrongPassword(adminPassword);
   const doAdminPasswordsMatch = adminPassword === adminConfirmPassword && adminPassword.length > 0;
 
   // Handle Remember checkbox toggle immediately in localStorage preference
@@ -272,7 +290,7 @@ export default function Login({ onLoginSuccess }) {
 
     if (!loginEmail.trim()) {
       setError('Please provide your work email address.');
-      markTouched('loginEmail');
+      setTouched((prev) => ({ ...prev, loginEmail: true, loginPassword: !loginPassword.trim() ? true : prev.loginPassword }));
       return;
     }
     if (!isLoginEmailValid) {
@@ -280,8 +298,13 @@ export default function Login({ onLoginSuccess }) {
       markTouched('loginEmail');
       return;
     }
-    if (!loginPassword) {
+    if (!loginPassword.trim()) {
       setError('Please enter your account password.');
+      markTouched('loginPassword');
+      return;
+    }
+    if (loginPassword.length < 6) {
+      setError('Password must be at least 6 characters.');
       markTouched('loginPassword');
       return;
     }
@@ -321,8 +344,8 @@ export default function Login({ onLoginSuccess }) {
       markTouched('adminEmail');
       return;
     }
-    if (adminPassword.length < 8) {
-      setError('Master administrator password must be at least 8 characters.');
+    if (!isAdminPasswordValid) {
+      setError('Password must be at least 8 characters and include uppercase, lowercase, and a number.');
       markTouched('adminPassword');
       return;
     }
@@ -396,8 +419,8 @@ export default function Login({ onLoginSuccess }) {
       setForgotError('Please enter a valid password reset token.');
       return;
     }
-    if (resetNewPassword.length < 8) {
-      setForgotError('New password must be at least 8 characters.');
+    if (!isStrongPassword(resetNewPassword)) {
+      setForgotError('New password must be at least 8 characters and include uppercase, lowercase, and a number.');
       return;
     }
     if (resetNewPassword !== resetConfirmPassword) {
@@ -603,7 +626,7 @@ export default function Login({ onLoginSuccess }) {
 
           {/* FIRST-TIME SETUP: ROOT SYSTEM ADMIN CREATION FORM */}
           {isFirstTimeSetup ? (
-            <form onSubmit={handleAdminInitSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <form noValidate onSubmit={handleAdminInitSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                 <span style={{ position: 'absolute', left: '18px', color: '#94A3B8', display: 'flex' }}>
                   <User size={15} />
@@ -806,11 +829,11 @@ export default function Login({ onLoginSuccess }) {
             </form>
           ) : (
             /* STANDARD OPERATOR SIGN IN (Pill-shaped inputs + pill button matching reference) */
-            <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <form noValidate onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {/* Email Input */}
               <div>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                  <span style={{ position: 'absolute', left: '18px', color: '#94A3B8', display: 'flex' }}>
+                  <span style={{ position: 'absolute', left: '18px', color: loginEmailError ? '#EF4444' : '#94A3B8', display: 'flex' }}>
                     <Mail size={15} />
                   </span>
                   <input
@@ -819,6 +842,7 @@ export default function Login({ onLoginSuccess }) {
                     required
                     autoFocus
                     autoComplete="username"
+                    aria-invalid={!!loginEmailError}
                     value={loginEmail}
                     onChange={(e) => {
                       setLoginEmail(e.target.value);
@@ -831,7 +855,7 @@ export default function Login({ onLoginSuccess }) {
                       padding: '0 18px 0 44px',
                       borderRadius: '9999px',
                       backgroundColor: '#FFFFFF',
-                      border: touched.loginEmail && loginEmail && !isLoginEmailValid ? '1.5px solid #EF4444' : '1.5px solid #CBD5E1',
+                      border: loginEmailError ? '1.5px solid #EF4444' : '1.5px solid #CBD5E1',
                       fontSize: '13.5px',
                       color: '#0F172A',
                       outline: 'none',
@@ -839,19 +863,22 @@ export default function Login({ onLoginSuccess }) {
                       transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
                     }}
                     onFocus={(e) => {
-                      e.target.style.borderColor = '#0F172A';
-                      e.target.style.boxShadow = '0 0 0 3px rgba(15, 23, 42, 0.08)';
+                      e.target.style.borderColor = loginEmailError ? '#EF4444' : '#0F172A';
+                      e.target.style.boxShadow = loginEmailError
+                        ? '0 0 0 3px rgba(239, 68, 68, 0.12)'
+                        : '0 0 0 3px rgba(15, 23, 42, 0.08)';
                     }}
                     onBlur={(e) => {
                       markTouched('loginEmail');
-                      e.target.style.borderColor = loginEmail && !isLoginEmailValid ? '#EF4444' : '#CBD5E1';
+                      const invalid = !loginEmail.trim() || !isLoginEmailValid;
+                      e.target.style.borderColor = invalid ? '#EF4444' : '#CBD5E1';
                       e.target.style.boxShadow = 'none';
                     }}
                   />
                 </div>
-                {touched.loginEmail && loginEmail && !isLoginEmailValid && (
-                  <div style={{ fontSize: '11px', color: '#DC2626', marginTop: '4px', paddingLeft: '16px' }}>
-                    Please enter a valid corporate email address.
+                {loginEmailError && (
+                  <div role="alert" style={{ fontSize: '11.5px', color: '#DC2626', marginTop: '5px', paddingLeft: '16px', fontWeight: 500 }}>
+                    {loginEmailError}
                   </div>
                 )}
               </div>
@@ -859,7 +886,7 @@ export default function Login({ onLoginSuccess }) {
               {/* Password Input */}
               <div>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                  <span style={{ position: 'absolute', left: '18px', color: '#94A3B8', display: 'flex' }}>
+                  <span style={{ position: 'absolute', left: '18px', color: loginPasswordError ? '#EF4444' : '#94A3B8', display: 'flex' }}>
                     <Lock size={15} />
                   </span>
                   <input
@@ -867,6 +894,7 @@ export default function Login({ onLoginSuccess }) {
                     type={showPassword ? 'text' : 'password'}
                     required
                     autoComplete="current-password"
+                    aria-invalid={!!loginPasswordError}
                     value={loginPassword}
                     onChange={(e) => {
                       setLoginPassword(e.target.value);
@@ -879,7 +907,7 @@ export default function Login({ onLoginSuccess }) {
                       padding: '0 44px 0 44px',
                       borderRadius: '9999px',
                       backgroundColor: '#FFFFFF',
-                      border: '1.5px solid #CBD5E1',
+                      border: loginPasswordError ? '1.5px solid #EF4444' : '1.5px solid #CBD5E1',
                       fontSize: '13.5px',
                       color: '#0F172A',
                       outline: 'none',
@@ -887,11 +915,15 @@ export default function Login({ onLoginSuccess }) {
                       transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
                     }}
                     onFocus={(e) => {
-                      e.target.style.borderColor = '#0F172A';
-                      e.target.style.boxShadow = '0 0 0 3px rgba(15, 23, 42, 0.08)';
+                      e.target.style.borderColor = loginPasswordError ? '#EF4444' : '#0F172A';
+                      e.target.style.boxShadow = loginPasswordError
+                        ? '0 0 0 3px rgba(239, 68, 68, 0.12)'
+                        : '0 0 0 3px rgba(15, 23, 42, 0.08)';
                     }}
                     onBlur={(e) => {
-                      e.target.style.borderColor = '#CBD5E1';
+                      markTouched('loginPassword');
+                      const invalid = !loginPassword.trim() || !isLoginPasswordValid;
+                      e.target.style.borderColor = invalid ? '#EF4444' : '#CBD5E1';
                       e.target.style.boxShadow = 'none';
                     }}
                   />
@@ -914,6 +946,11 @@ export default function Login({ onLoginSuccess }) {
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
+                {loginPasswordError && (
+                  <div role="alert" style={{ fontSize: '11.5px', color: '#DC2626', marginTop: '5px', paddingLeft: '16px', fontWeight: 500 }}>
+                    {loginPasswordError}
+                  </div>
+                )}
               </div>
 
               {/* Remember Workstation & Forgot Password Row */}
@@ -1442,7 +1479,7 @@ export default function Login({ onLoginSuccess }) {
                 </div>
               </div>
             ) : resetMode === 'confirm' ? (
-              <form onSubmit={handleResetConfirmSubmit}>
+              <form noValidate onSubmit={handleResetConfirmSubmit}>
                 <input
                   type="text"
                   required
@@ -1557,7 +1594,7 @@ export default function Login({ onLoginSuccess }) {
                 </div>
               </form>
             ) : (
-              <form onSubmit={handleForgotSubmit}>
+              <form noValidate onSubmit={handleForgotSubmit}>
                 <input
                   type="email"
                   required
