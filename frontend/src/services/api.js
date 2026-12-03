@@ -17,6 +17,7 @@ class ApiService {
     this.ws = null;
     this.wsListeners = new Set();
     this.wsStatusListeners = new Set();
+    this.wsChannels = new Set();
     this.sessionExpiredListeners = new Set();
     this.refreshPromise = null;
     this.lastActivityWriteAt = 0;
@@ -945,6 +946,9 @@ class ApiService {
     if (onStatusChange) this.wsStatusListeners.add(onStatusChange);
 
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      if (onStatusChange && this.ws.readyState === WebSocket.OPEN) {
+        onStatusChange('connected');
+      }
       return;
     }
 
@@ -969,6 +973,11 @@ class ApiService {
 
       this.ws.onopen = () => {
         this.notifyWsStatus('connected');
+        this.wsChannels.forEach((ch) => {
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify({ action: 'subscribe', channel: ch }));
+          }
+        });
         if (this.wsReconnectTimer) {
           clearTimeout(this.wsReconnectTimer);
           this.wsReconnectTimer = null;
@@ -1033,6 +1042,47 @@ class ApiService {
 
   notifyWsStatus(status) {
     this.wsStatusListeners.forEach((fn) => fn(status));
+  }
+
+  subscribeWebSocket(onMessage, onStatusChange) {
+    if (onMessage) this.wsListeners.add(onMessage);
+    if (onStatusChange) this.wsStatusListeners.add(onStatusChange);
+    this.connectWebSocket();
+    if (onStatusChange && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      onStatusChange('connected');
+    }
+    return () => {
+      if (onMessage) this.wsListeners.delete(onMessage);
+      if (onStatusChange) this.wsStatusListeners.delete(onStatusChange);
+    };
+  }
+
+  subscribeWsChannel(channel) {
+    if (!channel) return;
+    this.wsChannels.add(channel);
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ action: 'subscribe', channel }));
+    }
+  }
+
+  unsubscribeWsChannel(channel) {
+    if (!channel) return;
+    this.wsChannels.delete(channel);
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ action: 'unsubscribe', channel }));
+    }
+  }
+
+  sendWsGpsPing(payload) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ action: 'gps_ping', ...payload }));
+      return true;
+    }
+    return false;
+  }
+
+  isWebSocketConnected() {
+    return !!(this.ws && this.ws.readyState === WebSocket.OPEN);
   }
 }
 

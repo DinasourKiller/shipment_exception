@@ -59,7 +59,29 @@ export default function DashboardView({ onNavigate }) {
 
     // Subscribe to live WebSocket updates from webhooks & telemetry pings
     api.connectWebSocket((event) => {
+      if (event?.event_type === 'TELEMETRY_RECORDED' && event?.payload?.shipment_id) {
+        const p = event.payload;
+        if (typeof p.latitude === 'number' && typeof p.longitude === 'number') {
+          setShipments((prev) =>
+            prev.map((s) =>
+              String(s.id) === String(p.shipment_id)
+                ? {
+                    ...s,
+                    raw_metadata: {
+                      ...(s.raw_metadata || {}),
+                      lat: p.latitude,
+                      lng: p.longitude,
+                      last_location: p.location_name || s.raw_metadata?.last_location,
+                    },
+                  }
+                : s
+            )
+          );
+          return;
+        }
+      }
       if (
+        event?.event_type === 'TELEMETRY_RECORDED' ||
         event?.type === 'TELEMETRY_UPDATE' ||
         event?.type === 'SHIPMENT_UPDATE' ||
         event?.type === 'ALERT' ||

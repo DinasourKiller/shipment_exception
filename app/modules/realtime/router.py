@@ -1,6 +1,7 @@
 """Real-Time Streaming WebSocket and Event Broadcast Router."""
 
 import json
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
@@ -166,6 +167,109 @@ async def websocket_stream_endpoint(
                 channel = data.get("channel")
                 if channel and isinstance(channel, str):
                     await connection_manager.unsubscribe(websocket, channel)
+
+            elif action == "gps_ping":
+                allowed_gps_roles = {
+                    "System Administrator",
+                    "Control Tower Analyst",
+                    "Operations Manager",
+                    "Warehouse Supervisor",
+                    "Carrier",
+                }
+                if not any(r in allowed_gps_roles for r in roles):
+                    await websocket.send_json({
+                        "event_type": "GPS_PING_ERROR",
+                        "channel": "system",
+                        "payload": {"message": "Not authorized to stream GPS telemetry."},
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "correlation_id": data.get("correlation_id"),
+                    })
+                    continue
+
+                try:
+                    shp_uuid = uuid.UUID(str(data.get("shipment_id", "")))
+                    lat = float(data.get("latitude"))
+                    lng = float(data.get("longitude"))
+                    if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+                        raise ValueError("Coordinates out of bounds.")
+                except (TypeError, ValueError) as exc:
+                    await websocket.send_json({
+                        "event_type": "GPS_PING_ERROR",
+                        "channel": "system",
+                        "payload": {"message": f"Invalid GPS payload: {exc}"},
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "correlation_id": data.get("correlation_id"),
+                    })
+                    continue
+
+                allowed_event_codes = {
+                    "GPS_PING": "Live GPS Position Ping",
+                    "PICKUP_SCANNED": "Picked Up at Origin Hub",
+                    "HUB_ARRIVED": "Arrived at Transit Hub",
+                    "IN_TRANSIT": "In Transit Corridor Ping",
+                    "OUT_FOR_DELIVERY": "Out for Final Delivery",
+                    "DELIVERED": "Delivered at Destination",
+                }
+                raw_code = str(data.get("event_code") or "GPS_PING").strip().upper()
+                event_code = raw_code if raw_code in allowed_event_codes else "GPS_PING"
+                event_name = str(data.get("event_name") or allowed_event_codes[event_code])[:200]
+                location_name = str(data.get("location_name") or f"{lat:.4f}, {lng:.4f}")[:200]
+                notes = str(data.get("notes"))[:500] if data.get("notes") else None
+                carrier_code = str(data.get("carrier_code"))[:50] if data.get("carrier_code") else None
+
+                try:
+                    from app.database.connection import AsyncSessionLocal
+                    from app.modules.shipments.repository import ShipmentRepository
+                    from app.modules.tracking.repository import TrackingRepository
+                    from app.modules.tracking.schemas import TrackingEventCreateRequest
+                    from app.modules.tracking.service import TrackingService
+
+                    async with AsyncSessionLocal() as session:
+                        svc = TrackingService(
+                            tracking_repo=TrackingRepository(session),
+                            shipment_repo=ShipmentRepository(session),
+                        )
+                        recorded = await svc.record_event(
+                            shipment_id=shp_uuid,
+                            request=TrackingEventCreateRequest(
+                                event_code=event_code,
+                                event_name=event_name,
+                                source="GPS_DEVICE",
+                                latitude=lat,
+                                longitude=lng,
+                                location_name=location_name,
+                                carrier_code=carrier_code,
+                                notes=notes,
+                            ),
+                        )
+                        await session.commit()
+
+                    await websocket.send_json({
+                        "event_type": "GPS_PING_ACK",
+                        "channel": f"telemetry:{shp_uuid}",
+                        "payload": {
+                            "id": str(recorded.id),
+                            "shipment_id": str(shp_uuid),
+                            "event_code": recorded.event_code,
+                            "event_name": recorded.event_name,
+                            "latitude": recorded.latitude,
+                            "longitude": recorded.longitude,
+                            "location_name": recorded.location_name,
+                            "event_timestamp": recorded.event_timestamp.isoformat() if recorded.event_timestamp else None,
+                            "notes": recorded.notes,
+                        },
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "correlation_id": data.get("correlation_id"),
+                    })
+                except Exception as exc:
+                    logger.warning("WebSocket gps_ping failed: %s", exc)
+                    await websocket.send_json({
+                        "event_type": "GPS_PING_ERROR",
+                        "channel": "system",
+                        "payload": {"message": str(exc)},
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "correlation_id": data.get("correlation_id"),
+                    })
 
     except WebSocketDisconnect:
         await connection_manager.disconnect(websocket)

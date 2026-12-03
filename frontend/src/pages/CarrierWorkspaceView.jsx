@@ -87,6 +87,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const [gpsNotes, setGpsNotes] = useState('');
   const [sendingGps, setSendingGps] = useState(false);
   const [autoGps, setAutoGps] = useState(false);
+  const [wsStatus, setWsStatus] = useState(api.isWebSocketConnected() ? 'connected' : 'disconnected');
   const gpsMapRef = useRef(null);
   const gpsMapInstanceRef = useRef(null);
 
@@ -267,6 +268,53 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   }, [currentView, gpsShipmentId, loadGpsTimeline]);
 
   useEffect(() => {
+    if (currentView !== 'carrier_gps') return;
+
+    const channel = gpsShipmentId ? `telemetry:${gpsShipmentId}` : null;
+    if (channel) api.subscribeWsChannel(channel);
+    api.subscribeWsChannel('telemetry:all');
+
+    const cleanup = api.subscribeWebSocket(
+      (wsEvent) => {
+        if (!wsEvent || typeof wsEvent !== 'object') return;
+        const evType = wsEvent.event_type;
+        const payload = wsEvent.payload || {};
+
+        if (
+          (evType === 'TELEMETRY_RECORDED' || evType === 'GPS_PING_ACK') &&
+          gpsShipmentId &&
+          String(payload.shipment_id) === String(gpsShipmentId)
+        ) {
+          setGpsTimeline((prev) => {
+            const exists = prev.some(
+              (item) =>
+                (payload.id && item.id === payload.id) ||
+                (item.event_timestamp === payload.event_timestamp &&
+                  item.latitude === payload.latitude &&
+                  item.longitude === payload.longitude)
+            );
+            if (exists) return prev;
+            return [payload, ...prev];
+          });
+          if (evType === 'GPS_PING_ACK') {
+            setSendingGps(false);
+            setGpsNotes('');
+          }
+        } else if (evType === 'GPS_PING_ERROR') {
+          setSendingGps(false);
+          showToast(payload.message || 'WebSocket GPS ping failed.', 'error');
+        }
+      },
+      (status) => setWsStatus(status)
+    );
+
+    return () => {
+      cleanup();
+      if (channel) api.unsubscribeWsChannel(channel);
+    };
+  }, [currentView, gpsShipmentId, showToast]);
+
+  useEffect(() => {
     if (currentView !== 'carrier_gps' || !gpsMapRef.current) return;
     if (gpsMapInstanceRef.current) {
       gpsMapInstanceRef.current.remove();
@@ -370,7 +418,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         OUT_FOR_DELIVERY: 'Out for Final Delivery',
         DELIVERED: 'Delivered at Destination',
       };
-      const res = await api.postTrackingEvent(gpsShipmentId, {
+      const payload = {
+        shipment_id: gpsShipmentId,
         event_code: gpsEventCode,
         event_name: eventLabels[gpsEventCode] || 'Live GPS Position Ping',
         source: 'GPS_DEVICE',
@@ -379,7 +428,15 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         location_name: gpsLocation.trim() || `${latNum.toFixed(4)}, ${lngNum.toFixed(4)}`,
         carrier_code: currentCarrierCode,
         notes: gpsNotes.trim() || undefined,
-      });
+      };
+      const sentViaWs = api.sendWsGpsPing(payload);
+      if (sentViaWs) {
+        showToast('Live GPS ping streamed via WebSocket!', 'success');
+        setGpsNotes('');
+        setSendingGps(false);
+        return;
+      }
+      const res = await api.postTrackingEvent(gpsShipmentId, payload);
       if (res.ok) {
         showToast('Live GPS ping recorded in PostgreSQL!', 'success');
         setGpsNotes('');
@@ -407,7 +464,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
           handleSendGpsPing(null, lat, lng);
         });
       }
-    }, 30000);
+    }, 10000);
     return () => clearInterval(timer);
   }, [autoGps, currentView, gpsShipmentId]);
 
@@ -1512,8 +1569,27 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               }}
             >
               <Radio size={13} />
-              <span>{autoGps ? 'Auto-GPS Active (30s)' : 'Enable Auto-GPS'}</span>
+              <span>{autoGps ? 'WS Auto-GPS Active (10s)' : 'Enable Auto-GPS'}</span>
             </button>
+            <span
+              style={{
+                height: 36,
+                padding: '0 12px',
+                borderRadius: 9999,
+                border: `1px solid ${wsStatus === 'connected' ? '#A7F3D0' : '#E2E8F0'}`,
+                background: wsStatus === 'connected' ? '#ECFDF5' : '#F8FAFC',
+                color: wsStatus === 'connected' ? '#065F46' : '#64748B',
+                fontSize: 11.5,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+              title="Real-time WebSocket GPS Telemetry Stream"
+            >
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: wsStatus === 'connected' ? '#10B981' : '#94A3B8' }} />
+              {wsStatus === 'connected' ? 'WS Live' : 'WS Reconnecting'}
+            </span>
           </div>
         </div>
 
