@@ -105,10 +105,6 @@ def save_runtime_db_config(cfg: Dict[str, Any]) -> None:
         "ssl_mode": str(cfg.get("ssl_mode") or "prefer"),
     }
     save_encrypted_json(_ENC_CONFIG_PATH, _DB_KEY_NAMESPACE, payload)
-    try:
-        os.chmod(_ENC_CONFIG_PATH, 0o600)
-    except OSError:
-        pass
 
 
 def build_async_db_url(cfg: Dict[str, Any]) -> URL:
