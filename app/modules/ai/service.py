@@ -1203,10 +1203,15 @@ class AIService:
                 shipment_summary = f"No shipment matching '{inferred_ref}' was found under your customer account ({current_user.email if current_user else ''})."
             elif customer_shipments:
                 lines = [
-                    f"{s.tracking_number or s.external_reference} ({s.status}, {s.origin_city} -> {s.destination_city}, Carrier: {s.carrier_name}, ETA: {s.estimated_delivery.strftime('%Y-%m-%d %H:%M UTC') if s.estimated_delivery else 'Pending'})"
-                    for s in customer_shipments
+                    (
+                        f"{idx}. {s.tracking_number or s.external_reference} — {s.status}\n"
+                        f"   • Route: {s.origin_city} → {s.destination_city}\n"
+                        f"   • Carrier: {s.carrier_name or s.carrier_code}\n"
+                        f"   • ETA: {s.estimated_delivery.strftime('%Y-%m-%d %H:%M UTC') if s.estimated_delivery else 'Pending'}"
+                    )
+                    for idx, s in enumerate(customer_shipments, start=1)
                 ]
-                shipment_summary = f"Your active shipments ({len(customer_shipments)}): " + " | ".join(lines)
+                shipment_summary = f"Your Active Shipments ({len(customer_shipments)}):\n\n" + "\n\n".join(lines)
             else:
                 shipment_summary = f"No shipments are currently associated with your customer email ({current_user.email if current_user else ''})."
         else:
@@ -1275,7 +1280,8 @@ class AIService:
             f"- Use the Recent Conversation History to understand follow-up questions (e.g. if the user already provided a tracking number earlier, do NOT ask for it again).\n"
             f"- ONLY state facts present in the Live Context above. NEVER invent placeholder brackets like [Driver Name], [Phone Number], or [Email Address].\n"
             f"- If the user asks for driver or carrier details and no individual driver is assigned, clearly share the real Carrier Name, Dispatch Contact/Phone/Email, and any available drivers/vehicles from the context (or state that none are assigned yet).\n"
-            f"- Answer directly and helpfully in 1-4 clear sentences.\n"
+            f"- Format multi-item lists or shipment summaries cleanly using numbered items, bullet points (•), and line breaks instead of cramming details onto one line.\n"
+            f"- Answer directly and helpfully.\n"
             f"- Respond ONLY in JSON with keys: 'reply' (direct answer for the user), "
             f"'suggested_response' (ready-to-send customer message in {sanitize_untrusted_text(payload.tone, 32)} tone, or null if mode is chat)."
         )
@@ -1300,12 +1306,30 @@ class AIService:
         if not final_reply:
             if shipment:
                 q_low = (payload.question or "").lower()
+                ref_display = shipment.tracking_number or shipment.external_reference
+                eta_display = shipment.estimated_delivery.strftime("%Y-%m-%d %H:%M UTC") if shipment.estimated_delivery else "Pending confirmation"
                 if any(k in q_low for k in ("driver", "carrier", "vehicle", "contact", "phone", "dispatch")):
-                    final_reply = f"{carrier_context}. Fleet/Drivers: {driver_context}."
+                    assigned_veh = (shipment.raw_metadata or {}).get("assigned_vehicle_label")
+                    assigned_drv = (shipment.raw_metadata or {}).get("assigned_driver_label")
+                    final_reply = (
+                        f"Carrier & Fleet Details for {ref_display}:\n"
+                        f"• {carrier_context.replace(' | ', chr(10) + '• ')}\n"
+                        + (f"• Assigned Vehicle: {assigned_veh}\n" if assigned_veh else "")
+                        + (f"• Assigned Driver: {assigned_drv}\n" if assigned_drv else "")
+                        + (f"• Fleet Pool: {driver_context}" if not (assigned_veh or assigned_drv) else "")
+                    ).strip()
                 else:
-                    exc_summary = f"{len(exceptions)} exception(s) ({exceptions[0].title} - {exceptions[0].status})" if exceptions else "no active exceptions"
-                    rec_summary = f"{len(recoveries)} recovery plan(s) ({recoveries[0].plan_type} - {recoveries[0].status})" if recoveries else "no recovery plans"
-                    final_reply = f"{shipment_summary}. {carrier_context}. Currently there are {exc_summary} and {rec_summary}."
+                    exc_summary = f"{len(exceptions)} exception(s) ({exceptions[0].title} - {exceptions[0].status})" if exceptions else "None active"
+                    rec_summary = f"{len(recoveries)} recovery plan(s) ({recoveries[0].plan_type} - {recoveries[0].status})" if recoveries else "None"
+                    final_reply = (
+                        f"Shipment {ref_display} Summary:\n"
+                        f"• Status: {shipment.status}\n"
+                        f"• Route: {shipment.origin_city} → {shipment.destination_city}\n"
+                        f"• Carrier: {shipment.carrier_name or shipment.carrier_code or 'Unassigned'}\n"
+                        f"• ETA: {eta_display}\n"
+                        f"• Exceptions: {exc_summary}\n"
+                        f"• Recovery Plans: {rec_summary}"
+                    )
                 tone_prefix = {
                     "Formal": f"Notice Regarding Shipment {shipment.tracking_number or shipment.external_reference}:",
                     "Urgent": f"URGENT TRANSIT UPDATE — Shipment {shipment.tracking_number or shipment.external_reference}:",
@@ -1318,11 +1342,9 @@ class AIService:
                     f"Updated ETA: {shipment.estimated_delivery.strftime('%Y-%m-%d %H:%M UTC') if shipment.estimated_delivery else 'Pending carrier confirmation'}."
                 )
             else:
-                final_reply = (
-                    f"{shipment_summary}. "
-                    + (f"Latest exception: {exceptions[0].title} ({exceptions[0].status}). " if exceptions else "No active exceptions are currently recorded in the database. ")
-                    + (f"Latest recovery update: {recoveries[0].plan_type} ({recoveries[0].status})." if recoveries else "")
-                )
+                exc_line = f"Latest Exception: {exceptions[0].title} ({exceptions[0].status})" if exceptions else "Active Exceptions: None recorded."
+                rec_line = f"\nLatest Recovery Update: {recoveries[0].plan_type} ({recoveries[0].status})" if recoveries else ""
+                final_reply = f"{shipment_summary}\n\n{exc_line}{rec_line}"
                 final_suggested = (
                     "Hello,\n\nThank you for contacting BRIDGES Customer Care. "
                     + (f"Regarding {payload.shipment_ref}, no matching shipment record was found in the database—please verify the tracking or order number." if payload.shipment_ref else "We are monitoring all active consignments and will notify you immediately of any schedule updates.")
