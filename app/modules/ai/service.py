@@ -1282,8 +1282,8 @@ class AIService:
             f"- If the user asks for driver or carrier details and no individual driver is assigned, clearly share the real Carrier Name, Dispatch Contact/Phone/Email, and any available drivers/vehicles from the context (or state that none are assigned yet).\n"
             f"- Format multi-item lists or shipment summaries cleanly using numbered items, bullet points (•), and line breaks instead of cramming details onto one line.\n"
             f"- Answer directly and helpfully.\n"
-            f"- Respond ONLY in JSON with keys: 'reply' (direct answer for the user), "
-            f"'suggested_response' (ready-to-send customer message in {sanitize_untrusted_text(payload.tone, 32)} tone, or null if mode is chat)."
+            f"- Respond ONLY in JSON with keys: 'reply' (a SINGLE string, NOT an array/list, containing the direct answer for the user with \\n for line breaks), "
+            f"'suggested_response' (ready-to-send customer message string in {sanitize_untrusted_text(payload.tone, 32)} tone, or null if mode is chat)."
         )
 
         final_reply: Optional[str] = None
@@ -1298,8 +1298,18 @@ class AIService:
         if raw_response:
             data = self._extract_json_from_llm(raw_response)
             if data and data.get("reply"):
-                final_reply = _redact_config_leaks(self._sanitize_llm_output(str(data.get("reply")))) or ""
-                final_suggested = _redact_config_leaks(self._sanitize_llm_output(data.get("suggested_response")))
+                raw_reply = data.get("reply")
+                if isinstance(raw_reply, list):
+                    reply_text = "\n".join(str(item).strip() for item in raw_reply if item is not None and str(item).strip())
+                elif isinstance(raw_reply, dict):
+                    reply_text = "\n".join(f"{k}: {v}" for k, v in raw_reply.items())
+                else:
+                    reply_text = str(raw_reply)
+                final_reply = _redact_config_leaks(self._sanitize_llm_output(reply_text)) or ""
+                raw_sugg = data.get("suggested_response")
+                if isinstance(raw_sugg, list):
+                    raw_sugg = "\n".join(str(item).strip() for item in raw_sugg if item is not None)
+                final_suggested = _redact_config_leaks(self._sanitize_llm_output(raw_sugg))
                 final_provider = f"ollama ({self.ollama.model})"
 
         # Deterministic DB-grounded fallback
