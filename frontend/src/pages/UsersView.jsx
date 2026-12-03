@@ -210,7 +210,7 @@ export default function UsersView() {
     });
 
     return result;
-  }, [userList, searchTerm, sortField, sortOrder]);
+  }, [userList, activeSection, searchTerm, sortField, sortOrder]);
 
   const paginatedUsers = useMemo(() => {
     return sortedAndFilteredUsers.slice((page - 1) * pageSize, page * pageSize);
