@@ -91,18 +91,25 @@ export default function DesignSelectorModal({ isOpen, onClose }) {
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 14, alignItems: 'stretch' }}>
           {DESIGN_OPTIONS.map((opt) => {
             const isSelected = selected === opt.id;
             return (
-              <button
+              <div
                 key={opt.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => setSelected(opt.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelected(opt.id);
+                  }
+                }}
                 style={{
                   textAlign: 'left',
                   padding: 12,
-                  borderRadius: 12,
+                  borderRadius: 14,
                   border: isSelected ? '2px solid #0F172A' : '1px solid #CBD5E1',
                   background: isSelected ? '#F8FAFC' : '#FFFFFF',
                   cursor: 'pointer',
@@ -110,6 +117,10 @@ export default function DesignSelectorModal({ isOpen, onClose }) {
                   flexDirection: 'column',
                   gap: 10,
                   position: 'relative',
+                  boxSizing: 'border-box',
+                  minWidth: 0,
+                  whiteSpace: 'normal',
+                  boxShadow: isSelected ? '0 6px 18px rgba(15, 23, 42, 0.08)' : 'none',
                   transition: 'all 0.15s ease',
                 }}
               >
@@ -159,11 +170,11 @@ export default function DesignSelectorModal({ isOpen, onClose }) {
                       </span>
                     )}
                   </div>
-                  <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#64748B', lineHeight: 1.4 }}>
+                  <p style={{ margin: '5px 0 0', fontSize: 11.5, color: '#64748B', lineHeight: 1.45, whiteSpace: 'normal', wordBreak: 'break-word' }}>
                     {opt.description}
                   </p>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
