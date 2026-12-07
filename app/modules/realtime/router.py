@@ -151,7 +151,26 @@ async def websocket_stream_endpoint(
             elif action == "subscribe":
                 channel = data.get("channel")
                 if channel and isinstance(channel, str) and len(channel) <= 128:
-                    ok = await connection_manager.subscribe(websocket, channel)
+                    ok = False
+                    if channel.startswith("telemetry:") and channel != CHANNEL_TELEMETRY_ALL:
+                        target_ref = channel.split(":", 1)[1]
+                        try:
+                            target_uuid = uuid.UUID(target_ref)
+                            from app.core.object_auth import assert_shipment_access
+                            from app.database.connection import AsyncSessionLocal
+                            from app.modules.authentication.repository import AuthenticationRepository
+                            from app.modules.shipments.repository import ShipmentRepository
+
+                            async with AsyncSessionLocal() as session:
+                                user_obj = await AuthenticationRepository(session).get_user_by_id(uuid.UUID(str(token_payload.get("sub"))))
+                                shipment_obj = await ShipmentRepository(session).get_by_id(target_uuid)
+                                if user_obj and shipment_obj:
+                                    await assert_shipment_access(session, user_obj, shipment_obj)
+                                    ok = await connection_manager.subscribe(websocket, channel)
+                        except Exception:
+                            ok = False
+                    else:
+                        ok = await connection_manager.subscribe(websocket, channel)
                     await websocket.send_json({
                         "event_type": EVENT_SUBSCRIPTION_CONFIRMED if ok else "SUBSCRIPTION_DENIED",
                         "channel": channel,
@@ -218,16 +237,26 @@ async def websocket_stream_endpoint(
                 carrier_code = str(data.get("carrier_code"))[:50] if data.get("carrier_code") else None
 
                 try:
+                    from app.core.object_auth import assert_shipment_access
                     from app.database.connection import AsyncSessionLocal
+                    from app.modules.authentication.repository import AuthenticationRepository
                     from app.modules.shipments.repository import ShipmentRepository
                     from app.modules.tracking.repository import TrackingRepository
                     from app.modules.tracking.schemas import TrackingEventCreateRequest
                     from app.modules.tracking.service import TrackingService
 
                     async with AsyncSessionLocal() as session:
+                        user_obj = await AuthenticationRepository(session).get_user_by_id(
+                            uuid.UUID(str(token_payload.get("sub")))
+                        )
+                        shipment_repo = ShipmentRepository(session)
+                        shipment_obj = await shipment_repo.get_by_id(shp_uuid)
+                        if not user_obj or not shipment_obj:
+                            raise ValueError("Shipment or authenticated user not found.")
+                        await assert_shipment_access(session, user_obj, shipment_obj)
                         svc = TrackingService(
                             tracking_repo=TrackingRepository(session),
-                            shipment_repo=ShipmentRepository(session),
+                            shipment_repo=shipment_repo,
                         )
                         recorded = await svc.record_event(
                             shipment_id=shp_uuid,
@@ -280,7 +309,7 @@ async def websocket_stream_endpoint(
 
 @router.get("/status", response_model=ApiResponse[Dict[str, Any]])
 async def get_stream_status(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Operations Manager")),
 ) -> ApiResponse[Dict[str, Any]]:
     """Retrieve diagnostic statistics on active WebSocket connections and channel subscriptions."""
     stats = connection_manager.get_stats()
@@ -294,7 +323,7 @@ async def get_stream_status(
 @router.post("/simulate/telemetry", response_model=ApiResponse[Dict[str, Any]])
 async def simulate_telemetry_event(
     body: SimulateTelemetryRequest,
-    current_user: User = Depends(require_permissions("shipments:write")),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Operations Manager")),
 ) -> ApiResponse[Dict[str, Any]]:
     """Inject a synthetic real-time telemetry breadcrumb and broadcast to active subscribers.
 
@@ -337,7 +366,7 @@ async def simulate_telemetry_event(
 @router.post("/broadcast/alert", response_model=ApiResponse[Dict[str, Any]])
 async def broadcast_system_alert(
     body: SystemAlertBroadcastRequest,
-    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Customer Service")),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Operations Manager")),
 ) -> ApiResponse[Dict[str, Any]]:
     """Broadcast an urgent operational banner or toast alert across all connected client consoles."""
     alert_payload = {

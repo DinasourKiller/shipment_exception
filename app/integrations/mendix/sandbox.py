@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 from app.config import get_settings
-from app.core.permissions import require_permissions
+from app.core.permissions import require_permissions, require_roles
 from app.integrations.mendix.schemas import (
     MendixAddressModel,
     MendixCargoItemModel,
@@ -154,6 +154,7 @@ MOCK_SHIPMENTS: Dict[str, MendixShipmentPayload] = {
 
 def _make_mendix_or_perm_dep(permission: str):
     perm_dep = require_permissions(permission)
+    role_dep = require_roles("System Administrator", "Control Tower Analyst", "Operations Manager")
 
     async def _guard(
         request: Request,
@@ -162,7 +163,7 @@ def _make_mendix_or_perm_dep(permission: str):
         settings = get_settings()
         if x_api_key and settings.MENDIX_API_KEY and hmac.compare_digest(x_api_key, settings.MENDIX_API_KEY):
             return
-        # Otherwise require standard Bearer JWT + RBAC permission
+        # Otherwise require standard Bearer JWT + internal operator role + RBAC permission
         auth_hdr = request.headers.get("Authorization") or ""
         if not auth_hdr.startswith("Bearer "):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
@@ -175,6 +176,7 @@ def _make_mendix_or_perm_dep(permission: str):
         async with AsyncSessionLocal() as session:
             repo = AuthenticationRepository(session)
             user = await get_current_user(auth_header=creds, repo=repo)
+            await role_dep(current_user=user, session=session)
             await perm_dep(current_user=user, session=session)
 
     return _guard

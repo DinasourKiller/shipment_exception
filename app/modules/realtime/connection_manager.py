@@ -122,7 +122,9 @@ class ConnectionManager:
             return bool(role_set & AUDIT_STREAM_ROLES)
         if channel in {CHANNEL_ALERTS_ALL, CHANNEL_TELEMETRY_ALL}:
             return bool(role_set & GLOBAL_OPERATOR_ROLES)
-        return len(channel) <= 128
+        if channel.startswith("telemetry:"):
+            return len(channel) <= 128 and bool(role_set & (GLOBAL_OPERATOR_ROLES | {"Carrier", "Customer"}))
+        return len(channel) <= 128 and bool(role_set & GLOBAL_OPERATOR_ROLES)
 
     async def subscribe(self, websocket: WebSocket, channel: str) -> bool:
         """Subscribe client socket to an authorized topic or shipment room."""
