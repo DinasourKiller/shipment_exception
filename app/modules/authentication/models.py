@@ -8,7 +8,7 @@ Tracks token replacement to detect token reuse attacks.
 import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, List, Optional
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -31,6 +31,7 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    ui_design_theme: Mapped[str] = mapped_column(String(32), default="default", nullable=False)
 
     # Relationships
     refresh_tokens: Mapped[List["RefreshToken"]] = relationship(
@@ -104,3 +105,20 @@ class PasswordResetToken(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     is_used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+async def ensure_user_preferences_schema(engine) -> None:
+    """Idempotently ensure ui_design_theme column exists on users table."""
+    async with engine.begin() as conn:
+        dialect = conn.dialect.name
+        try:
+            if dialect == "postgresql":
+                await conn.execute(
+                    text("ALTER TABLE users ADD COLUMN IF NOT EXISTS ui_design_theme VARCHAR(32) NOT NULL DEFAULT 'default'")
+                )
+            else:
+                await conn.execute(
+                    text("ALTER TABLE users ADD COLUMN ui_design_theme VARCHAR(32) NOT NULL DEFAULT 'default'")
+                )
+        except Exception:
+            pass

@@ -37,6 +37,16 @@ export function AuthProvider({ children }) {
     return null;
   });
 
+  // Sync per-user workspace design attribute strictly for the active user
+  useEffect(() => {
+    const design = user?.ui_design_theme || 'default';
+    if (user && design !== 'default') {
+      document.documentElement.setAttribute('data-design', design);
+    } else {
+      document.documentElement.removeAttribute('data-design');
+    }
+  }, [user]);
+
   useEffect(() => {
     if (user) {
       if (rememberSession) {
@@ -75,6 +85,9 @@ export function AuthProvider({ children }) {
             sessionStorage.removeItem(AUTH_STORAGE_KEY);
             api.clearTokens();
           }
+        } else if (isMounted && meRes.data?.data) {
+          const remoteDesign = meRes.data.data.ui_design_theme || 'default';
+          setUser((prev) => (prev && prev.ui_design_theme !== remoteDesign ? { ...prev, ui_design_theme: remoteDesign } : prev));
         }
       } catch (err) {
         if (isMounted) {
@@ -168,6 +181,7 @@ export function AuthProvider({ children }) {
           role: primaryRole,
           title: primaryRole,
           isActive: me.is_active,
+          ui_design_theme: me.ui_design_theme || 'default',
           avatar: generateAvatarUrl(cleanName, me.email),
           defaultRoute: resolveDefaultRoute(primaryRole),
         };
@@ -360,6 +374,19 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const updateDesignTheme = async (nextTheme) => {
+    const res = await api.updateMyDesignTheme(nextTheme);
+    if (res.ok && res.data?.data) {
+      const saved = res.data.data.ui_design_theme || nextTheme;
+      setUser((prev) => (prev ? { ...prev, ui_design_theme: saved } : prev));
+      return { ok: true, theme: saved };
+    }
+    return {
+      ok: false,
+      error: res.data?.error?.message || res.data?.detail || 'Failed to save workspace design.',
+    };
+  };
+
   const logout = async () => {
     try {
       await api.logout();
@@ -370,6 +397,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem(AUTH_STORAGE_KEY);
     sessionStorage.removeItem(AUTH_STORAGE_KEY);
     document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-design');
     api.clearTokens();
   };
 
@@ -383,6 +411,7 @@ export function AuthProvider({ children }) {
         loginWithSsoCallback,
         register,
         initializeAdmin,
+        updateDesignTheme,
         logout,
       }}
     >

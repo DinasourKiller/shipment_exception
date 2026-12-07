@@ -355,6 +355,10 @@ class ApiService {
     return this.request('/auth/me');
   }
 
+  async updateMyDesignTheme(ui_design_theme) {
+    return this.put('/auth/me/design-theme', { ui_design_theme });
+  }
+
   async getChangePasswordCaptcha() {
     return this.request('/auth/captcha');
   }

@@ -10,10 +10,12 @@ import {
   AlertTriangle,
   Flame,
   ArrowLeft,
+  Palette,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
+import DesignSelectorModal from '../common/DesignSelectorModal';
 
 export default function Header({ currentView, onNavigate, canGoBack = false, onBack }) {
   const { showToast } = useToast();
@@ -25,6 +27,7 @@ export default function Header({ currentView, onNavigate, canGoBack = false, onB
   const [theme, setTheme] = useState(() => localStorage.getItem(themeStorageKey) || 'light');
   const [wsStatus, setWsStatus] = useState('connected');
   const [isSyncing, setIsSyncing] = useState(false);
+  const [designModalOpen, setDesignModalOpen] = useState(false);
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
   const notificationContainerRef = useRef(null);
@@ -629,6 +632,30 @@ export default function Header({ currentView, onNavigate, canGoBack = false, onB
           )}
         </div>
 
+        {/* Per-User Workspace Design Option */}
+        <button
+          type="button"
+          onClick={() => setDesignModalOpen(true)}
+          style={{
+            height: 34,
+            padding: '0 12px',
+            borderRadius: 9999,
+            border: '1px solid #CBD5E1',
+            background: '#FFFFFF',
+            color: '#0F172A',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: '11.5px',
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+          title="Choose your personal Workspace Design (Default, Paper Manga, Liquid Glass)"
+        >
+          <Palette size={14} />
+          <span>Design</span>
+        </button>
+
         {/* Theme Switcher */}
         <button
           onClick={toggleTheme}
@@ -649,6 +676,7 @@ export default function Header({ currentView, onNavigate, canGoBack = false, onB
           {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
       </div>
+      <DesignSelectorModal isOpen={designModalOpen} onClose={() => setDesignModalOpen(false)} />
     </header>
   );
 }

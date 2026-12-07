@@ -114,6 +114,7 @@ export default function Login({ onLoginSuccess }) {
   // Ensure Login page always renders in its original crisp Light theme
   useEffect(() => {
     document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-design');
   }, []);
 
   // Auto-rotate showcase slide every 5s

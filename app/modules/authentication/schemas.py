@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -44,6 +44,15 @@ class UserResponse(BaseModel):
     is_verified: bool = Field(..., description="Email verification status")
     created_at: datetime = Field(..., description="Account creation timestamp")
     roles: List[str] = Field(default_factory=list, description="Assigned role names")
+    ui_design_theme: str = Field(default="default", description="Per-user UI design preference")
+
+
+class UpdateDesignThemeRequest(BaseModel):
+    """Per-user UI design view preference update (strictly allowlisted)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ui_design_theme: Literal["default", "manga", "liquid_glass"]
 
 
 class ChangePasswordRequest(BaseModel):

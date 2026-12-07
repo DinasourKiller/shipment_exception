@@ -44,6 +44,7 @@ from app.modules.authentication.schemas import (
     SsoProviderInfo,
     SystemStatusResponse,
     TokenResponse,
+    UpdateDesignThemeRequest,
     UserResponse,
 )
 from app.modules.authentication.sso import (
@@ -432,7 +433,41 @@ async def get_me(
             is_verified=current_user.is_verified,
             created_at=current_user.created_at,
             roles=role_names,
+            ui_design_theme=getattr(current_user, "ui_design_theme", "default") or "default",
         ),
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.put(
+    "/me/design-theme",
+    response_model=ApiResponse[UserResponse],
+    summary="Persist current user's personal UI design view preference",
+)
+async def update_my_design_theme(
+    payload: UpdateDesignThemeRequest,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[UserResponse]:
+    """Update ONLY the authenticated user's own UI design theme without affecting any other user."""
+    db_user = (await session.execute(select(User).where(User.id == current_user.id))).scalar_one()
+    db_user.ui_design_theme = payload.ui_design_theme
+    await session.commit()
+    await session.refresh(db_user)
+    role_names = [r.name for r in db_user.roles] if hasattr(db_user, "roles") and db_user.roles else []
+    return ApiResponse(
+        success=True,
+        data=UserResponse(
+            id=db_user.id,
+            email=db_user.email,
+            full_name=db_user.full_name,
+            is_active=db_user.is_active,
+            is_verified=db_user.is_verified,
+            created_at=db_user.created_at,
+            roles=role_names,
+            ui_design_theme=db_user.ui_design_theme,
+        ),
+        message=f"Personal workspace design updated to '{db_user.ui_design_theme}'.",
         correlation_id=get_correlation_id(),
     )
 
