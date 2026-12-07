@@ -112,6 +112,15 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             name: r.name,
             tier: r.tier,
             modality: r.modality,
+            priority: r.priority || 'MEDIUM',
+            fleetType: r.fleet_type || r.modality || 'All',
+            cargoCategory: r.cargo_category || 'Normal',
+            carrierCode: r.carrier_code || '',
+            carrierName: r.carrier_name || '',
+            customerTier: r.customer_tier || 'Standard',
+            customerExpectations: r.customer_expectations || '',
+            ragExtracted: !!r.rag_extracted,
+            sourceDocument: r.source_document || '',
             pickupDeadlineHours: r.pickup_deadline_hours,
             deliveryDeadlineHours: r.delivery_deadline_hours,
             gracePeriodMinutes: r.grace_period_minutes,
@@ -134,12 +143,23 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     loadSlaRules();
   }, []);
 
+  const [slaPriorityFilter, setSlaPriorityFilter] = useState('ALL');
+  const [slaRagQuestion, setSlaRagQuestion] = useState('');
+  const [slaRagAnswer, setSlaRagAnswer] = useState(null);
+  const [askingSlaRag, setAskingSlaRag] = useState(false);
+
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
   const [ruleFormData, setRuleFormData] = useState({
     id: '',
     name: '',
     modality: 'Ground',
+    priority: 'MEDIUM',
+    fleetType: 'Ground',
+    cargoCategory: 'Normal',
+    carrierCode: '',
+    customerTier: 'Standard',
+    customerExpectations: '',
     tier: 'Tier 1 Strategic',
     pickupDeadlineHours: 2.0,
     deliveryDeadlineHours: 24.0,
@@ -405,6 +425,12 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
       id: `SLA-RULE-0${slaRules.length + 1}`,
       name: '',
       modality: 'Ground',
+      priority: 'MEDIUM',
+      fleetType: 'Ground',
+      cargoCategory: 'Normal',
+      carrierCode: '',
+      customerTier: 'Standard',
+      customerExpectations: '',
       tier: 'Tier 1 Strategic',
       pickupDeadlineHours: 2.0,
       deliveryDeadlineHours: 24.0,
@@ -449,7 +475,13 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
       rule_code: ruleFormData.id.trim(),
       name: ruleFormData.name.trim(),
       tier: ruleFormData.tier,
-      modality: ruleFormData.modality,
+      modality: ruleFormData.fleetType || ruleFormData.modality,
+      priority: ruleFormData.priority || 'MEDIUM',
+      fleet_type: ruleFormData.fleetType || ruleFormData.modality || 'All',
+      cargo_category: ruleFormData.cargoCategory || 'Normal',
+      carrier_code: ruleFormData.carrierCode ? ruleFormData.carrierCode.trim() : null,
+      customer_tier: ruleFormData.customerTier || 'Standard',
+      customer_expectations: ruleFormData.customerExpectations || null,
       pickup_deadline_hours: Number(ruleFormData.pickupDeadlineHours) || 2.0,
       delivery_deadline_hours: Number(ruleFormData.deliveryDeadlineHours) || 24.0,
       grace_period_minutes: Number(ruleFormData.gracePeriodMinutes) || 30,
@@ -561,41 +593,123 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               </button>
             </div>
 
+            <div style={{ padding: '12px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                {['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setSlaPriorityFilter(p)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 9999,
+                      border: slaPriorityFilter === p ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                      background: slaPriorityFilter === p ? '#0F172A' : '#FFFFFF',
+                      color: slaPriorityFilter === p ? '#FFFFFF' : '#475569',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {p === 'ALL' ? 'All Priorities' : p}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flex: '1 1 320px', maxWidth: 460 }}>
+                <input
+                  type="text"
+                  placeholder="Ask Carrier SLA agreement via RAG (qwen3 + gemma2)..."
+                  value={slaRagQuestion}
+                  onChange={(e) => setSlaRagQuestion(e.target.value)}
+                  style={{ flex: 1, height: 32, padding: '0 10px', borderRadius: 9999, border: '1px solid #CBD5E1', fontSize: 11.5 }}
+                />
+                <button
+                  type="button"
+                  disabled={askingSlaRag || !slaRagQuestion.trim()}
+                  onClick={async () => {
+                    setAskingSlaRag(true);
+                    try {
+                      const res = await api.askSlaRag({ question: slaRagQuestion.trim() });
+                      if (res.ok && res.data?.data) setSlaRagAnswer(res.data.data);
+                      else showToast('Could not query SLA RAG.', 'error');
+                    } finally {
+                      setAskingSlaRag(false);
+                    }
+                  }}
+                  style={{ height: 32, padding: '0 12px', borderRadius: 9999, border: 'none', background: '#4F46E5', color: '#FFFFFF', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {askingSlaRag ? 'Querying...' : 'Ask RAG'}
+                </button>
+              </div>
+            </div>
+
+            {slaRagAnswer && (
+              <div style={{ margin: '12px 20px 0', padding: '10px 14px', borderRadius: 8, background: '#EEF2FF', border: '1px solid #C7D2FE', fontSize: 12, color: '#1E1B4B' }}>
+                <div style={{ fontWeight: 800, marginBottom: 4 }}>
+                  SLA RAG Answer ({slaRagAnswer.embedding_model} + {slaRagAnswer.llm_model}):
+                </div>
+                <div style={{ whiteSpace: 'pre-wrap' }}>{slaRagAnswer.answer}</div>
+              </div>
+            )}
+
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead>
                   <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>
-                    <th style={{ padding: '12px 16px' }}>Rule Identifier</th>
-                    <th style={{ padding: '12px 16px' }}>Modality</th>
-                    <th style={{ padding: '12px 16px' }}>Pickup SLA</th>
-                    <th style={{ padding: '12px 16px' }}>Delivery SLA</th>
+                    <th style={{ padding: '12px 16px' }}>Rule / Commitment</th>
+                    <th style={{ padding: '12px 16px' }}>Priority</th>
+                    <th style={{ padding: '12px 16px' }}>Fleet Mode</th>
+                    <th style={{ padding: '12px 16px' }}>Category</th>
+                    <th style={{ padding: '12px 16px' }}>Pickup / Delivery</th>
                     <th style={{ padding: '12px 16px' }}>Grace Buffer</th>
                     <th style={{ padding: '12px 16px' }}>Delay Penalty</th>
-                    <th style={{ padding: '12px 16px' }}>Compliance Target</th>
+                    <th style={{ padding: '12px 16px' }}>Compliance</th>
                     <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {slaRules.length === 0 ? (
+                  {slaRules.filter((r) => slaPriorityFilter === 'ALL' || (r.priority || 'MEDIUM').toUpperCase() === slaPriorityFilter).length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
-                        No SLA policy rules configured in database. Click "+ Add SLA Rule" to create a policy.
+                      <td colSpan={9} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                        No SLA policy rules match this filter. Click "+ Add SLA Rule" or onboard a Carrier with an SLA document.
                       </td>
                     </tr>
                   ) : (
-                    slaRules.map((r) => (
+                    slaRules
+                      .filter((r) => slaPriorityFilter === 'ALL' || (r.priority || 'MEDIUM').toUpperCase() === slaPriorityFilter)
+                      .map((r) => (
                       <tr key={r.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                         <td style={{ padding: '14px 16px' }}>
                           <div style={{ fontWeight: 800, color: '#0F172A' }}>{r.name}</div>
-                          <span style={{ fontSize: 11, color: '#64748B' }}>{r.id} • {r.tier}</span>
-                        </td>
-                        <td style={{ padding: '14px 16px' }}>
-                          <span style={{ padding: '3px 8px', borderRadius: 4, background: '#F1F5F9', fontWeight: 600, color: '#334155' }}>
-                            {r.modality}
+                          <span style={{ fontSize: 11, color: '#64748B' }}>
+                            {r.id} • {r.customerTier || r.tier}
+                            {r.carrierCode ? ` • Carrier: ${r.carrierCode}` : ' • Global Baseline'}
+                            {r.ragExtracted ? ' • RAG' : ''}
                           </span>
                         </td>
-                        <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.pickupDeadlineHours}h</td>
-                        <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.deliveryDeadlineHours}h</td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <span style={{
+                            padding: '3px 8px',
+                            borderRadius: 9999,
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                            background: r.priority === 'CRITICAL' ? '#FEF2F2' : r.priority === 'HIGH' ? '#FFFBEB' : '#F1F5F9',
+                            color: r.priority === 'CRITICAL' ? '#B91C1C' : r.priority === 'HIGH' ? '#B45309' : '#334155',
+                          }}>
+                            {r.priority || 'MEDIUM'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <span style={{ padding: '3px 8px', borderRadius: 9999, background: '#EFF6FF', fontWeight: 700, fontSize: 11, color: '#1D4ED8' }}>
+                            {r.fleetType || r.modality}
+                          </span>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <span style={{ padding: '3px 8px', borderRadius: 9999, background: r.cargoCategory === 'Cooling Chamber' ? '#ECFEFF' : '#F8FAFC', fontWeight: 600, fontSize: 11, color: r.cargoCategory === 'Cooling Chamber' ? '#0E7490' : '#334155' }}>
+                            {r.cargoCategory || 'Normal'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.pickupDeadlineHours}h / {r.deliveryDeadlineHours}h</td>
                         <td style={{ padding: '14px 16px', color: '#059669', fontWeight: 600 }}>+{r.gracePeriodMinutes} mins</td>
                         <td style={{ padding: '14px 16px', fontWeight: 700, color: '#DC2626' }}>${r.delayPenaltyPerHour}/hr</td>
                         <td style={{ padding: '14px 16px', fontWeight: 700, color: '#0F172A' }}>{r.targetCompliancePct}%</td>
@@ -1447,26 +1561,103 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Modality</label>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Priority</label>
               <select
-                value={ruleFormData.modality}
-                onChange={(e) => setRuleFormData({ ...ruleFormData, modality: e.target.value })}
+                value={ruleFormData.priority || 'MEDIUM'}
+                onChange={(e) => setRuleFormData({ ...ruleFormData, priority: e.target.value })}
                 style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
               >
-                <option value="All">All Modalities</option>
-                <option value="Ground">Ground Freight</option>
-                <option value="Air">Air Express</option>
-                <option value="Ocean">Ocean Vessel</option>
+                <option value="CRITICAL">CRITICAL</option>
+                <option value="HIGH">HIGH</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="LOW">LOW</option>
               </select>
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Grace Buffer (Minutes)</label>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Fleet Mode</label>
+              <select
+                value={ruleFormData.fleetType || ruleFormData.modality || 'Ground'}
+                onChange={(e) => setRuleFormData({ ...ruleFormData, fleetType: e.target.value, modality: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+              >
+                <option value="Ground">Ground (Road &amp; Rail)</option>
+                <option value="Air">Air (Air Cargo)</option>
+                <option value="Water">Water (Ocean / Sea)</option>
+                <option value="All">All Modes</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Cargo Category</label>
+              <select
+                value={ruleFormData.cargoCategory || 'Normal'}
+                onChange={(e) => setRuleFormData({ ...ruleFormData, cargoCategory: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+              >
+                <option value="Cooling Chamber">Cooling Chamber</option>
+                <option value="Normal">Normal</option>
+                <option value="Cold-Chain">Cold-Chain</option>
+                <option value="Hazardous">Hazardous</option>
+                <option value="Fragile">Fragile</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Pickup SLA (Hours)</label>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                value={ruleFormData.pickupDeadlineHours}
+                onChange={(e) => setRuleFormData({ ...ruleFormData, pickupDeadlineHours: parseFloat(e.target.value) || 0 })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Delivery SLA (Hours)</label>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                value={ruleFormData.deliveryDeadlineHours}
+                onChange={(e) => setRuleFormData({ ...ruleFormData, deliveryDeadlineHours: parseFloat(e.target.value) || 0 })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Grace Buffer (Min)</label>
               <input placeholder="e.g. 30"
                 type="number"
                 value={ruleFormData.gracePeriodMinutes}
                 onChange={(e) => setRuleFormData({ ...ruleFormData, gracePeriodMinutes: parseInt(e.target.value) || 15 })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Customer Tier / Expectation</label>
+              <select
+                value={ruleFormData.customerTier || 'Standard'}
+                onChange={(e) => setRuleFormData({ ...ruleFormData, customerTier: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+              >
+                <option value="Tier 1 Strategic">Tier 1 Strategic</option>
+                <option value="Enterprise">Enterprise</option>
+                <option value="Standard">Standard</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Carrier Code (Optional)</label>
+              <input
+                type="text"
+                placeholder="e.g. BD-001 (leave blank for global)"
+                value={ruleFormData.carrierCode || ''}
+                onChange={(e) => setRuleFormData({ ...ruleFormData, carrierCode: e.target.value })}
                 style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
               />
             </div>

@@ -1,17 +1,27 @@
-"""SLA Rules REST API Endpoints."""
+"""SLA Rules & RAG Extraction REST API Endpoints."""
 
 import uuid
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import List, Optional
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
-from app.core.permissions import require_permissions
+from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
+from app.modules.authentication.models import User
 from app.modules.sla.models import SLARule
-from app.modules.sla.schemas import SLARuleCreate, SLARuleResponse, SLARuleUpdate
+from app.modules.sla.rag_service import SLARagService, normalize_selected_modes
+from app.modules.sla.schemas import (
+    SLARagAskRequest,
+    SLARagAskResponse,
+    SLARagExtractResponse,
+    SLARuleBatchCreateRequest,
+    SLARuleCreate,
+    SLARuleResponse,
+    SLARuleUpdate,
+)
 
 router = APIRouter()
 
@@ -22,15 +32,188 @@ router = APIRouter()
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(require_permissions("exceptions:read"))],
     summary="List all SLA policy rules",
-    description="Retrieves all configured Service Level Agreement thresholds and penalty rules from PostgreSQL.",
+    description="Retrieves configured Service Level Agreement thresholds by priority, transport mode, category, customer, and carrier.",
 )
 async def list_sla_rules(
+    priority: Optional[str] = Query(None),
+    fleet_type: Optional[str] = Query(None),
+    cargo_category: Optional[str] = Query(None),
+    carrier_code: Optional[str] = Query(None),
     session: AsyncSession = Depends(get_db_session),
 ) -> ApiResponse[List[SLARuleResponse]]:
-    rows = (await session.execute(select(SLARule).order_by(SLARule.created_at.desc()))).scalars().all()
+    stmt = select(SLARule)
+    if priority:
+        stmt = stmt.where(SLARule.priority == priority.upper())
+    if fleet_type:
+        stmt = stmt.where(SLARule.fleet_type == fleet_type)
+    if cargo_category:
+        stmt = stmt.where(SLARule.cargo_category == cargo_category)
+    if carrier_code:
+        stmt = stmt.where(SLARule.carrier_code == carrier_code)
+    rows = (await session.execute(stmt.order_by(SLARule.created_at.desc()))).scalars().all()
     return ApiResponse(
         success=True,
         data=[SLARuleResponse.model_validate(r) for r in rows],
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.get(
+    "/resolve",
+    response_model=ApiResponse[Optional[SLARuleResponse]],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_permissions("shipments:read"))],
+    summary="Resolve best matching SLA rule for shipment parameters",
+)
+async def resolve_sla_rule(
+    priority: str = Query("MEDIUM"),
+    fleet_type: str = Query("Ground"),
+    cargo_category: str = Query("Normal"),
+    carrier_code: Optional[str] = Query(None),
+    customer_tier: Optional[str] = Query(None),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[Optional[SLARuleResponse]]:
+    rows = (await session.execute(select(SLARule).where(SLARule.is_active.is_(True)))).scalars().all()
+    prio_u = priority.strip().upper()
+    mode_norm = normalize_selected_modes([fleet_type])[0] if fleet_type.lower() != "all" else "All"
+    cat_l = cargo_category.strip().lower()
+    cc_l = (carrier_code or "").strip().lower()
+    ct_l = (customer_tier or "").strip().lower()
+
+    best_rule = None
+    best_score = -1
+    for r in rows:
+        score = 0
+        if cc_l and (r.carrier_code or "").strip().lower() == cc_l:
+            score += 16
+        elif not r.carrier_code:
+            score += 2
+        if (r.priority or "").upper() == prio_u:
+            score += 8
+        if (r.fleet_type or "") == mode_norm or (r.modality or "") == mode_norm:
+            score += 4
+        elif (r.fleet_type or "All") == "All":
+            score += 1
+        if (r.cargo_category or "").strip().lower() == cat_l:
+            score += 4
+        if ct_l and (r.customer_tier or "").strip().lower() == ct_l:
+            score += 2
+        if score > best_score:
+            best_score = score
+            best_rule = r
+
+    return ApiResponse(
+        success=True,
+        data=SLARuleResponse.model_validate(best_rule) if best_rule else None,
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/extract-rag",
+    response_model=ApiResponse[SLARagExtractResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Extract SLA rules from an uploaded agreement using local RAG (qwen3-embedding:0.6b + gemma2:2b)",
+)
+async def extract_sla_via_rag(
+    file: UploadFile = File(...),
+    selected_modes: str = Form("Ground", description="Comma-separated transport modes: Ground, Air, Water"),
+    carrier_code: Optional[str] = Form(None),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[SLARagExtractResponse]:
+    content = await file.read()
+    modes = normalize_selected_modes([selected_modes])
+    rag = SLARagService(session)
+    result = await rag.extract_from_document(
+        filename=file.filename or "sla_agreement.txt",
+        content_bytes=content,
+        selected_modes=modes,
+        carrier_code=carrier_code,
+    )
+    return ApiResponse(
+        success=True,
+        data=SLARagExtractResponse(**result),
+        message=f"Extracted {len(result['rules'])} SLA condition(s) scoped to {', '.join(modes)}.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/ask-rag",
+    response_model=ApiResponse[SLARagAskResponse],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_permissions("exceptions:read"))],
+    summary="Ask natural-language questions against indexed SLA agreements",
+)
+async def ask_sla_rag(
+    payload: SLARagAskRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[SLARagAskResponse]:
+    rag = SLARagService(session)
+    res = await rag.ask_sla_question(
+        question=payload.question,
+        carrier_code=payload.carrier_code,
+        selected_modes=payload.selected_modes,
+    )
+    return ApiResponse(
+        success=True,
+        data=SLARagAskResponse(**res),
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/batch",
+    response_model=ApiResponse[List[SLARuleResponse]],
+    status_code=status.HTTP_201_CREATED,
+    summary="Batch-create SLA rules (e.g. during Carrier onboarding)",
+)
+async def batch_create_sla_rules(
+    payload: SLARuleBatchCreateRequest,
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[List[SLARuleResponse]]:
+    created: List[SLARule] = []
+    for item in payload.rules:
+        code = item.rule_code
+        existing = (
+            await session.execute(select(SLARule).where(SLARule.rule_code == code))
+        ).scalar_one_or_none()
+        if existing:
+            code = f"{code[:55]}-{uuid.uuid4().hex[:6].upper()}"
+        rule = SLARule(
+            rule_code=code,
+            name=item.name,
+            tier=item.tier,
+            modality=item.fleet_type if item.fleet_type in ("Ground", "Air", "Water") else item.modality,
+            priority=item.priority.upper(),
+            fleet_type=item.fleet_type,
+            cargo_category=item.cargo_category,
+            carrier_code=item.carrier_code,
+            carrier_name=item.carrier_name,
+            customer_tier=item.customer_tier,
+            customer_expectations=item.customer_expectations,
+            pickup_deadline_hours=item.pickup_deadline_hours,
+            delivery_deadline_hours=item.delivery_deadline_hours,
+            grace_period_minutes=item.grace_period_minutes,
+            delay_penalty_per_hour=item.delay_penalty_per_hour,
+            max_penalty_cap=item.max_penalty_cap,
+            target_compliance_pct=item.target_compliance_pct,
+            description=item.description,
+            source_document=item.source_document,
+            rag_extracted=item.rag_extracted,
+            is_active=item.is_active,
+        )
+        session.add(rule)
+        created.append(rule)
+    await session.commit()
+    for r in created:
+        await session.refresh(r)
+    return ApiResponse(
+        success=True,
+        data=[SLARuleResponse.model_validate(r) for r in created],
+        message=f"Saved {len(created)} SLA rule(s) successfully.",
         correlation_id=get_correlation_id(),
     )
 
@@ -59,7 +242,14 @@ async def create_sla_rule(
         rule_code=payload.rule_code,
         name=payload.name,
         tier=payload.tier,
-        modality=payload.modality,
+        modality=payload.fleet_type if payload.fleet_type in ("Ground", "Air", "Water") else payload.modality,
+        priority=payload.priority.upper(),
+        fleet_type=payload.fleet_type,
+        cargo_category=payload.cargo_category,
+        carrier_code=payload.carrier_code,
+        carrier_name=payload.carrier_name,
+        customer_tier=payload.customer_tier,
+        customer_expectations=payload.customer_expectations,
         pickup_deadline_hours=payload.pickup_deadline_hours,
         delivery_deadline_hours=payload.delivery_deadline_hours,
         grace_period_minutes=payload.grace_period_minutes,
@@ -67,6 +257,8 @@ async def create_sla_rule(
         max_penalty_cap=payload.max_penalty_cap,
         target_compliance_pct=payload.target_compliance_pct,
         description=payload.description,
+        source_document=payload.source_document,
+        rag_extracted=payload.rag_extracted,
         is_active=payload.is_active,
     )
     session.add(rule)

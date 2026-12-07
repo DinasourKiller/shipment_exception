@@ -4,7 +4,7 @@ Provides async client connectivity to local Ollama inference server (defaulting 
 with structured JSON generation and error isolation.
 """
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Union
 import httpx
 
 from app.config import get_settings
@@ -92,4 +92,44 @@ class OllamaClient:
             return None
         except Exception as err:
             logger.warning("Unexpected error during Ollama generation: %s", err)
+            return None
+
+    async def embed(
+        self,
+        inputs: Union[str, List[str]],
+        model: str = "qwen3-embedding:0.6b",
+    ) -> Optional[List[List[float]]]:
+        """Generate embedding vectors via Ollama /api/embed (defaulting to qwen3-embedding:0.6b)."""
+        texts = [inputs] if isinstance(inputs, str) else list(inputs)
+        if not texts:
+            return []
+
+        url = f"{self.base_url}/api/embed"
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+                res = await client.post(url, json={"model": model, "input": texts})
+                if res.status_code == 200:
+                    data = res.json()
+                    embs = data.get("embeddings")
+                    if isinstance(embs, list) and len(embs) == len(texts):
+                        return [[float(x) for x in vec] for vec in embs]
+                # Legacy Ollama fallback (/api/embeddings one-by-one)
+                if res.status_code == 404:
+                    vectors: List[List[float]] = []
+                    for t in texts:
+                        r2 = await client.post(
+                            f"{self.base_url}/api/embeddings",
+                            json={"model": model, "prompt": t},
+                        )
+                        if r2.status_code != 200:
+                            return None
+                        vec = r2.json().get("embedding")
+                        if not isinstance(vec, list):
+                            return None
+                        vectors.append([float(x) for x in vec])
+                    return vectors
+                logger.warning("Ollama embed returned status %s: %s", res.status_code, res.text)
+                return None
+        except Exception as err:
+            logger.warning("Ollama embed failed (%s): %s", model, err)
             return None

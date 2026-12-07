@@ -944,28 +944,53 @@ class ApiService {
     });
   }
 
-  async getSlaRules() {
-    return this.request('/sla-rules');
+  async getSlaRules(params = {}) {
+    return this.get('/sla-rules', params);
+  }
+
+  async resolveSlaRule(params = {}) {
+    return this.get('/sla-rules/resolve', params);
   }
 
   async createSlaRule(payload) {
-    return this.request('/sla-rules', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    return this.post('/sla-rules', payload);
+  }
+
+  async batchCreateSlaRules(rules) {
+    return this.post('/sla-rules/batch', { rules });
+  }
+
+  async extractSlaRag(file, selectedModes = ['Ground'], carrierCode = '') {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('selected_modes', Array.isArray(selectedModes) ? selectedModes.join(',') : String(selectedModes || 'Ground'));
+    if (carrierCode) {
+      formData.append('carrier_code', carrierCode);
+    }
+    try {
+      const res = await fetch(`${API_BASE}/sla-rules/extract-rag`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
+        body: formData,
+      });
+      const data = await res.json();
+      return { ok: res.ok, status: res.status, data };
+    } catch (err) {
+      return { ok: false, status: 0, error: err.message };
+    }
+  }
+
+  async askSlaRag(payload) {
+    return this.post('/sla-rules/ask-rag', payload);
   }
 
   async updateSlaRule(id, payload) {
-    return this.request(`/sla-rules/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    });
+    return this.patch(`/sla-rules/${id}`, payload);
   }
 
   async deleteSlaRule(id) {
-    return this.request(`/sla-rules/${id}`, {
-      method: 'DELETE',
-    });
+    return this.del(`/sla-rules/${id}`);
   }
 
   async getAllTrackingEvents(limit = 100) {

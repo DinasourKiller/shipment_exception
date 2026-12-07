@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
+import CarrierSlaRagBuilder from '../components/sla/CarrierSlaRagBuilder';
 
 export default function CarriersView() {
   const { showToast } = useToast();
@@ -81,6 +82,8 @@ export default function CarriersView() {
   const [createLoginOnOnboard, setCreateLoginOnOnboard] = useState(false);
   const [onboardTempPassword, setOnboardTempPassword] = useState('');
   const [submittingOnboard, setSubmittingOnboard] = useState(false);
+  const [slaDraftRules, setSlaDraftRules] = useState([]);
+  const [slaDocName, setSlaDocName] = useState('');
   const [creatingAccount, setCreatingAccount] = useState(false);
 
   const [accountForm, setAccountForm] = useState({
@@ -470,10 +473,46 @@ export default function CarriersView() {
         );
       }
 
+      if (slaDraftRules.length > 0) {
+        try {
+          const batchPayload = slaDraftRules.map((r) => ({
+            rule_code: r.rule_code,
+            name: r.name,
+            tier: r.customer_tier || 'Tier 1 Strategic',
+            modality: r.fleet_type,
+            priority: r.priority || 'MEDIUM',
+            fleet_type: r.fleet_type,
+            cargo_category: r.cargo_category || 'Normal',
+            carrier_code: code,
+            carrier_name: name,
+            customer_tier: r.customer_tier || 'Standard',
+            customer_expectations: r.customer_expectations || null,
+            pickup_deadline_hours: Number(r.pickup_deadline_hours) || 2,
+            delivery_deadline_hours: Number(r.delivery_deadline_hours) || 24,
+            grace_period_minutes: parseInt(r.grace_period_minutes, 10) || 30,
+            delay_penalty_per_hour: Number(r.delay_penalty_per_hour) || 0,
+            max_penalty_cap: Number(r.max_penalty_cap) || 10000,
+            target_compliance_pct: Number(r.target_compliance_pct) || 98,
+            description: r.description || null,
+            source_document: slaDocName || null,
+            rag_extracted: !!slaDocName,
+            is_active: true,
+          }));
+          const slaRes = await api.batchCreateSlaRules(batchPayload);
+          if (slaRes.ok) {
+            showToast(`Configured ${batchPayload.length} SLA commitment(s) for ${name}.`, 'success');
+          }
+        } catch {
+          showToast(`Carrier "${name}" saved, but SLA batch save failed.`, 'warning');
+        }
+      }
+
       await loadCarrierStats();
       setEditingCarrier(null);
       setCreateLoginOnOnboard(false);
       setOnboardTempPassword('');
+      setSlaDraftRules([]);
+      setSlaDocName('');
       setOnboardModalOpen(false);
       setOnboardForm(emptyOnboardForm);
     } catch (err) {
@@ -1636,6 +1675,15 @@ export default function CarriersView() {
               </div>
               {onboardErrors.carrier_types && <span style={{ fontSize: 11, color: '#DC2626', marginTop: 4, display: 'block' }}>{onboardErrors.carrier_types}</span>}
             </div>
+
+            <CarrierSlaRagBuilder
+              selectedModes={onboardForm.carrier_types}
+              carrierCode={onboardForm.code}
+              rules={slaDraftRules}
+              onChangeRules={setSlaDraftRules}
+              docName={slaDocName}
+              onChangeDocName={setSlaDocName}
+            />
 
             {!editingCarrier && (
               <div style={{ padding: '12px 14px', borderRadius: 10, background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 10 }}>

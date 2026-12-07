@@ -33,7 +33,8 @@ from app.core.logging import (
 )
 from app.core.middleware import CorrelationIdMiddleware, DenyByDefaultAuthMiddleware
 from app.core.rate_limit import RequestProtectionMiddleware
-from app.database.connection import check_database_health
+from app.database.connection import async_engine, check_database_health
+from app.modules.sla.models import ensure_sla_schema
 
 settings = get_settings()
 logger = get_logger("control_tower.main")
@@ -54,6 +55,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     db_healthy, db_detail = await check_database_health()
     if db_healthy:
         logger.info("Database connection established successfully.")
+        try:
+            await ensure_sla_schema(async_engine)
+        except Exception as schema_err:
+            logger.warning(f"SLA schema sync warning: {schema_err}")
     else:
         logger.warning(f"Database connection warning on startup: {db_detail}")
 
