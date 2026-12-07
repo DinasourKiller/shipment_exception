@@ -72,20 +72,37 @@ def extract_text_from_document(filename: str, content_bytes: bytes) -> str:
 
     if lower.endswith(".pdf") or content_bytes[:4] == b"%PDF":
         try:
-            import fitz  # PyMuPDF
+            import pdfplumber
 
-            with fitz.open(stream=content_bytes, filetype="pdf") as doc:
-                for page in doc:
-                    text_parts.append(page.get_text("text"))
+            with pdfplumber.open(io.BytesIO(content_bytes)) as pdf:
+                for page in pdf.pages:
+                    page_txt = page.extract_text() or ""
+                    if page_txt:
+                        text_parts.append(page_txt)
+                    for tbl in page.extract_tables() or []:
+                        for row in tbl:
+                            if row:
+                                cells = [re.sub(r"\s+", " ", str(c or "")).strip() for c in row]
+                                if any(cells):
+                                    text_parts.append(" | ".join(cells))
         except Exception:
+            pass
+        if not text_parts:
             try:
-                from pypdf import PdfReader
+                import fitz  # PyMuPDF
 
-                reader = PdfReader(io.BytesIO(content_bytes))
-                for page in reader.pages:
-                    text_parts.append(page.extract_text() or "")
-            except Exception as exc:
-                raise ValidationException(f"Unable to parse PDF document: {exc}")
+                with fitz.open(stream=content_bytes, filetype="pdf") as doc:
+                    for page in doc:
+                        text_parts.append(page.get_text("text"))
+            except Exception:
+                try:
+                    from pypdf import PdfReader
+
+                    reader = PdfReader(io.BytesIO(content_bytes))
+                    for page in reader.pages:
+                        text_parts.append(page.extract_text() or "")
+                except Exception as exc:
+                    raise ValidationException(f"Unable to parse PDF document: {exc}")
     elif lower.endswith(".docx"):
         try:
             with zipfile.ZipFile(io.BytesIO(content_bytes)) as zf:
@@ -180,6 +197,120 @@ def _normalize_category(raw: Optional[str]) -> str:
     if "frag" in low or "glass" in low:
         return "Fragile"
     return "Normal"
+
+
+def _extract_structured_table_rules(
+    text: str,
+    selected_modes: List[str],
+    carrier_code: Optional[str],
+    filename: str,
+) -> List[SLARagCandidate]:
+    """Parse section/table-structured SLA agreements deterministically (mode x category x priority)."""
+    tier_match = re.search(r"Customer\s+Tier\s*[:|]?\s*(Tier\s*1\s*Strategic|Enterprise|Standard)", text, re.IGNORECASE)
+    doc_tier = tier_match.group(1).strip() if tier_match else "Standard"
+    if doc_tier.lower() == "enterprise":
+        doc_tier = "Enterprise"
+    elif "tier 1" in doc_tier.lower():
+        doc_tier = "Tier 1 Strategic"
+    else:
+        doc_tier = "Standard"
+
+    prefix = (carrier_code or "SLA").upper().replace(" ", "-")[:10]
+    current_mode: Optional[str] = None
+    current_category = "Normal"
+    found: Dict[Tuple[str, str, str], SLARagCandidate] = {}
+
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines() if ln.strip()]
+    for idx, line in enumerate(lines):
+        low = line.lower()
+
+        # Detect mode section headers (e.g. "1. Ground (Road & Rail) Commitments")
+        if re.match(r"^(?:#+\s*)?\d+\.?\s+ground\b", low) or "ground (road" in low:
+            current_mode = "Ground"
+            continue
+        if re.match(r"^(?:#+\s*)?\d+\.?\s+air\b", low) or "air (air cargo)" in low:
+            current_mode = "Air"
+            continue
+        if re.match(r"^(?:#+\s*)?\d+\.?\s+water\b", low) or "water (ocean" in low:
+            current_mode = "Water"
+            continue
+        if re.match(r"^(?:#+\s*)?\d+\.?\s+(sla monitoring|sla violation|sla review|agreement approval)\b", low):
+            current_mode = None
+            continue
+
+        # Detect category headers (e.g. "1.1 Category: Cooling Chamber ..." or "Category: Normal")
+        if "category:" in low or re.match(r"^\d+\.\d+\s+category", low):
+            current_category = _normalize_category(line)
+            continue
+
+        if current_mode not in selected_modes:
+            continue
+
+        # Match priority row in piped table or multi-line text window
+        prio_m = re.match(r"^(CRITICAL|HIGH|MEDIUM|LOW)\b", line, re.IGNORECASE)
+        if not prio_m:
+            continue
+
+        prio = prio_m.group(1).upper()
+        # Combine current line with up to 4 following lines if non-piped OCR text wrapped across lines
+        window_parts = [line]
+        if "|" not in line:
+            for nxt in lines[idx + 1 : idx + 5]:
+                if re.match(r"^(CRITICAL|HIGH|MEDIUM|LOW)\b", nxt, re.IGNORECASE) or "category:" in nxt.lower() or re.match(r"^\d+\.", nxt):
+                    break
+                window_parts.append(nxt)
+        window = " ".join(window_parts)
+
+        # Extract numeric SLA metrics
+        hrs = re.findall(r"(\d+(?:\.\d+)?)\s*hours?\b", window, re.IGNORECASE)
+        mins = re.findall(r"(\d+)\s*min(?:ute)?s?\b", window, re.IGNORECASE)
+        pen_m = re.search(r"\$\s*([\d,]+(?:\.\d+)?)\s*/\s*hr", window, re.IGNORECASE)
+        cap_m = re.search(r"Cap\s*:\s*\$\s*([\d,]+(?:\.\d+)?)", window, re.IGNORECASE)
+        comp_m = re.search(r"(\d+(?:\.\d+)?)\s*%", window)
+
+        if len(hrs) < 2 and not mins and not pen_m:
+            continue
+
+        pickup_h = float(hrs[0]) if len(hrs) >= 1 else 2.0
+        delivery_h = float(hrs[1]) if len(hrs) >= 2 else 24.0
+        grace_m = int(mins[0]) if mins else 30
+        penalty = float(pen_m.group(1).replace(",", "")) if pen_m else 500.0
+        cap = float(cap_m.group(1).replace(",", "")) if cap_m else 10000.0
+        comp = float(comp_m.group(1)) if comp_m else 98.0
+
+        # Extract customer expectation text
+        expectation = None
+        if "|" in line:
+            parts = [p.strip() for p in line.split("|")]
+            if len(parts) >= 2 and parts[1]:
+                expectation = parts[1][:300]
+        if not expectation:
+            cleaned_exp = re.sub(r"^(CRITICAL|HIGH|MEDIUM|LOW)\s*", "", window, flags=re.IGNORECASE)
+            cleaned_exp = re.split(r"\b\d+(?:\.\d+)?\s*hours?\b", cleaned_exp, maxsplit=1)[0].strip(" |-")
+            if len(cleaned_exp) > 8:
+                expectation = cleaned_exp[:300]
+
+        key = (current_mode, current_category, prio)
+        if key not in found:
+            code = f"{prefix}-{current_mode[:3].upper()}-{prio[:3]}-{'CC' if current_category == 'Cooling Chamber' else 'NM'}-{uuid.uuid4().hex[:3].upper()}"
+            found[key] = SLARagCandidate(
+                rule_code=code,
+                name=f"{current_mode} {current_category} ({prio} Priority)",
+                priority=prio,
+                fleet_type=current_mode,
+                cargo_category=current_category,
+                customer_tier=doc_tier,
+                customer_expectations=expectation,
+                pickup_deadline_hours=pickup_h,
+                delivery_deadline_hours=delivery_h,
+                grace_period_minutes=grace_m,
+                delay_penalty_per_hour=penalty,
+                max_penalty_cap=cap,
+                target_compliance_pct=min(100.0, comp),
+                description=f"Extracted from {filename} ({current_mode} • {current_category} • {prio}).",
+            )
+
+    return list(found.values())
 
 
 def _heuristic_sla_fallback(
@@ -355,7 +486,21 @@ class SLARagService:
             except Exception as exc:
                 logger.warning("Failed parsing gemma2:2b SLA JSON: %s", exc)
 
-        if not extracted_rules:
+        table_rules = _extract_structured_table_rules(raw_text, modes, carrier_code, filename)
+
+        if table_rules:
+            # Merge: deterministic table rules provide exact multi-row fidelity; LLM supplements any extra rules
+            by_key: Dict[Tuple[str, str, str], SLARagCandidate] = {
+                (r.fleet_type, r.cargo_category, r.priority): r for r in table_rules
+            }
+            for r in extracted_rules:
+                k = (r.fleet_type, r.cargo_category, r.priority)
+                if k not in by_key:
+                    by_key[k] = r
+            extracted_rules = list(by_key.values())
+            if not llm_raw:
+                provider_used = f"{EMBEDDING_MODEL} + structured_table_rag"
+        elif not extracted_rules:
             provider_used = f"{EMBEDDING_MODEL} + heuristic_fallback"
             extracted_rules = _heuristic_sla_fallback(raw_text, modes, carrier_code)
 

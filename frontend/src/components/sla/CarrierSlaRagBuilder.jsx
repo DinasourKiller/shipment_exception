@@ -157,58 +157,58 @@ export default function CarrierSlaRagBuilder({
 
       {rules.length > 0 && (
         <div style={{ overflowX: 'auto', border: '1px solid #E2E8F0', borderRadius: 8, background: '#FFFFFF' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10.5 }}>
             <thead>
               <tr style={{ background: '#F1F5F9', color: '#475569', textAlign: 'left' }}>
-                <th style={{ padding: '6px 8px' }}>Priority</th>
-                <th style={{ padding: '6px 8px' }}>Fleet Mode</th>
-                <th style={{ padding: '6px 8px' }}>Category</th>
-                <th style={{ padding: '6px 8px' }}>Customer Tier</th>
-                <th style={{ padding: '6px 8px' }}>Pickup (h)</th>
-                <th style={{ padding: '6px 8px' }}>Delivery (h)</th>
-                <th style={{ padding: '6px 8px' }}>Grace (m)</th>
-                <th style={{ padding: '6px 8px' }}>Penalty ($/h)</th>
-                <th style={{ padding: '6px 8px' }}></th>
+                <th style={{ padding: '6px 6px' }}>Priority</th>
+                <th style={{ padding: '6px 6px' }}>Mode</th>
+                <th style={{ padding: '6px 6px' }}>Category</th>
+                <th style={{ padding: '6px 6px' }}>Tier</th>
+                <th style={{ padding: '6px 6px' }}>Pick(h)</th>
+                <th style={{ padding: '6px 6px' }}>Del(h)</th>
+                <th style={{ padding: '6px 6px' }}>Grace(m)</th>
+                <th style={{ padding: '6px 6px' }}>$/hr</th>
+                <th style={{ padding: '6px 4px' }}></th>
               </tr>
             </thead>
             <tbody>
               {rules.map((r, idx) => (
                 <tr key={r.rule_code || idx} style={{ borderTop: '1px solid #F1F5F9' }}>
-                  <td style={{ padding: '5px 6px' }}>
-                    <select value={r.priority} onChange={(e) => updateRow(idx, 'priority', e.target.value)} style={{ height: 26, fontSize: 11, borderRadius: 4, border: '1px solid #CBD5E1' }}>
+                  <td style={{ padding: '4px 5px' }}>
+                    <select value={r.priority} onChange={(e) => updateRow(idx, 'priority', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1' }}>
                       {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
                     </select>
                   </td>
-                  <td style={{ padding: '5px 6px' }}>
-                    <select value={r.fleet_type} onChange={(e) => updateRow(idx, 'fleet_type', e.target.value)} style={{ height: 26, fontSize: 11, borderRadius: 4, border: '1px solid #CBD5E1' }}>
+                  <td style={{ padding: '4px 5px' }}>
+                    <select value={r.fleet_type} onChange={(e) => updateRow(idx, 'fleet_type', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1' }}>
                       {modes.map((m) => <option key={m} value={m}>{m}</option>)}
                     </select>
                   </td>
-                  <td style={{ padding: '5px 6px' }}>
-                    <select value={r.cargo_category} onChange={(e) => updateRow(idx, 'cargo_category', e.target.value)} style={{ height: 26, fontSize: 11, borderRadius: 4, border: '1px solid #CBD5E1' }}>
+                  <td style={{ padding: '4px 5px' }}>
+                    <select value={r.cargo_category} onChange={(e) => updateRow(idx, 'cargo_category', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1', maxWidth: 112 }}>
                       {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                   </td>
-                  <td style={{ padding: '5px 6px' }}>
-                    <select value={r.customer_tier || 'Standard'} onChange={(e) => updateRow(idx, 'customer_tier', e.target.value)} style={{ height: 26, fontSize: 11, borderRadius: 4, border: '1px solid #CBD5E1' }}>
+                  <td style={{ padding: '4px 5px' }}>
+                    <select value={r.customer_tier || 'Standard'} onChange={(e) => updateRow(idx, 'customer_tier', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1', maxWidth: 96 }}>
                       {CUSTOMER_TIERS.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </td>
-                  <td style={{ padding: '5px 6px' }}>
-                    <input type="number" step="0.5" min="0" value={r.pickup_deadline_hours} onChange={(e) => updateRow(idx, 'pickup_deadline_hours', parseFloat(e.target.value) || 0)} style={{ width: 52, height: 26, fontSize: 11, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
+                  <td style={{ padding: '4px 5px' }}>
+                    <input type="number" step="0.5" min="0" value={r.pickup_deadline_hours} onChange={(e) => updateRow(idx, 'pickup_deadline_hours', parseFloat(e.target.value) || 0)} style={{ width: 42, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
                   </td>
-                  <td style={{ padding: '5px 6px' }}>
-                    <input type="number" step="0.5" min="0" value={r.delivery_deadline_hours} onChange={(e) => updateRow(idx, 'delivery_deadline_hours', parseFloat(e.target.value) || 0)} style={{ width: 56, height: 26, fontSize: 11, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
+                  <td style={{ padding: '4px 5px' }}>
+                    <input type="number" step="0.5" min="0" value={r.delivery_deadline_hours} onChange={(e) => updateRow(idx, 'delivery_deadline_hours', parseFloat(e.target.value) || 0)} style={{ width: 44, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
                   </td>
-                  <td style={{ padding: '5px 6px' }}>
-                    <input type="number" min="0" value={r.grace_period_minutes} onChange={(e) => updateRow(idx, 'grace_period_minutes', parseInt(e.target.value, 10) || 0)} style={{ width: 52, height: 26, fontSize: 11, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
+                  <td style={{ padding: '4px 5px' }}>
+                    <input type="number" min="0" value={r.grace_period_minutes} onChange={(e) => updateRow(idx, 'grace_period_minutes', parseInt(e.target.value, 10) || 0)} style={{ width: 42, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
                   </td>
-                  <td style={{ padding: '5px 6px' }}>
-                    <input type="number" min="0" value={r.delay_penalty_per_hour} onChange={(e) => updateRow(idx, 'delay_penalty_per_hour', parseFloat(e.target.value) || 0)} style={{ width: 62, height: 26, fontSize: 11, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
+                  <td style={{ padding: '4px 5px' }}>
+                    <input type="number" min="0" value={r.delay_penalty_per_hour} onChange={(e) => updateRow(idx, 'delay_penalty_per_hour', parseFloat(e.target.value) || 0)} style={{ width: 52, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
                   </td>
-                  <td style={{ padding: '5px 6px' }}>
+                  <td style={{ padding: '4px 4px' }}>
                     <button type="button" onClick={() => removeRow(idx)} style={{ background: 'none', border: 'none', color: '#DC2626', cursor: 'pointer', padding: 2 }} title="Remove SLA row">
-                      <Trash2 size={13} />
+                      <Trash2 size={12} />
                     </button>
                   </td>
                 </tr>
