@@ -302,6 +302,8 @@ export default function CarriersView() {
               email: r.plate_number || '',
               carrier_types: (r.category || 'Ground').split(',').map((s) => s.trim()),
               corridors: storedRating ? '' : (r.current_location || ''),
+              backendHasLogin: r.has_login === true,
+              backendLoginActive: r.login_active === true,
             };
           });
       }
@@ -336,12 +338,13 @@ export default function CarriersView() {
             (c.name && u.full_name?.toLowerCase().startsWith(`${c.name.toLowerCase()} (`)) ||
             (c.name && u.full_name?.toLowerCase() === c.name.toLowerCase())
         );
-        const loginActive = matchedUser ? matchedUser.is_active !== false : false;
-        const effectiveStatus = matchedUser && matchedUser.is_active === false ? 'Deactivated' : c.status;
+        const hasLogin = matchedUser ? true : !!c.backendHasLogin;
+        const loginActive = matchedUser ? matchedUser.is_active !== false : !!c.backendLoginActive;
+        const effectiveStatus = hasLogin && !loginActive ? 'Deactivated' : c.status;
         return {
           ...c,
           status: effectiveStatus,
-          hasLogin: !!matchedUser,
+          hasLogin,
           loginActive,
           loginEmail: matchedUser?.email || c.email || '',
         };

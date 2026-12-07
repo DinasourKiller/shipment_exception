@@ -49,5 +49,7 @@ class FleetResourceResponse(BaseModel):
     status: str
     current_location: Optional[str] = None
     assigned_driver: Optional[str] = None
+    has_login: Optional[bool] = None
+    login_active: Optional[bool] = None
     created_at: datetime
     updated_at: datetime

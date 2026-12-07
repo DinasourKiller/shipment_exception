@@ -60,9 +60,30 @@ async def list_resources(
                 r.resource_code if r.type == "Carrier" else None,
             )
         ]
+    user_rows = []
+    if any(r.type == "Carrier" for r in rows):
+        user_rows = (await session.execute(select(User.email, User.full_name, User.is_active))).all()
+
+    response_items: List[FleetResourceResponse] = []
+    for r in rows:
+        item = FleetResourceResponse.model_validate(r)
+        if r.type == "Carrier":
+            c_email = (r.plate_number or "").strip().lower()
+            c_name = (r.carrier_name or r.model or "").strip().lower()
+            matched = None
+            for u_email, u_name, u_active in user_rows:
+                ue = (u_email or "").strip().lower()
+                un = (u_name or "").strip().lower()
+                if (c_email and ue == c_email) or (c_name and (un == c_name or un.startswith(f"{c_name} ("))):
+                    matched = (u_email, u_active)
+                    break
+            item.has_login = matched is not None
+            item.login_active = bool(matched[1]) if matched else False
+        response_items.append(item)
+
     return ApiResponse(
         success=True,
-        data=[FleetResourceResponse.model_validate(r) for r in rows],
+        data=response_items,
         correlation_id=get_correlation_id(),
     )
 
