@@ -83,6 +83,8 @@ export default function CarriersView() {
   const [onboardTempPassword, setOnboardTempPassword] = useState('');
   const [submittingOnboard, setSubmittingOnboard] = useState(false);
   const [slaDraftRules, setSlaDraftRules] = useState([]);
+  const [deletedSlaRuleIds, setDeletedSlaRuleIds] = useState([]);
+  const [loadingCarrierSla, setLoadingCarrierSla] = useState(false);
   const [slaDocName, setSlaDocName] = useState('');
   const [creatingAccount, setCreatingAccount] = useState(false);
 
@@ -473,37 +475,70 @@ export default function CarriersView() {
         );
       }
 
-      if (slaDraftRules.length > 0) {
+      if (deletedSlaRuleIds.length > 0 || slaDraftRules.length > 0) {
         try {
-          const batchPayload = slaDraftRules.map((r) => ({
-            rule_code: r.rule_code,
-            name: r.name,
-            tier: r.customer_tier || 'Tier 1 Strategic',
-            modality: r.fleet_type,
-            priority: r.priority || 'MEDIUM',
-            fleet_type: r.fleet_type,
-            cargo_category: r.cargo_category || 'Normal',
-            carrier_code: code,
-            carrier_name: name,
-            customer_tier: r.customer_tier || 'Standard',
-            customer_expectations: r.customer_expectations || null,
-            pickup_deadline_hours: Number(r.pickup_deadline_hours) || 2,
-            delivery_deadline_hours: Number(r.delivery_deadline_hours) || 24,
-            grace_period_minutes: parseInt(r.grace_period_minutes, 10) || 30,
-            delay_penalty_per_hour: Number(r.delay_penalty_per_hour) || 0,
-            max_penalty_cap: Number(r.max_penalty_cap) || 10000,
-            target_compliance_pct: Number(r.target_compliance_pct) || 98,
-            description: r.description || null,
-            source_document: slaDocName || null,
-            rag_extracted: !!slaDocName,
-            is_active: true,
-          }));
-          const slaRes = await api.batchCreateSlaRules(batchPayload);
-          if (slaRes.ok) {
-            showToast(`Configured ${batchPayload.length} SLA commitment(s) for ${name}.`, 'success');
+          for (const delId of deletedSlaRuleIds) {
+            await api.deleteSlaRule(delId);
+          }
+
+          const existingRules = slaDraftRules.filter((r) => !!r.dbId);
+          const newRules = slaDraftRules.filter((r) => !r.dbId);
+
+          for (const r of existingRules) {
+            await api.updateSlaRule(r.dbId, {
+              name: r.name,
+              tier: r.customer_tier || 'Tier 1 Strategic',
+              modality: r.fleet_type,
+              priority: r.priority || 'MEDIUM',
+              fleet_type: r.fleet_type,
+              cargo_category: r.cargo_category || 'Normal',
+              carrier_code: code,
+              carrier_name: name,
+              customer_tier: r.customer_tier || 'Standard',
+              customer_expectations: r.customer_expectations || null,
+              pickup_deadline_hours: Number(r.pickup_deadline_hours) || 2,
+              delivery_deadline_hours: Number(r.delivery_deadline_hours) || 24,
+              grace_period_minutes: parseInt(r.grace_period_minutes, 10) || 30,
+              delay_penalty_per_hour: Number(r.delay_penalty_per_hour) || 0,
+              max_penalty_cap: Number(r.max_penalty_cap) || 10000,
+              target_compliance_pct: Number(r.target_compliance_pct) || 98,
+              description: r.description || null,
+            });
+          }
+
+          if (newRules.length > 0) {
+            const batchPayload = newRules.map((r) => ({
+              rule_code: r.rule_code,
+              name: r.name,
+              tier: r.customer_tier || 'Tier 1 Strategic',
+              modality: r.fleet_type,
+              priority: r.priority || 'MEDIUM',
+              fleet_type: r.fleet_type,
+              cargo_category: r.cargo_category || 'Normal',
+              carrier_code: code,
+              carrier_name: name,
+              customer_tier: r.customer_tier || 'Standard',
+              customer_expectations: r.customer_expectations || null,
+              pickup_deadline_hours: Number(r.pickup_deadline_hours) || 2,
+              delivery_deadline_hours: Number(r.delivery_deadline_hours) || 24,
+              grace_period_minutes: parseInt(r.grace_period_minutes, 10) || 30,
+              delay_penalty_per_hour: Number(r.delay_penalty_per_hour) || 0,
+              max_penalty_cap: Number(r.max_penalty_cap) || 10000,
+              target_compliance_pct: Number(r.target_compliance_pct) || 98,
+              description: r.description || null,
+              source_document: slaDocName || null,
+              rag_extracted: !!slaDocName,
+              is_active: true,
+            }));
+            const slaRes = await api.batchCreateSlaRules(batchPayload);
+            if (slaRes.ok) {
+              showToast(`Configured ${batchPayload.length} new SLA commitment(s) for ${name}.`, 'success');
+            }
+          } else if (existingRules.length > 0 || deletedSlaRuleIds.length > 0) {
+            showToast(`Updated SLA commitments for ${name}.`, 'success');
           }
         } catch {
-          showToast(`Carrier "${name}" saved, but SLA batch save failed.`, 'warning');
+          showToast(`Carrier "${name}" saved, but SLA sync encountered an issue.`, 'warning');
         }
       }
 
@@ -512,6 +547,7 @@ export default function CarriersView() {
       setCreateLoginOnOnboard(false);
       setOnboardTempPassword('');
       setSlaDraftRules([]);
+      setDeletedSlaRuleIds([]);
       setSlaDocName('');
       setOnboardModalOpen(false);
       setOnboardForm(emptyOnboardForm);
@@ -522,9 +558,12 @@ export default function CarriersView() {
     }
   };
 
-  const handleOpenEditCarrier = (carrier) => {
+  const handleOpenEditCarrier = async (carrier) => {
     setEditingCarrier(carrier);
     setOnboardErrors({});
+    setSlaDraftRules([]);
+    setDeletedSlaRuleIds([]);
+    setSlaDocName('');
     setOnboardForm({
       name: carrier.name || '',
       code: carrier.code || '',
@@ -537,6 +576,41 @@ export default function CarriersView() {
       corridors: carrier.corridors || '',
     });
     setOnboardModalOpen(true);
+
+    if (carrier.code) {
+      setLoadingCarrierSla(true);
+      try {
+        const res = await api.getSlaRules({ carrier_code: carrier.code });
+        if (res.ok && Array.isArray(res.data?.data)) {
+          const mapped = res.data.data.map((r) => ({
+            dbId: r.id,
+            rule_code: r.rule_code,
+            name: r.name,
+            priority: r.priority || 'MEDIUM',
+            fleet_type: r.fleet_type || r.modality || 'Ground',
+            cargo_category: r.cargo_category || 'Normal',
+            customer_tier: r.customer_tier || 'Standard',
+            customer_expectations: r.customer_expectations || '',
+            pickup_deadline_hours: r.pickup_deadline_hours,
+            delivery_deadline_hours: r.delivery_deadline_hours,
+            grace_period_minutes: r.grace_period_minutes,
+            delay_penalty_per_hour: r.delay_penalty_per_hour,
+            max_penalty_cap: r.max_penalty_cap,
+            target_compliance_pct: r.target_compliance_pct,
+            description: r.description || '',
+            source_document: r.source_document || '',
+            rag_extracted: !!r.rag_extracted,
+          }));
+          setSlaDraftRules(mapped);
+          const firstDoc = mapped.find((m) => m.source_document)?.source_document || '';
+          setSlaDocName(firstDoc);
+        }
+      } catch (e) {
+        console.warn('Could not load carrier SLA rules:', e);
+      } finally {
+        setLoadingCarrierSla(false);
+      }
+    }
   };
 
   const handleDeleteCarrier = async (carrier) => {
@@ -841,6 +915,9 @@ export default function CarriersView() {
                 setOnboardErrors({});
                 setCreateLoginOnOnboard(false);
                 setOnboardTempPassword('');
+                setSlaDraftRules([]);
+                setDeletedSlaRuleIds([]);
+                setSlaDocName('');
                 setOnboardModalOpen(true);
               }}
               style={{
@@ -1683,6 +1760,8 @@ export default function CarriersView() {
               onChangeRules={setSlaDraftRules}
               docName={slaDocName}
               onChangeDocName={setSlaDocName}
+              loading={loadingCarrierSla}
+              onDeleteExistingId={(id) => setDeletedSlaRuleIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
             />
 
             {!editingCarrier && (

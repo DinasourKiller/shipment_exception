@@ -14,6 +14,8 @@ export default function CarrierSlaRagBuilder({
   onChangeRules,
   docName = '',
   onChangeDocName,
+  loading = false,
+  onDeleteExistingId,
 }) {
   const { showToast } = useToast();
   const [extracting, setExtracting] = useState(false);
@@ -79,6 +81,10 @@ export default function CarrierSlaRagBuilder({
   };
 
   const removeRow = (idx) => {
+    const target = rules[idx];
+    if (target?.dbId && onDeleteExistingId) {
+      onDeleteExistingId(target.dbId);
+    }
     onChangeRules(rules.filter((_, i) => i !== idx));
   };
 
@@ -145,6 +151,12 @@ export default function CarrierSlaRagBuilder({
           </button>
         </div>
       </div>
+
+      {loading && (
+        <div style={{ fontSize: 11.5, color: '#64748B', padding: '4px 0' }}>
+          Loading SLA rules associated with this carrier...
+        </div>
+      )}
 
       {ragMeta && (
         <div style={{ fontSize: 11, color: '#166534', background: '#ECFDF5', border: '1px solid #BBF7D0', borderRadius: 8, padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 6 }}>
