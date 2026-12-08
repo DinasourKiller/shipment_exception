@@ -13,143 +13,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 from app.config import get_settings
 from app.core.permissions import require_permissions, require_roles
 from app.integrations.mendix.schemas import (
-    MendixAddressModel,
-    MendixCargoItemModel,
-    MendixCarrierModel,
     MendixExceptionSyncRequest,
-    MendixMilestoneModel,
-    MendixPartyModel,
     MendixShipmentListResponse,
     MendixShipmentPayload,
 )
 
 sandbox_router = APIRouter(prefix="/mock/mendix", tags=["Mendix Sandbox"])
 
-# Seed data for sandbox
-MOCK_SHIPMENTS: Dict[str, MendixShipmentPayload] = {
-    "MDX-SHP-1001": MendixShipmentPayload(
-        mendixId="MDX-SHP-1001",
-        orderNumber="ORD-2026-001",
-        trackingNumber="1Z9999999999999999",
-        statusCode="IN_TRANSIT",
-        transportType="ROAD",
-        carrier=MendixCarrierModel(code="APEX", name="Apex Logistics"),
-        shipper=MendixPartyModel(
-            partyId="PTY-SHIP-01",
-            companyName="Acme Industrial Corp",
-            contactPerson="Alice Brown",
-            phone="+1-555-1234",
-            email="shipping@acmeindustrial.com",
-            address=MendixAddressModel(
-                street="100 Factory Lane",
-                city="Chicago",
-                state="IL",
-                postalCode="60601",
-                countryCode="USA",
-                lat=41.8781,
-                lng=-87.6298,
-            ),
-        ),
-        consignee=MendixPartyModel(
-            partyId="PTY-CONS-01",
-            companyName="Global Retail Warehouse",
-            contactPerson="Bob Johnson",
-            phone="+1-555-5678",
-            email="receiving@globalretail.com",
-            address=MendixAddressModel(
-                street="500 Distribution Blvd",
-                city="Dallas",
-                state="TX",
-                postalCode="75201",
-                countryCode="USA",
-                lat=32.7767,
-                lng=-96.7970,
-            ),
-        ),
-        cargoItems=[
-            MendixCargoItemModel(
-                itemSku="SKU-ELEC-409",
-                itemDescription="High-precision sensor arrays",
-                quantity=20,
-                weightKg=450.5,
-                volumeCbm=2.8,
-                declaredValue=85000.0,
-                currency="USD",
-            )
-        ],
-        milestones=[
-            MendixMilestoneModel(
-                id="MS-01",
-                code="PICKUP_COMPLETED",
-                description="Departed Shipper Dock",
-                location="Chicago, IL",
-                targetTime="2026-11-19T06:00:00Z",
-                completedTime="2026-11-19T06:15:00Z",
-                status="COMPLETED",
-            ),
-            MendixMilestoneModel(
-                id="MS-02",
-                code="HUB_TRANSIT",
-                description="Arrived Transit Hub",
-                location="St. Louis, MO",
-                targetTime="2026-11-19T14:00:00Z",
-                completedTime=None,
-                status="IN_PROGRESS",
-            ),
-        ],
-        plannedDeparture="2026-11-19T06:00:00Z",
-        actualDeparture="2026-11-19T06:15:00Z",
-        expectedDelivery="2026-11-20T18:00:00Z",
-        customAttributes={"priority": "HIGH", "temperatureControl": False},
-    ),
-    "MDX-SHP-1002": MendixShipmentPayload(
-        mendixId="MDX-SHP-1002",
-        orderNumber="ORD-2026-002",
-        trackingNumber="TRACK-AIR-9921",
-        statusCode="DELAYED",
-        transportType="AIR",
-        carrier=MendixCarrierModel(code="SKYCARGO", name="Skyward Air Cargo"),
-        shipper=MendixPartyModel(
-            companyName="BioPharma Labs",
-            contactPerson="Dr. Alan Grant",
-            phone="+1-555-4321",
-            email="dispatch@biopharma.org",
-            address=MendixAddressModel(
-                street="88 Biotech Way",
-                city="Boston",
-                state="MA",
-                postalCode="02115",
-                countryCode="USA",
-            ),
-        ),
-        consignee=MendixPartyModel(
-            companyName="St. Jude Medical Center",
-            contactPerson="Dr. Ellie Sattler",
-            phone="+1-555-8765",
-            email="pharmacy@stjude.org",
-            address=MendixAddressModel(
-                street="12 Medical Plaza",
-                city="Atlanta",
-                state="GA",
-                postalCode="30303",
-                countryCode="USA",
-            ),
-        ),
-        cargoItems=[
-            MendixCargoItemModel(
-                itemSku="MED-VACC-001",
-                itemDescription="Temperature-controlled vaccines",
-                quantity=5,
-                weightKg=50.0,
-                volumeCbm=0.5,
-                declaredValue=250000.0,
-                currency="USD",
-            )
-        ],
-        expectedDelivery="2026-11-19T22:00:00Z",
-        customAttributes={"priority": "CRITICAL", "temperatureControlled": True, "targetTempC": 4.0},
-    ),
-}
+MOCK_SHIPMENTS: Dict[str, MendixShipmentPayload] = {}
 
 
 def _make_mendix_or_perm_dep(permission: str):
