@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   Flame,
-  ArrowLeft,
   Palette,
   FolderOpen,
   ChevronRight,
@@ -19,7 +18,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import DesignSelectorModal from '../common/DesignSelectorModal';
 
-export default function Header({ currentView, onNavigate, canGoBack = false, onBack }) {
+export default function Header({ currentView, onNavigate }) {
   const { showToast } = useToast();
   const { user } = useAuth();
   const themeStorageKey = user?.email ? `BRIDGES_THEME_${user.email.toLowerCase()}` : 'BRIDGES_THEME';
@@ -323,55 +322,29 @@ export default function Header({ currentView, onNavigate, canGoBack = false, onB
 
   return (
     <header className="app-topbar">
-      {/* Topbar Left: Back Button (>1 nav depth) or Directory Breadcrumb + Page Title */}
+      {/* Topbar Left: Directory Breadcrumb + Page Title */}
       <div className="topbar-left" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        {canGoBack && onBack ? (
-          <button
-            type="button"
-            onClick={onBack}
-            title="Go back to previous page"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              height: 30,
-              padding: '0 11px',
-              borderRadius: 9999,
-              border: '1px solid #CBD5E1',
-              background: '#FFFFFF',
-              color: '#0F172A',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <ArrowLeft size={14} />
-            <span>Back</span>
-          </button>
-        ) : (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              height: 28,
-              padding: '0 10px',
-              borderRadius: 9999,
-              border: '1px solid #E2E8F0',
-              background: '#F8FAFC',
-              color: '#475569',
-              fontSize: 11.5,
-              fontWeight: 600,
-              flexShrink: 0,
-            }}
-            title={`Current Directory: ${dirCrumb.section} / ${dirCrumb.page}`}
-          >
-            <FolderOpen size={13} color="#64748B" />
-            <span>{dirCrumb.section}</span>
-            <ChevronRight size={12} color="#94A3B8" />
-          </span>
-        )}
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            height: 28,
+            padding: '0 10px',
+            borderRadius: 9999,
+            border: '1px solid #E2E8F0',
+            background: '#F8FAFC',
+            color: '#475569',
+            fontSize: 11.5,
+            fontWeight: 600,
+            flexShrink: 0,
+          }}
+          title={`Current Directory: ${dirCrumb.section} / ${dirCrumb.page}`}
+        >
+          <FolderOpen size={13} color="#64748B" />
+          <span>{dirCrumb.section}</span>
+          <ChevronRight size={12} color="#94A3B8" />
+        </span>
         <h1 className="topbar-page-title">{getPageTitle()}</h1>
       </div>
 

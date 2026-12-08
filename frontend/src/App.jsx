@@ -155,28 +155,7 @@ function AppContent() {
       ? nextView
       : (user?.defaultRoute && allowedViews.has(user.defaultRoute) ? user.defaultRoute : null);
     if (!target || target === currentView) return;
-    setViewHistory((prev) => [...prev.slice(-19), currentView]);
     setCurrentView(target);
-  };
-
-  const defaultHomeView = user?.defaultRoute && allowedViews.has(user.defaultRoute)
-    ? user.defaultRoute
-    : 'dashboard';
-  const canGoBack = viewHistory.length > 1;
-
-  const handleBack = () => {
-    if (viewHistory.length > 0) {
-      const nextHistory = [...viewHistory];
-      const prevView = nextHistory.pop();
-      setViewHistory(nextHistory);
-      if (prevView && allowedViews.has(prevView)) {
-        setCurrentView(prevView);
-        return;
-      }
-    }
-    if (currentView !== defaultHomeView) {
-      setCurrentView(defaultHomeView);
-    }
   };
 
   const renderActiveView = () => {
@@ -358,7 +337,7 @@ function AppContent() {
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
       />
       <div className="app-main-wrapper" style={{ flex: 1, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', boxSizing: 'border-box' }}>
-        <Header currentView={currentView} onNavigate={handleGuardedNavigate} canGoBack={canGoBack} onBack={handleBack} />
+        <Header currentView={currentView} onNavigate={handleGuardedNavigate} />
         <main className="page-content app-main-content" style={{ flex: 1, minWidth: 0, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)', boxSizing: 'border-box' }}>
           <ErrorBoundary key={getErrorBoundaryKey(currentView)} onReset={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}>
             <div className="view-transition-wrap" style={{ flex: 1, minHeight: '100%', width: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
