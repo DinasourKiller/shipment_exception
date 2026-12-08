@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { FolderOpen, ChevronRight } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import Sidebar from './components/layout/Sidebar';
@@ -328,6 +329,66 @@ function AppContent() {
     return view;
   };
 
+  const getPageDirectory = (v) => {
+    const view = v || 'dashboard';
+    const labels = {
+      dashboard: ['Workspace', 'Control Tower Overview'],
+      analyst_dashboard: ['Workspace', 'Control Tower Overview'],
+      carrier_dashboard: ['Workspace', 'Carrier Overview'],
+      warehouse_dashboard: ['Workspace', 'Warehouse Overview'],
+      warehouse: ['Workspace', 'Warehouse Hub'],
+      cs_dashboard: ['Workspace', 'Customer Service Overview'],
+      customer_home: ['Workspace', 'Customer Portal'],
+      shipments: ['Operations', 'Shipments'],
+      analyst_shipments: ['Operations', 'Shipments'],
+      carrier_shipments: ['Operations', 'My Shipments'],
+      warehouse_shipments: ['Operations', 'Inbound Shipments'],
+      cs_shipments: ['Operations', 'Shipments'],
+      exceptions: ['Operations', 'Exception Queue'],
+      analyst_queue: ['Operations', 'Exception Queue'],
+      cs_queue: ['Operations', 'Exception Queue'],
+      recovery: ['Operations', 'Recovery Requests'],
+      analyst_recoveries: ['Operations', 'Recovery Requests'],
+      carrier_requests: ['Operations', 'Assignment Requests'],
+      carrier_disruptions: ['Operations', 'Disruption Reporting'],
+      investigation: ['Operations', 'Investigation'],
+      analyst_investigation: ['Operations', 'Investigation'],
+      war_room: ['Operations', 'War Room'],
+      analyst_war_room: ['Operations', 'War Room'],
+      carriers: ['Governance', 'Carrier Management'],
+      analyst_carriers: ['Governance', 'Carrier Management'],
+      users: ['Governance', 'User & Access'],
+      audit: ['Governance', 'Audit Log'],
+      carrier_history: ['Governance', 'Activity History'],
+      warehouse_history: ['Governance', 'Activity History'],
+      cs_history: ['Governance', 'Communication History'],
+      customer_history: ['Governance', 'Order History'],
+      analytics: ['Intelligence', 'Analytics & Reports'],
+      diagnostics: ['System', 'Diagnostics'],
+      sla_rules: ['Configuration', 'SLA & Rules'],
+      notifications_config: ['Configuration', 'Email & Notifications'],
+      ai_config: ['Configuration', 'AI & Approvals'],
+      database_config: ['Configuration', 'Database Config'],
+      carrier_vehicles: ['Fleet Resources', 'Vehicle Management'],
+      carrier_drivers: ['Fleet Resources', 'Driver Management'],
+      resources: ['Fleet Resources', 'Fleet Resources'],
+      carrier_gps: ['Telemetry', 'Live GPS Tracking'],
+      geofences: ['Telemetry', 'Corridor Geofences'],
+      tracking: ['Telemetry', 'Corridor Tracking'],
+      analyst_tracking: ['Telemetry', 'Corridor Tracking'],
+      analyst_events: ['Telemetry', 'Tracking Events'],
+      cust_ai_assistant: ['AI Assistant', 'AI Self-Service Assistant'],
+      cs_ai_assistant: ['AI Assistant', 'AI Assistant'],
+      customer_track: ['Customer Portal', 'Track Shipment'],
+      customer_notifications: ['Customer Portal', 'Notifications'],
+      customer_support: ['Customer Portal', 'Contact Support'],
+      cust_queries: ['Customer Portal', 'My Support Queries'],
+    };
+    return labels[view] || ['Operations', view.replace(/_/g, ' ')];
+  };
+
+  const [dirSection, dirPage] = getPageDirectory(currentView);
+
   return (
     <div className={`app-layout ${isSidebarCollapsed ? 'sidebar-is-collapsed' : ''}`} style={{ height: '100%', width: '100%', display: 'flex', overflow: 'hidden', boxSizing: 'border-box' }}>
       <Sidebar
@@ -339,6 +400,12 @@ function AppContent() {
       <div className="app-main-wrapper" style={{ flex: 1, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', boxSizing: 'border-box' }}>
         <Header currentView={currentView} onNavigate={handleGuardedNavigate} />
         <main className="page-content app-main-content" style={{ flex: 1, minWidth: 0, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)', boxSizing: 'border-box' }}>
+          <div style={{ padding: '14px 24px 0', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#64748B', fontWeight: 600 }}>
+            <FolderOpen size={13} color="#64748B" />
+            <span>{dirSection}</span>
+            <ChevronRight size={13} color="#94A3B8" />
+            <span style={{ color: '#0F172A', fontWeight: 700 }}>{dirPage}</span>
+          </div>
           <ErrorBoundary key={getErrorBoundaryKey(currentView)} onReset={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}>
             <div className="view-transition-wrap" style={{ flex: 1, minHeight: '100%', width: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
               <Suspense fallback={<RouteLoadingFallback />}>

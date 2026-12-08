@@ -10,8 +10,6 @@ import {
   AlertTriangle,
   Flame,
   Palette,
-  FolderOpen,
-  ChevronRight,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -286,65 +284,10 @@ export default function Header({ currentView, onNavigate }) {
     }
   };
 
-  const getDirectoryCrumb = () => {
-    const v = currentView || 'dashboard';
-    if (['sla_rules', 'notifications_config', 'ai_config', 'database_config'].includes(v)) {
-      return { section: 'Configuration', page: getPageTitle() };
-    }
-    if (['users', 'carriers', 'audit', 'diagnostics'].includes(v)) {
-      return { section: 'Governance', page: getPageTitle() };
-    }
-    if (['analytics'].includes(v)) {
-      return { section: 'Intelligence', page: getPageTitle() };
-    }
-    if (['carrier_vehicles', 'carrier_drivers', 'resources'].includes(v)) {
-      return { section: 'Fleet Resources', page: getPageTitle() };
-    }
-    if (['carrier_gps', 'geofences', 'tracking', 'analyst_tracking', 'analyst_events'].includes(v)) {
-      return { section: 'Telemetry', page: getPageTitle() };
-    }
-    if (['cust_ai_assistant', 'cs_ai_assistant', 'ai_copilot'].includes(v)) {
-      return { section: 'AI Assistant', page: getPageTitle() };
-    }
-    if (v.includes('dashboard') || v === 'customer_home' || v === 'warehouse') {
-      return { section: 'Workspace', page: getPageTitle() };
-    }
-    if (v.startsWith('customer_') || v.startsWith('cust_')) {
-      return { section: 'Customer Portal', page: getPageTitle() };
-    }
-    if (v.startsWith('warehouse_')) {
-      return { section: 'Warehouse Hub', page: getPageTitle() };
-    }
-    return { section: 'Operations', page: getPageTitle() };
-  };
-
-  const dirCrumb = getDirectoryCrumb();
-
   return (
     <header className="app-topbar">
-      {/* Topbar Left: Directory Breadcrumb + Page Title */}
+      {/* Topbar Left: Page Title */}
       <div className="topbar-left" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 5,
-            height: 28,
-            padding: '0 10px',
-            borderRadius: 9999,
-            border: '1px solid #E2E8F0',
-            background: '#F8FAFC',
-            color: '#475569',
-            fontSize: 11.5,
-            fontWeight: 600,
-            flexShrink: 0,
-          }}
-          title={`Current Directory: ${dirCrumb.section} / ${dirCrumb.page}`}
-        >
-          <FolderOpen size={13} color="#64748B" />
-          <span>{dirCrumb.section}</span>
-          <ChevronRight size={12} color="#94A3B8" />
-        </span>
         <h1 className="topbar-page-title">{getPageTitle()}</h1>
       </div>
 
