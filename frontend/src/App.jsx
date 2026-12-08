@@ -162,7 +162,7 @@ function AppContent() {
   const defaultHomeView = user?.defaultRoute && allowedViews.has(user.defaultRoute)
     ? user.defaultRoute
     : 'dashboard';
-  const canGoBack = viewHistory.length > 0 || currentView !== defaultHomeView;
+  const canGoBack = viewHistory.length > 1;
 
   const handleBack = () => {
     if (viewHistory.length > 0) {
