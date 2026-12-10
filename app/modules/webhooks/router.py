@@ -122,6 +122,66 @@ async def ingest_carrier_webhook(
     )
 
 
+@router.post(
+    "/dynamic/{connector_slug}",
+    response_model=ApiResponse[WebhookConversionResult],
+    status_code=status.HTTP_200_OK,
+    summary="Dynamic Connector Webhook Endpoint",
+)
+async def ingest_dynamic_connector_webhook(
+    connector_slug: str,
+    payload: Dict[str, Any],
+    session: AsyncSession = Depends(get_db_session),
+    service: WebhookService = Depends(get_webhook_service),
+) -> ApiResponse[WebhookConversionResult]:
+    """Ingests any external JSON payload using the connector's saved field mappings."""
+    from fastapi import HTTPException
+    from datetime import datetime, timezone
+    from app.modules.integrations_config.mapper import DynamicPayloadMapper
+    from app.modules.integrations_config.schemas import FieldMappingPayload
+    from app.modules.integrations_config.service import DynamicConfigService
+
+    cfg_svc = DynamicConfigService(session)
+    conn = await cfg_svc.get_connector_by_slug(connector_slug)
+    if not conn or not conn.is_active:
+        raise HTTPException(status_code=404, detail=f"Active connector '{connector_slug}' not found.")
+
+    is_telemetry = conn.connector_type == "IOT_TELEMETRY"
+    target_entity = "TELEMETRY" if is_telemetry else "SHIPMENT"
+    saved_map = next((m for m in (conn.mappings or []) if m.entity_type == target_entity), None)
+    mapping_cfg = (
+        FieldMappingPayload(
+            entity_type=target_entity,
+            field_map=saved_map.field_map or {},
+            status_map=saved_map.status_map or {},
+            transport_map=saved_map.transport_map or {},
+            unit_conversions=saved_map.unit_conversions or {},
+        )
+        if saved_map
+        else None
+    )
+
+    if is_telemetry:
+        normalized = DynamicPayloadMapper.map_to_telemetry(payload, mapping_cfg)
+        explicit_source = "iot_telemetry"
+    else:
+        normalized = DynamicPayloadMapper.map_to_shipment(payload, mapping_cfg)
+        explicit_source = conn.slug
+
+    conn.last_synced_at = datetime.now(timezone.utc)
+    result = await service.process_webhook(
+        payload=normalized,
+        explicit_source=explicit_source,
+        event_type_hint=f"dynamic.{connector_slug}.{target_entity.lower()}",
+    )
+    return ApiResponse(
+        success=True,
+        data=result,
+        message=result.message,
+        correlation_id=get_correlation_id(),
+    )
+
+
 @router.get(
     "/history",
     response_model=ApiResponse[List[WebhookLogItem]],

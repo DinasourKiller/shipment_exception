@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.recovery.models import (
@@ -54,6 +54,58 @@ class RecoveryPlanCarrierResponseRequest(BaseModel):
         ge=0.0,
         description="Revised ETA / duration in hours",
     )
+
+
+class CarrierCounterProposalRequest(BaseModel):
+    """Payload submitted by a carrier with their own recovery solution routed to Driver/Warehouse."""
+
+    proposed_strategy: str = Field(..., min_length=2, max_length=120, description="Carrier proposed recovery strategy")
+    solution_notes: str = Field(..., min_length=3, max_length=1000, description="Detailed carrier solution & instructions")
+    target_recipient: Literal["DRIVER", "WAREHOUSE_MANAGER", "BOTH", "CONTROL_TOWER"] = Field(
+        default="DRIVER",
+        description="Who should receive and execute this carrier solution",
+    )
+    recipient_email: Optional[str] = Field(default=None, max_length=255, description="Optional email for Driver or Warehouse Manager")
+    driver_name: Optional[str] = Field(default=None, max_length=100)
+    vehicle_plate: Optional[str] = Field(default=None, max_length=50)
+    revised_estimated_cost: Optional[float] = Field(default=None, ge=0.0)
+    revised_recovery_hours: Optional[float] = Field(default=None, gt=0.0)
+
+
+class CarrierAlternativeRequest(BaseModel):
+    """Payload submitted by a carrier asking Control Tower for an alternative recovery proposal."""
+
+    reason: str = Field(..., min_length=3, max_length=1000, description="Why an alternative proposal is needed")
+    preferred_strategy: Optional[str] = Field(default=None, max_length=100, description="Optional preferred strategy")
+
+
+class RecoverySmartDispatchRequest(BaseModel):
+    """Create and route a recovery solution based on exception severity."""
+
+    exception_id: uuid.UUID
+    plan_type: RecoveryPlanType = RecoveryPlanType.VEHICLE_REPLACEMENT
+    carrier_code: str = Field(..., min_length=2, max_length=50)
+    carrier_name: str = Field(..., min_length=2, max_length=200)
+    estimated_cost: float = Field(default=0.0, ge=0.0)
+    estimated_recovery_hours: float = Field(default=2.0, ge=0.0)
+    instructions: Optional[str] = None
+    alternative_summary: Optional[str] = None
+    alternative_cost: Optional[float] = Field(default=None, ge=0.0)
+    carrier_email: Optional[str] = Field(default=None, max_length=255)
+    send_email: bool = True
+
+
+class RecoveryReviseRequest(BaseModel):
+    """Revise an existing recovery plan with an alternative proposal and send to carrier."""
+
+    plan_type: RecoveryPlanType = RecoveryPlanType.CROSS_DOCK
+    estimated_cost: float = Field(default=0.0, ge=0.0)
+    estimated_recovery_hours: float = Field(default=2.0, ge=0.0)
+    instructions: str = Field(..., min_length=3, max_length=2000)
+    alternative_summary: Optional[str] = None
+    alternative_cost: Optional[float] = Field(default=None, ge=0.0)
+    carrier_email: Optional[str] = Field(default=None, max_length=255)
+    send_email: bool = True
 
 
 class RecoveryPlanDispatchRequest(BaseModel):

@@ -7,7 +7,7 @@ vehicle/driver resource dispatching, and synchronization with exception lifecycl
 import math
 import uuid
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import EntityNotFoundException, ValidationException
@@ -31,12 +31,16 @@ from app.modules.recovery.models import (
 )
 from app.modules.recovery.repository import RecoveryRepository
 from app.modules.recovery.schemas import (
+    CarrierAlternativeRequest,
+    CarrierCounterProposalRequest,
     PaginatedRecoveryResponse,
     RecoveryPlanCarrierResponseRequest,
     RecoveryPlanCompleteRequest,
     RecoveryPlanCreateRequest,
     RecoveryPlanDispatchRequest,
     RecoveryPlanResponse,
+    RecoveryReviseRequest,
+    RecoverySmartDispatchRequest,
 )
 
 logger = get_logger("control_tower.recovery.service")
@@ -50,6 +54,8 @@ RECOVERY_ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
     RecoveryStatus.REQUESTED.value: {
         RecoveryStatus.ACCEPTED.value,
         RecoveryStatus.REJECTED.value,
+        RecoveryStatus.COUNTER_PROPOSED.value,
+        RecoveryStatus.ALTERNATIVE_REQUESTED.value,
         RecoveryStatus.DISPATCHED.value,  # Direct expedite override
         RecoveryStatus.CANCELLED.value,
     },
@@ -59,6 +65,16 @@ RECOVERY_ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
     },
     RecoveryStatus.REJECTED.value: {
         RecoveryStatus.REQUESTED.value,  # Re-request with revised terms
+        RecoveryStatus.CANCELLED.value,
+    },
+    RecoveryStatus.COUNTER_PROPOSED.value: {
+        RecoveryStatus.REQUESTED.value,
+        RecoveryStatus.ACCEPTED.value,
+        RecoveryStatus.DISPATCHED.value,
+        RecoveryStatus.CANCELLED.value,
+    },
+    RecoveryStatus.ALTERNATIVE_REQUESTED.value: {
+        RecoveryStatus.REQUESTED.value,
         RecoveryStatus.CANCELLED.value,
     },
     RecoveryStatus.DISPATCHED.value: {
@@ -229,6 +245,592 @@ class RecoveryService:
             comment=comment,
         )
         return plan
+
+    async def submit_counter_proposal(
+        self,
+        plan_id: uuid.UUID,
+        request: CarrierCounterProposalRequest,
+        actor_id: Optional[uuid.UUID] = None,
+    ) -> RecoveryPlan:
+        """Record carrier's custom recovery solution and route to Driver and/or Warehouse Manager."""
+        plan = await self.get_plan(plan_id)
+        self._validate_transition(plan.status, RecoveryStatus.COUNTER_PROPOSED.value)
+
+        old_status = plan.status
+        plan.status = RecoveryStatus.COUNTER_PROPOSED.value
+        plan.responded_at = datetime.now(timezone.utc)
+        plan.carrier_notes = (
+            f"[Carrier Solution: {request.proposed_strategy}] {request.solution_notes} "
+            f"(Routed to: {request.target_recipient})"
+        )
+        if request.driver_name:
+            plan.driver_name = request.driver_name.strip()
+        if request.vehicle_plate:
+            plan.vehicle_plate = request.vehicle_plate.strip().upper()
+        if request.revised_estimated_cost is not None:
+            plan.estimated_cost = round(float(request.revised_estimated_cost), 2)
+        if request.revised_recovery_hours is not None:
+            plan.estimated_recovery_hours = round(float(request.revised_recovery_hours), 2)
+
+        await self.recovery_repo.update(plan)
+
+        await self.recovery_repo.add_audit_log(
+            recovery_plan_id=plan.id,
+            action=RecoveryAction.CARRIER_COUNTER_PROPOSED.value,
+            actor_id=actor_id,
+            previous_state={"status": old_status},
+            new_state={
+                "status": plan.status,
+                "proposed_strategy": request.proposed_strategy,
+                "target_recipient": request.target_recipient,
+            },
+            comment=plan.carrier_notes,
+        )
+
+        # Log dedicated routing audit entries for Driver / Warehouse Manager
+        if request.target_recipient in ("DRIVER", "BOTH"):
+            await self.recovery_repo.add_audit_log(
+                recovery_plan_id=plan.id,
+                action=RecoveryAction.SENT_TO_DRIVER.value,
+                actor_id=actor_id,
+                new_state={"recipient": "DRIVER", "driver_name": plan.driver_name, "vehicle_plate": plan.vehicle_plate},
+                comment=f"Carrier solution dispatched to Driver: {request.solution_notes}",
+            )
+        if request.target_recipient in ("WAREHOUSE_MANAGER", "BOTH"):
+            await self.recovery_repo.add_audit_log(
+                recovery_plan_id=plan.id,
+                action=RecoveryAction.SENT_TO_WAREHOUSE.value,
+                actor_id=actor_id,
+                new_state={"recipient": "WAREHOUSE_MANAGER"},
+                comment=f"Carrier solution dispatched to Warehouse Manager: {request.solution_notes}",
+            )
+
+        # Optional email dispatch to target recipient
+        if request.recipient_email:
+            try:
+                from app.modules.notifications.email_service import EmailService
+                email_svc = EmailService(self.session)
+                await email_svc.send_direct_email(
+                    to_email=request.recipient_email,
+                    subject=f"[Carrier Recovery Solution] {request.proposed_strategy} — Plan {str(plan.id)[:8]}",
+                    body=(
+                        f"Carrier {plan.carrier_name} submitted a recovery solution for {request.target_recipient}:\n\n"
+                        f"Strategy: {request.proposed_strategy}\n"
+                        f"Instructions: {request.solution_notes}\n"
+                        f"Driver/Vehicle: {plan.driver_name or 'N/A'} / {plan.vehicle_plate or 'N/A'}\n"
+                    ),
+                    event_code="CARRIER_COUNTER_PROPOSAL",
+                )
+            except Exception as email_err:
+                logger.debug("Counter-proposal email skipped: %s", email_err)
+
+        try:
+            from app.modules.audit.service import AuditService
+            await AuditService(self.session).record_event(
+                action="RECOVERY_COUNTER_PROPOSED",
+                resource_type="RECOVERY_PLAN",
+                resource_id=str(plan.id),
+                actor_id=actor_id,
+                state_after={"status": plan.status, "target_recipient": request.target_recipient},
+            )
+        except Exception:
+            pass
+
+        return await self.get_plan(plan.id)
+
+    async def _lookup_carrier_email_and_driver(
+        self, shipment: Optional[Any], carrier_code: str
+    ) -> Tuple[Optional[str], str, str, str]:
+        """Resolve carrier contact email and shipment-assigned driver/vehicle from fleet_resources."""
+        carrier_email = None
+        driver_name = "Assigned Fleet Driver"
+        driver_phone = "On File"
+        vehicle_plate = "ASSIGNED-UNIT"
+
+        raw_meta = (getattr(shipment, "raw_metadata", None) or {}) if shipment else {}
+        if raw_meta.get("driver_name"):
+            driver_name = str(raw_meta["driver_name"])
+        if raw_meta.get("driver_phone"):
+            driver_phone = str(raw_meta["driver_phone"])
+        if raw_meta.get("vehicle_plate"):
+            vehicle_plate = str(raw_meta["vehicle_plate"])
+
+        try:
+            from sqlalchemy import select
+            from app.modules.resources.models import FleetResource
+            rows = (await self.session.execute(select(FleetResource))).scalars().all()
+            code_l = (carrier_code or "").strip().lower()
+            for r in rows:
+                if (r.carrier_id or "").strip().lower() == code_l:
+                    if r.type == "Carrier" and r.plate_number and "@" in r.plate_number:
+                        carrier_email = r.plate_number.strip()
+                    elif r.type == "Driver" and driver_name == "Assigned Fleet Driver":
+                        driver_name = r.model or r.resource_code or driver_name
+                        if r.assigned_driver:
+                            driver_phone = r.assigned_driver
+                    elif r.type == "Vehicle" and vehicle_plate == "ASSIGNED-UNIT":
+                        vehicle_plate = r.plate_number or r.resource_code or vehicle_plate
+        except Exception:
+            pass
+        return carrier_email, driver_name, driver_phone, vehicle_plate
+
+    async def _send_recovery_email(
+        self,
+        to_email: Optional[str],
+        subject: str,
+        body: str,
+        event_code: str,
+    ) -> bool:
+        if not to_email or "@" not in to_email:
+            return False
+        try:
+            from app.modules.notifications.email_service import EmailService
+            res = await EmailService(self.session).send_direct_email(
+                to_email=to_email,
+                subject=subject,
+                body=body,
+                event_code=event_code,
+            )
+            return bool(res.get("success"))
+        except Exception as exc:
+            logger.debug("Recovery email skipped: %s", exc)
+            return False
+
+    async def smart_propose_and_route(
+        self,
+        request: RecoverySmartDispatchRequest,
+        actor_id: Optional[uuid.UUID] = None,
+    ) -> RecoveryPlan:
+        """Route recovery automatically based on exception severity:
+        - LOW: Auto-dispatch directly to assigned Driver + track for Carrier (no Carrier confirmation needed)
+        - MEDIUM/HIGH/CRITICAL: Transmit proposal to Carrier for confirmation + Email + In-App
+        """
+        exception = await self.exception_repo.get_by_id(request.exception_id)
+        if not exception:
+            raise EntityNotFoundException("ShipmentException", request.exception_id)
+
+        shipment = getattr(exception, "shipment", None)
+        severity = (exception.severity or "MEDIUM").upper()
+        carrier_email, driver_name, driver_phone, vehicle_plate = await self._lookup_carrier_email_and_driver(
+            shipment, request.carrier_code
+        )
+        target_email = request.carrier_email or carrier_email
+
+        full_instructions = (request.instructions or "").strip()
+        if request.alternative_summary:
+            alt_cost_txt = f" (Est. ${request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
+            full_instructions = f"{full_instructions}\n\nAlternative Option{alt_cost_txt}: {request.alternative_summary}".strip()
+
+        now = datetime.now(timezone.utc)
+        is_low = severity == "LOW"
+
+        plan = RecoveryPlan(
+            id=uuid.uuid4(),
+            exception_id=request.exception_id,
+            plan_type=request.plan_type.value,
+            status=RecoveryStatus.DISPATCHED.value if is_low else RecoveryStatus.REQUESTED.value,
+            carrier_code=request.carrier_code.strip().upper(),
+            carrier_name=request.carrier_name.strip(),
+            estimated_cost=round(float(request.estimated_cost), 2),
+            currency="USD",
+            estimated_recovery_hours=round(float(request.estimated_recovery_hours), 2),
+            instructions=full_instructions or None,
+            driver_name=driver_name if is_low else None,
+            driver_phone=driver_phone if is_low else None,
+            vehicle_plate=vehicle_plate if is_low else None,
+            requested_at=now,
+            dispatched_at=now if is_low else None,
+            created_by_id=actor_id,
+            carrier_notes=(
+                "LOW severity exception: Auto-dispatched directly to assigned Driver (Carrier tracking enabled; no confirmation required)."
+                if is_low
+                else None
+            ),
+        )
+        await self.recovery_repo.create(plan)
+
+        if is_low:
+            await self.recovery_repo.add_audit_log(
+                recovery_plan_id=plan.id,
+                action=RecoveryAction.LOW_SEVERITY_AUTO_DISPATCHED.value,
+                actor_id=actor_id,
+                new_state={"status": plan.status, "severity": severity, "driver_name": driver_name, "vehicle_plate": vehicle_plate},
+                comment=f"LOW severity: Auto-dispatched directly to assigned Driver ({driver_name}, {vehicle_plate}) without Carrier confirmation.",
+            )
+            await self.recovery_repo.add_audit_log(
+                recovery_plan_id=plan.id,
+                action=RecoveryAction.SENT_TO_DRIVER.value,
+                actor_id=actor_id,
+                new_state={"driver_name": driver_name, "driver_phone": driver_phone},
+                comment=f"Solution sent to assigned Driver: {full_instructions[:200]}",
+            )
+            if exception.status in (ExceptionStatus.OPEN.value, ExceptionStatus.INVESTIGATING.value, ExceptionStatus.ESCALATED.value):
+                await self.exception_service.update_status(
+                    exception.id,
+                    ExceptionStatusUpdateRequest(
+                        status=ExceptionStatus.RESOLVING,
+                        comment=f"LOW severity auto-dispatched to Driver {driver_name} (Plan {plan.id})",
+                    ),
+                    actor_id=actor_id,
+                )
+        else:
+            await self.recovery_repo.add_audit_log(
+                recovery_plan_id=plan.id,
+                action=RecoveryAction.REQUESTED.value,
+                actor_id=actor_id,
+                new_state={"status": plan.status, "severity": severity, "estimated_cost": plan.estimated_cost},
+                comment=f"Proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for confirmation.",
+            )
+
+        if request.send_email and target_email:
+            ref = getattr(shipment, "tracking_number", None) or str(exception.shipment_id)[:8]
+            subj = (
+                f"[Tracking Notice — Low Severity] Auto-Dispatched Solution for {ref}"
+                if is_low
+                else f"[Action Required — {severity}] Recovery Proposal & Cost for {ref}"
+            )
+            body = (
+                f"Shipment: {ref} | Severity: {severity}\n"
+                f"Exception Issue: {exception.title}\n"
+                f"Strategy: {plan.plan_type} | Est. Cost: ${plan.estimated_cost:,.2f} | Turnaround: {plan.estimated_recovery_hours}h\n\n"
+                f"Solution:\n{full_instructions}\n\n"
+                + (
+                    f"Auto-Dispatched to Assigned Driver: {driver_name} ({vehicle_plate}). Tracked in your Carrier Portal (no confirmation required)."
+                    if is_low
+                    else "Please Accept, Reject, Propose Your Solution, or Ask for an Alternative in the Carrier Portal."
+                )
+            )
+            await self._send_recovery_email(target_email, subj, body, "RECOVERY_PROPOSAL")
+
+        return await self.get_plan(plan.id)
+
+    async def revise_and_send_alternative(
+        self,
+        plan_id: uuid.UUID,
+        request: RecoveryReviseRequest,
+        actor_id: Optional[uuid.UUID] = None,
+    ) -> RecoveryPlan:
+        """Revise a rejected/alternative-requested plan with a new proposal & send to Carrier."""
+        plan = await self.get_plan(plan_id)
+        if plan.status not in (
+            RecoveryStatus.REJECTED.value,
+            RecoveryStatus.ALTERNATIVE_REQUESTED.value,
+            RecoveryStatus.COUNTER_PROPOSED.value,
+            RecoveryStatus.DRAFT.value,
+        ):
+            raise ValidationException(f"Cannot send alternative proposal when plan status is '{plan.status}'.")
+
+        old_status = plan.status
+        full_instructions = request.instructions.strip()
+        if request.alternative_summary:
+            alt_cost_txt = f" (Est. ${request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
+            full_instructions = f"{full_instructions}\n\nSecondary Alternative{alt_cost_txt}: {request.alternative_summary}".strip()
+
+        plan.plan_type = request.plan_type.value
+        plan.estimated_cost = round(float(request.estimated_cost), 2)
+        plan.estimated_recovery_hours = round(float(request.estimated_recovery_hours), 2)
+        plan.instructions = full_instructions
+        plan.rejection_reason = None
+        plan.status = RecoveryStatus.REQUESTED.value
+        plan.requested_at = datetime.now(timezone.utc)
+
+        await self.recovery_repo.update(plan)
+        await self.recovery_repo.add_audit_log(
+            recovery_plan_id=plan.id,
+            action=RecoveryAction.REVISED_ALTERNATIVE_SENT.value,
+            actor_id=actor_id,
+            previous_state={"status": old_status},
+            new_state={"status": plan.status, "plan_type": plan.plan_type, "estimated_cost": plan.estimated_cost},
+            comment=f"Revised alternative proposal ({plan.plan_type}, ${plan.estimated_cost:,.2f}) sent to {plan.carrier_name}.",
+        )
+
+        if request.send_email:
+            exception = await self.exception_repo.get_by_id(plan.exception_id)
+            shipment = getattr(exception, "shipment", None) if exception else None
+            carrier_email, _, _, _ = await self._lookup_carrier_email_and_driver(shipment, plan.carrier_code)
+            target_email = request.carrier_email or carrier_email
+            if target_email:
+                ref = getattr(shipment, "tracking_number", None) or str(plan.exception_id)[:8]
+                await self._send_recovery_email(
+                    target_email,
+                    f"[Alternative Recovery Proposal] {ref}: {plan.plan_type}",
+                    (
+                        f"Control Tower has prepared an alternative recovery proposal for {ref}:\n\n"
+                        f"New Strategy: {plan.plan_type} | Est. Cost: ${plan.estimated_cost:,.2f} | Turnaround: {plan.estimated_recovery_hours}h\n"
+                        f"Instructions & Options:\n{full_instructions}\n\n"
+                        f"Please review and respond in the Carrier Portal."
+                    ),
+                    "RECOVERY_ALTERNATIVE_PROPOSAL",
+                )
+
+        return await self.get_plan(plan.id)
+
+    async def request_alternative_proposal(
+        self,
+        plan_id: uuid.UUID,
+        request: CarrierAlternativeRequest,
+        actor_id: Optional[uuid.UUID] = None,
+    ) -> RecoveryPlan:
+        """Record carrier request for an alternative recovery proposal from Control Tower."""
+        plan = await self.get_plan(plan_id)
+        self._validate_transition(plan.status, RecoveryStatus.ALTERNATIVE_REQUESTED.value)
+
+        old_status = plan.status
+        plan.status = RecoveryStatus.ALTERNATIVE_REQUESTED.value
+        plan.responded_at = datetime.now(timezone.utc)
+        pref = f" (Preferred: {request.preferred_strategy})" if request.preferred_strategy else ""
+        plan.carrier_notes = f"[Alternative Requested]{pref} {request.reason}"
+
+        await self.recovery_repo.update(plan)
+        await self.recovery_repo.add_audit_log(
+            recovery_plan_id=plan.id,
+            action=RecoveryAction.CARRIER_REQUESTED_ALTERNATIVE.value,
+            actor_id=actor_id,
+            previous_state={"status": old_status},
+            new_state={"status": plan.status, "preferred_strategy": request.preferred_strategy},
+            comment=plan.carrier_notes,
+        )
+
+        try:
+            from app.modules.audit.service import AuditService
+            await AuditService(self.session).record_event(
+                action="RECOVERY_ALTERNATIVE_REQUESTED",
+                resource_type="RECOVERY_PLAN",
+                resource_id=str(plan.id),
+                actor_id=actor_id,
+                state_after={"status": plan.status, "reason": request.reason},
+            )
+        except Exception:
+            pass
+
+        return await self.get_plan(plan.id)
+
+    async def _lookup_carrier_email_and_driver(
+        self, shipment: Optional[Any], carrier_code: str
+    ) -> Tuple[Optional[str], str, str, str]:
+        """Resolve carrier contact email and shipment-assigned driver/vehicle from fleet_resources."""
+        carrier_email = None
+        driver_name = "Assigned Fleet Driver"
+        driver_phone = "On File"
+        vehicle_plate = "ASSIGNED-UNIT"
+
+        raw_meta = (getattr(shipment, "raw_metadata", None) or {}) if shipment else {}
+        if raw_meta.get("driver_name"):
+            driver_name = str(raw_meta["driver_name"])
+        if raw_meta.get("driver_phone"):
+            driver_phone = str(raw_meta["driver_phone"])
+        if raw_meta.get("vehicle_plate"):
+            vehicle_plate = str(raw_meta["vehicle_plate"])
+
+        try:
+            from sqlalchemy import select
+            from app.modules.resources.models import FleetResource
+            rows = (await self.session.execute(select(FleetResource))).scalars().all()
+            code_l = (carrier_code or "").strip().lower()
+            for r in rows:
+                if (r.carrier_id or "").strip().lower() == code_l:
+                    if r.type == "Carrier" and r.plate_number and "@" in r.plate_number:
+                        carrier_email = r.plate_number.strip()
+                    elif r.type == "Driver" and driver_name == "Assigned Fleet Driver":
+                        driver_name = r.model or r.resource_code or driver_name
+                        if r.assigned_driver:
+                            driver_phone = r.assigned_driver
+                    elif r.type == "Vehicle" and vehicle_plate == "ASSIGNED-UNIT":
+                        vehicle_plate = r.plate_number or r.resource_code or vehicle_plate
+        except Exception:
+            pass
+        return carrier_email, driver_name, driver_phone, vehicle_plate
+
+    async def _send_recovery_email(
+        self,
+        to_email: Optional[str],
+        subject: str,
+        body: str,
+        event_code: str,
+    ) -> bool:
+        if not to_email or "@" not in to_email:
+            return False
+        try:
+            from app.modules.notifications.email_service import EmailService
+            res = await EmailService(self.session).send_direct_email(
+                to_email=to_email,
+                subject=subject,
+                body=body,
+                event_code=event_code,
+            )
+            return bool(res.get("success"))
+        except Exception as exc:
+            logger.debug("Recovery email skipped: %s", exc)
+            return False
+
+    async def smart_propose_and_route(
+        self,
+        request: RecoverySmartDispatchRequest,
+        actor_id: Optional[uuid.UUID] = None,
+    ) -> RecoveryPlan:
+        """Route recovery automatically based on exception severity:
+        - LOW: Auto-dispatch directly to assigned Driver + track for Carrier (no Carrier confirmation needed)
+        - MEDIUM/HIGH/CRITICAL: Transmit proposal to Carrier for confirmation + Email + In-App
+        """
+        exception = await self.exception_repo.get_by_id(request.exception_id)
+        if not exception:
+            raise EntityNotFoundException("ShipmentException", request.exception_id)
+
+        shipment = getattr(exception, "shipment", None)
+        severity = (exception.severity or "MEDIUM").upper()
+        carrier_email, driver_name, driver_phone, vehicle_plate = await self._lookup_carrier_email_and_driver(
+            shipment, request.carrier_code
+        )
+        target_email = request.carrier_email or carrier_email
+
+        full_instructions = (request.instructions or "").strip()
+        if request.alternative_summary:
+            alt_cost_txt = f" (Est. ${request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
+            full_instructions = f"{full_instructions}\n\nAlternative Option{alt_cost_txt}: {request.alternative_summary}".strip()
+
+        now = datetime.now(timezone.utc)
+        is_low = severity == "LOW"
+
+        plan = RecoveryPlan(
+            id=uuid.uuid4(),
+            exception_id=request.exception_id,
+            plan_type=request.plan_type.value,
+            status=RecoveryStatus.DISPATCHED.value if is_low else RecoveryStatus.REQUESTED.value,
+            carrier_code=request.carrier_code.strip().upper(),
+            carrier_name=request.carrier_name.strip(),
+            estimated_cost=round(float(request.estimated_cost), 2),
+            currency="USD",
+            estimated_recovery_hours=round(float(request.estimated_recovery_hours), 2),
+            instructions=full_instructions or None,
+            driver_name=driver_name if is_low else None,
+            driver_phone=driver_phone if is_low else None,
+            vehicle_plate=vehicle_plate if is_low else None,
+            requested_at=now,
+            dispatched_at=now if is_low else None,
+            created_by_id=actor_id,
+            carrier_notes=(
+                "LOW severity exception: Auto-dispatched directly to assigned Driver (Carrier tracking enabled; no confirmation required)."
+                if is_low
+                else None
+            ),
+        )
+        await self.recovery_repo.create(plan)
+
+        if is_low:
+            await self.recovery_repo.add_audit_log(
+                recovery_plan_id=plan.id,
+                action=RecoveryAction.LOW_SEVERITY_AUTO_DISPATCHED.value,
+                actor_id=actor_id,
+                new_state={"status": plan.status, "severity": severity, "driver_name": driver_name, "vehicle_plate": vehicle_plate},
+                comment=f"LOW severity: Auto-dispatched directly to assigned Driver ({driver_name}, {vehicle_plate}) without Carrier confirmation.",
+            )
+            await self.recovery_repo.add_audit_log(
+                recovery_plan_id=plan.id,
+                action=RecoveryAction.SENT_TO_DRIVER.value,
+                actor_id=actor_id,
+                new_state={"driver_name": driver_name, "driver_phone": driver_phone},
+                comment=f"Solution sent to assigned Driver: {full_instructions[:200]}",
+            )
+            if exception.status in (ExceptionStatus.OPEN.value, ExceptionStatus.INVESTIGATING.value, ExceptionStatus.ESCALATED.value):
+                await self.exception_service.update_status(
+                    exception.id,
+                    ExceptionStatusUpdateRequest(
+                        status=ExceptionStatus.RESOLVING,
+                        comment=f"LOW severity auto-dispatched to Driver {driver_name} (Plan {plan.id})",
+                    ),
+                    actor_id=actor_id,
+                )
+        else:
+            await self.recovery_repo.add_audit_log(
+                recovery_plan_id=plan.id,
+                action=RecoveryAction.REQUESTED.value,
+                actor_id=actor_id,
+                new_state={"status": plan.status, "severity": severity, "estimated_cost": plan.estimated_cost},
+                comment=f"Proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for confirmation.",
+            )
+
+        if request.send_email and target_email:
+            ref = getattr(shipment, "tracking_number", None) or str(exception.shipment_id)[:8]
+            subj = (
+                f"[Tracking Notice — Low Severity] Auto-Dispatched Solution for {ref}"
+                if is_low
+                else f"[Action Required — {severity}] Recovery Proposal & Cost for {ref}"
+            )
+            body = (
+                f"Shipment: {ref} | Severity: {severity}\n"
+                f"Exception Issue: {exception.title}\n"
+                f"Strategy: {plan.plan_type} | Est. Cost: ${plan.estimated_cost:,.2f} | Turnaround: {plan.estimated_recovery_hours}h\n\n"
+                f"Solution:\n{full_instructions}\n\n"
+                + (
+                    f"Auto-Dispatched to Assigned Driver: {driver_name} ({vehicle_plate}). Tracked in your Carrier Portal (no confirmation required)."
+                    if is_low
+                    else "Please Accept, Reject, Propose Your Solution, or Ask for an Alternative in the Carrier Portal."
+                )
+            )
+            await self._send_recovery_email(target_email, subj, body, "RECOVERY_PROPOSAL")
+
+        return await self.get_plan(plan.id)
+
+    async def revise_and_send_alternative(
+        self,
+        plan_id: uuid.UUID,
+        request: RecoveryReviseRequest,
+        actor_id: Optional[uuid.UUID] = None,
+    ) -> RecoveryPlan:
+        """Revise a rejected/alternative-requested plan with a new proposal & send to Carrier."""
+        plan = await self.get_plan(plan_id)
+        if plan.status not in (
+            RecoveryStatus.REJECTED.value,
+            RecoveryStatus.ALTERNATIVE_REQUESTED.value,
+            RecoveryStatus.COUNTER_PROPOSED.value,
+            RecoveryStatus.DRAFT.value,
+        ):
+            raise ValidationException(f"Cannot send alternative proposal when plan status is '{plan.status}'.")
+
+        old_status = plan.status
+        full_instructions = request.instructions.strip()
+        if request.alternative_summary:
+            alt_cost_txt = f" (Est. ${request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
+            full_instructions = f"{full_instructions}\n\nSecondary Alternative{alt_cost_txt}: {request.alternative_summary}".strip()
+
+        plan.plan_type = request.plan_type.value
+        plan.estimated_cost = round(float(request.estimated_cost), 2)
+        plan.estimated_recovery_hours = round(float(request.estimated_recovery_hours), 2)
+        plan.instructions = full_instructions
+        plan.rejection_reason = None
+        plan.status = RecoveryStatus.REQUESTED.value
+        plan.requested_at = datetime.now(timezone.utc)
+
+        await self.recovery_repo.update(plan)
+        await self.recovery_repo.add_audit_log(
+            recovery_plan_id=plan.id,
+            action=RecoveryAction.REVISED_ALTERNATIVE_SENT.value,
+            actor_id=actor_id,
+            previous_state={"status": old_status},
+            new_state={"status": plan.status, "plan_type": plan.plan_type, "estimated_cost": plan.estimated_cost},
+            comment=f"Revised alternative proposal ({plan.plan_type}, ${plan.estimated_cost:,.2f}) sent to {plan.carrier_name}.",
+        )
+
+        if request.send_email:
+            exception = await self.exception_repo.get_by_id(plan.exception_id)
+            shipment = getattr(exception, "shipment", None) if exception else None
+            carrier_email, _, _, _ = await self._lookup_carrier_email_and_driver(shipment, plan.carrier_code)
+            target_email = request.carrier_email or carrier_email
+            if target_email:
+                ref = getattr(shipment, "tracking_number", None) or str(plan.exception_id)[:8]
+                await self._send_recovery_email(
+                    target_email,
+                    f"[Alternative Recovery Proposal] {ref}: {plan.plan_type}",
+                    (
+                        f"Control Tower has prepared an alternative recovery proposal for {ref}:\n\n"
+                        f"New Strategy: {plan.plan_type} | Est. Cost: ${plan.estimated_cost:,.2f} | Turnaround: {plan.estimated_recovery_hours}h\n"
+                        f"Instructions & Options:\n{full_instructions}\n\n"
+                        f"Please review and respond in the Carrier Portal."
+                    ),
+                    "RECOVERY_ALTERNATIVE_PROPOSAL",
+                )
+
+        return await self.get_plan(plan.id)
 
     async def dispatch_resources(
         self,

@@ -223,9 +223,17 @@ class WebhookConverter:
         session.add(event)
         await session.flush()
 
-        # Exception trigger: Thermal or Route Violation
+        # Exception trigger: Dynamic Thermal or Route Violation
+        thermal_max_c = -18.0
+        try:
+            from app.modules.integrations_config.service import DynamicConfigService
+            rules = await DynamicConfigService(session).get_rules_map()
+            thermal_max_c = float(rules.get("telemetry.thermal_max_c", -18.0))
+        except Exception:
+            pass
+
         created_exception = None
-        if temp is not None and float(temp) > -18.0:
+        if temp is not None and float(temp) > thermal_max_c:
             exc = ShipmentException(
                 shipment_id=shipment.id,
                 exception_type=ExceptionType.TEMPERATURE_SPIKE.value if hasattr(ExceptionType, "TEMPERATURE_SPIKE") else "TEMPERATURE_BREACH",

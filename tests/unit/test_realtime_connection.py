@@ -65,7 +65,7 @@ async def test_connection_manager_admin_auto_subscribe_audit(mock_ws):
 @pytest.mark.asyncio
 async def test_connection_manager_subscribe_and_unsubscribe(mock_ws):
     manager = ConnectionManager()
-    user_info = {"sub": "user-1", "email": "test@test.com", "roles": []}
+    user_info = {"sub": "user-1", "email": "test@test.com", "roles": ["Control Tower Analyst"]}
     await manager.connect(mock_ws, user_info)
 
     test_channel = "telemetry:SHP-001"

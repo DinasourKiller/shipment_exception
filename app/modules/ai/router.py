@@ -100,6 +100,135 @@ async def recommend_recovery(
     )
 
 
+from pydantic import BaseModel, EmailStr, Field
+from typing import Dict, Any, Optional
+
+
+class SendDiagnosisEmailRequest(BaseModel):
+    recipient_email: EmailStr
+    subject: Optional[str] = Field(default=None, max_length=200)
+    root_cause: Optional[str] = Field(default=None, max_length=2000)
+    recommended_solution: str = Field(..., min_length=3, max_length=3000)
+    additional_notes: Optional[str] = Field(default=None, max_length=2000)
+
+
+@router.post(
+    "/send-solution-email/{exception_id}",
+    response_model=ApiResponse[Dict[str, Any]],
+    status_code=status.HTTP_200_OK,
+    summary="Email AI Diagnosis & Recovery Solution to Carrier",
+    description="Dispatches the forensic root-cause diagnosis and recommended solution to the carrier via Email and records audit history.",
+)
+async def send_diagnosis_solution_email(
+    exception_id: uuid.UUID,
+    payload: SendDiagnosisEmailRequest,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_permissions("exceptions:manage")),
+) -> ApiResponse[Dict[str, Any]]:
+    from app.modules.exceptions.models import ExceptionAction
+    from app.modules.exceptions.repository import ExceptionRepository
+    from app.modules.notifications.email_service import EmailService
+    from app.modules.audit.service import AuditService
+
+    exc_repo = ExceptionRepository(session)
+    exc = await exc_repo.get_by_id(exception_id)
+    if not exc:
+        from app.core.exceptions import EntityNotFoundException
+        raise EntityNotFoundException("ShipmentException", exception_id)
+
+    shipment = exc.shipment
+    ref_num = getattr(shipment, "tracking_number", None) or getattr(shipment, "external_reference", None) or str(exc.shipment_id)[:8]
+    carrier_name = getattr(shipment, "carrier_name", None) or "Assigned Carrier"
+    corridor = f"{getattr(shipment, 'origin_city', 'Origin')} -> {getattr(shipment, 'destination_city', 'Destination')}"
+
+    subject = payload.subject or f"[Control Tower Action] Solution for {ref_num}: {exc.title}"
+    body = (
+        f"Hello {carrier_name} Dispatch Team,\n\n"
+        f"Our Control Tower Forensic Investigation has diagnosed the active exception on shipment {ref_num} ({corridor}):\n\n"
+        f"Root Cause:\n{payload.root_cause or exc.description or exc.title}\n\n"
+        f"Recommended Recovery Solution:\n{payload.recommended_solution}\n\n"
+        f"{('Additional Notes:\n' + payload.additional_notes + '\n\n') if payload.additional_notes else ''}"
+        f"Please review and respond in the Carrier Portal (Assignment Requests).\n"
+    )
+
+    email_svc = EmailService(session)
+    dispatch_res = await email_svc.send_direct_email(
+        to_email=str(payload.recipient_email),
+        subject=subject,
+        body=body,
+        event_code="DIAGNOSIS_SOLUTION_ADVISORY",
+        context={
+            "shipmentId": ref_num,
+            "carrierName": carrier_name,
+            "exceptionTitle": exc.title,
+            "severity": exc.severity,
+            "corridor": corridor,
+        },
+    )
+
+    await exc_repo.add_audit_log(
+        exception_id=exc.id,
+        action=ExceptionAction.COMMENT_ADDED.value,
+        actor_id=current_user.id,
+        new_state={"emailed_to": str(payload.recipient_email), "email_sent": dispatch_res.get("success", False)},
+        comment=f"AI diagnosis solution emailed to {payload.recipient_email}: {payload.recommended_solution[:180]}",
+    )
+
+    try:
+        await AuditService(session).record_event(
+            action="DIAGNOSIS_SOLUTION_EMAILED",
+            resource_type="EXCEPTION",
+            resource_id=str(exc.id),
+            actor_id=current_user.id,
+            state_after={"recipient_email": str(payload.recipient_email), "success": dispatch_res.get("success", False)},
+        )
+    except Exception:
+        pass
+
+    await session.commit()
+    return ApiResponse(
+        success=True,
+        data=dispatch_res,
+        message=(
+            f"Diagnosis solution emailed to {payload.recipient_email}."
+            if dispatch_res.get("success")
+            else f"Audit logged; SMTP delivery note: {dispatch_res.get('message', 'SMTP not configured')}"
+        ),
+        correlation_id=get_correlation_id(),
+    )
+
+
+class SolutionPackageRequest(BaseModel):
+    excluded_strategies: Optional[list[str]] = None
+    carrier_feedback: Optional[str] = Field(default=None, max_length=1000)
+
+
+@router.post(
+    "/solution-package/{exception_id}",
+    response_model=ApiResponse[Dict[str, Any]],
+    status_code=status.HTTP_200_OK,
+    summary="AI Solution & Alternative Proposal Package",
+    description="Analyzes the exception and generates a primary solution, estimated cost, and an alternative option.",
+)
+async def generate_solution_package(
+    exception_id: uuid.UUID,
+    payload: Optional[SolutionPackageRequest] = None,
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(require_permissions("exceptions:read")),
+) -> ApiResponse[Dict[str, Any]]:
+    result = await service.generate_solution_package(
+        exception_id=exception_id,
+        excluded_strategies=payload.excluded_strategies if payload else None,
+        carrier_feedback=payload.carrier_feedback if payload else None,
+    )
+    return ApiResponse(
+        success=True,
+        data=result,
+        message="AI solution & alternative proposal package generated.",
+        correlation_id=get_correlation_id(),
+    )
+
+
 @router.post(
     "/draft-communication/{exception_id}",
     response_model=ApiResponse[AICustomerCommunicationResponse],

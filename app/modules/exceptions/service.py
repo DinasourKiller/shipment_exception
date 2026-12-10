@@ -110,7 +110,18 @@ class ExceptionService:
         if not shipment:
             raise EntityNotFoundException("Shipment", request.shipment_id)
 
-        sla_deadline = request.sla_breach_at or self.calculate_default_sla(request.severity.value)
+        sla_deadline = request.sla_breach_at
+        if not sla_deadline:
+            sla_hours = DEFAULT_SLA_HOURS.get(request.severity.value, 12)
+            try:
+                from app.modules.integrations_config.service import DynamicConfigService
+                rules = await DynamicConfigService(self.session).get_rules_map()
+                sla_key = f"sla.{request.severity.value.lower()}_hours"
+                if sla_key in rules:
+                    sla_hours = int(rules[sla_key])
+            except Exception:
+                pass
+            sla_deadline = datetime.now(timezone.utc) + timedelta(hours=sla_hours)
 
         exception = ShipmentException(
             id=uuid.uuid4(),
@@ -530,9 +541,19 @@ class ExceptionService:
     async def detect_milestone_delay_anomalies(
         self,
         shipment_id: uuid.UUID,
-        delay_threshold_minutes: int = 60,
+        delay_threshold_minutes: Optional[int] = None,
     ) -> List[ShipmentException]:
         """Examines shipment milestones and triggers automated DELAY exceptions for delays exceeding threshold."""
+        high_delay_minutes = 180
+        if delay_threshold_minutes is None:
+            delay_threshold_minutes = 60
+            try:
+                from app.modules.integrations_config.service import DynamicConfigService
+                rules = await DynamicConfigService(self.session).get_rules_map()
+                delay_threshold_minutes = int(rules.get("anomaly.delay_threshold_minutes", 60))
+                high_delay_minutes = int(rules.get("anomaly.high_delay_minutes", 180))
+            except Exception:
+                pass
         shipment = await self.shipment_repo.get_by_id(shipment_id)
         if not shipment:
             raise EntityNotFoundException("Shipment", shipment_id)
@@ -571,7 +592,7 @@ class ExceptionService:
                 if already_flagged:
                     continue
 
-                severity = ExceptionSeverity.HIGH if delay_minutes >= 180 else ExceptionSeverity.MEDIUM
+                severity = ExceptionSeverity.HIGH if delay_minutes >= high_delay_minutes else ExceptionSeverity.MEDIUM
                 exc = await self.create_exception(
                     ExceptionCreateRequest(
                         shipment_id=shipment.id,
@@ -599,9 +620,17 @@ class ExceptionService:
     async def detect_telemetry_silence_anomalies(
         self,
         shipment_id: uuid.UUID,
-        max_silence_hours: float = 4.0,
+        max_silence_hours: Optional[float] = None,
     ) -> Optional[ShipmentException]:
         """Detects if an active IN_TRANSIT shipment has stopped broadcasting telemetry pings."""
+        if max_silence_hours is None:
+            max_silence_hours = 4.0
+            try:
+                from app.modules.integrations_config.service import DynamicConfigService
+                rules = await DynamicConfigService(self.session).get_rules_map()
+                max_silence_hours = float(rules.get("anomaly.silence_hours", 4.0))
+            except Exception:
+                pass
         shipment = await self.shipment_repo.get_by_id(shipment_id)
         if not shipment:
             raise EntityNotFoundException("Shipment", shipment_id)
@@ -659,7 +688,28 @@ class ExceptionService:
         shipment: Optional[Shipment],
         exception: ShipmentException,
     ) -> None:
-        """Dispatches an asynchronous exception notification to Mendix adapter."""
+        """Dispatches exception notifications to Mendix adapter and any active dynamic outbound connectors."""
+        # 1. Dynamic outbound webhook connectors
+        try:
+            from app.modules.integrations_config.service import DynamicConfigService
+            event_name = f"EXCEPTION_{exception.status}" if exception.status in ("RESOLVED", "CLOSED", "ESCALATED") else "EXCEPTION_CREATED"
+            await DynamicConfigService(self.session).dispatch_outbound_event(
+                event_type=event_name,
+                payload={
+                    "exception_id": str(exception.id),
+                    "shipment_id": str(exception.shipment_id),
+                    "external_reference": shipment.external_reference if shipment else None,
+                    "tracking_number": shipment.tracking_number if shipment else None,
+                    "exception_type": exception.exception_type,
+                    "severity": exception.severity,
+                    "status": exception.status,
+                    "title": exception.title,
+                },
+            )
+        except Exception as dyn_err:
+            logger.debug("Dynamic outbound dispatch skipped: %s", dyn_err)
+
+        # 2. Legacy Mendix adapter push
         if not shipment or shipment.source_system != "MENDIX":
             return
 

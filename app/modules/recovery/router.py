@@ -16,12 +16,16 @@ from app.core.permissions import require_permissions
 from app.database.connection import get_db_session
 from app.modules.authentication.models import User
 from app.modules.recovery.schemas import (
+    CarrierAlternativeRequest,
+    CarrierCounterProposalRequest,
     PaginatedRecoveryResponse,
     RecoveryPlanCarrierResponseRequest,
     RecoveryPlanCompleteRequest,
     RecoveryPlanCreateRequest,
     RecoveryPlanDispatchRequest,
     RecoveryPlanResponse,
+    RecoveryReviseRequest,
+    RecoverySmartDispatchRequest,
 )
 from app.modules.recovery.service import RecoveryService
 
@@ -50,6 +54,54 @@ async def create_recovery_plan(
         success=True,
         data=RecoveryPlanResponse.model_validate(plan),
         message="Recovery plan drafted successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/smart-propose",
+    response_model=ApiResponse[RecoveryPlanResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Severity-aware recovery proposal & dispatch",
+    description="Auto-dispatches LOW severity to assigned Driver (with Carrier tracking) or sends MEDIUM/HIGH/CRITICAL to Carrier for confirmation.",
+)
+async def smart_propose_recovery(
+    payload: RecoverySmartDispatchRequest,
+    service: RecoveryService = Depends(get_recovery_service),
+    current_user: User = Depends(require_permissions("recovery:request")),
+) -> ApiResponse[RecoveryPlanResponse]:
+    plan = await service.smart_propose_and_route(request=payload, actor_id=current_user.id)
+    msg = (
+        f"LOW severity: Auto-dispatched to Driver {plan.driver_name} & logged for Carrier tracking."
+        if plan.status == "DISPATCHED"
+        else f"Recovery proposal transmitted to {plan.carrier_name} via App & Email."
+    )
+    return ApiResponse(
+        success=True,
+        data=RecoveryPlanResponse.model_validate(plan),
+        message=msg,
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{plan_id}/revise-alternative",
+    response_model=ApiResponse[RecoveryPlanResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Revise and send alternative proposal to carrier",
+    description="Updates a rejected or alternative-requested plan with a new strategy, cost, and instructions, and sends to Carrier via App & Email.",
+)
+async def revise_alternative_proposal(
+    plan_id: uuid.UUID,
+    payload: RecoveryReviseRequest,
+    service: RecoveryService = Depends(get_recovery_service),
+    current_user: User = Depends(require_permissions("recovery:request")),
+) -> ApiResponse[RecoveryPlanResponse]:
+    plan = await service.revise_and_send_alternative(plan_id=plan_id, request=payload, actor_id=current_user.id)
+    return ApiResponse(
+        success=True,
+        data=RecoveryPlanResponse.model_validate(plan),
+        message=f"Alternative proposal ({plan.plan_type}) sent to {plan.carrier_name}.",
         correlation_id=get_correlation_id(),
     )
 
@@ -97,6 +149,56 @@ async def carrier_response(
         success=True,
         data=RecoveryPlanResponse.model_validate(plan),
         message=f"Carrier recovery request {status_label}.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{plan_id}/counter-proposal",
+    response_model=ApiResponse[RecoveryPlanResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Carrier submits custom recovery solution",
+    description="Allows carrier to propose their own recovery solution and send it to Driver or Warehouse Manager.",
+)
+async def carrier_counter_proposal(
+    plan_id: uuid.UUID,
+    payload: CarrierCounterProposalRequest,
+    session: AsyncSession = Depends(get_db_session),
+    service: RecoveryService = Depends(get_recovery_service),
+    current_user: User = Depends(require_permissions("carriers:respond")),
+) -> ApiResponse[RecoveryPlanResponse]:
+    existing_plan = await service.get_plan(plan_id)
+    await assert_recovery_access(session, current_user, existing_plan)
+    plan = await service.submit_counter_proposal(plan_id=plan_id, request=payload, actor_id=current_user.id)
+    return ApiResponse(
+        success=True,
+        data=RecoveryPlanResponse.model_validate(plan),
+        message=f"Carrier solution submitted and routed to {payload.target_recipient}.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{plan_id}/request-alternative",
+    response_model=ApiResponse[RecoveryPlanResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Carrier requests alternative recovery proposal",
+    description="Flags the recovery plan for an alternative proposal from Control Tower.",
+)
+async def carrier_request_alternative(
+    plan_id: uuid.UUID,
+    payload: CarrierAlternativeRequest,
+    session: AsyncSession = Depends(get_db_session),
+    service: RecoveryService = Depends(get_recovery_service),
+    current_user: User = Depends(require_permissions("carriers:respond")),
+) -> ApiResponse[RecoveryPlanResponse]:
+    existing_plan = await service.get_plan(plan_id)
+    await assert_recovery_access(session, current_user, existing_plan)
+    plan = await service.request_alternative_proposal(plan_id=plan_id, request=payload, actor_id=current_user.id)
+    return ApiResponse(
+        success=True,
+        data=RecoveryPlanResponse.model_validate(plan),
+        message="Alternative proposal requested from Control Tower.",
         correlation_id=get_correlation_id(),
     )
 

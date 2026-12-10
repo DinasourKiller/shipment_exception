@@ -18,6 +18,7 @@ import {
   Filter,
   UserCheck,
   FileText,
+  Sparkles,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -40,6 +41,20 @@ export default function RecoveryView({ onNavigate }) {
   const [dispatchModalOpen, setDispatchModalOpen] = useState(false);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState(null);
+  const [expandedHistoryId, setExpandedHistoryId] = useState(null);
+  const [altModalPlan, setAltModalPlan] = useState(null);
+  const [aiFilling, setAiFilling] = useState(false);
+  const [carriers, setCarriers] = useState([]);
+  const [altForm, setAltForm] = useState({
+    plan_type: 'CROSS_DOCK',
+    estimated_cost: 1200,
+    estimated_recovery_hours: 3.0,
+    instructions: '',
+    alternative_summary: '',
+    alternative_cost: 0,
+    carrier_email: '',
+    send_email: true,
+  });
 
   // Active exceptions for creating tenders
   const [exceptions, setExceptions] = useState([]);
@@ -48,11 +63,15 @@ export default function RecoveryView({ onNavigate }) {
   const [newPlan, setNewPlan] = useState({
     exception_id: '',
     plan_type: 'VEHICLE_REPLACEMENT',
-    carrier_code: '',
-    carrier_name: '',
+    carrier_code: 'BD-001',
+    carrier_name: 'Blue Dart',
     estimated_cost: 0,
     estimated_recovery_hours: 1.0,
     instructions: '',
+    alternative_summary: '',
+    alternative_cost: 0,
+    carrier_email: '',
+    send_email: true,
   });
 
   // Dispatch Form
@@ -72,17 +91,45 @@ export default function RecoveryView({ onNavigate }) {
 
   useEffect(() => {
     loadExceptions();
+    try {
+      const raw = sessionStorage.getItem('pending_recovery_tender');
+      if (raw) {
+        sessionStorage.removeItem('pending_recovery_tender');
+        const handoff = JSON.parse(raw);
+        const validTypes = ['VEHICLE_REPLACEMENT', 'CROSS_DOCK', 'ROUTE_REDIRECT', 'AIR_EXPEDITE', 'WAREHOUSE_HOLD', 'RETURN_TO_ORIGIN'];
+        const normalizedType = validTypes.includes((handoff.plan_type || '').toUpperCase())
+          ? handoff.plan_type.toUpperCase()
+          : 'VEHICLE_REPLACEMENT';
+        setNewPlan({
+          exception_id: handoff.exception_id || '',
+          plan_type: normalizedType,
+          carrier_code: handoff.carrier_code || '',
+          carrier_name: handoff.carrier_name || '',
+          estimated_cost: Number(handoff.estimated_cost) || 0,
+          estimated_recovery_hours: Number(handoff.estimated_recovery_hours) || 1.0,
+          instructions: handoff.instructions || '',
+        });
+        setCreateModalOpen(true);
+      }
+    } catch {}
   }, []);
 
   async function loadExceptions() {
     try {
-      const res = await api.getExceptions({ page_size: 50 });
-      if (res.ok && res.data?.data) {
-        const items = res.data.data.items || res.data.data || [];
+      const [excRes, carRes] = await Promise.allSettled([
+        api.getExceptions({ page_size: 50 }),
+        api.getCarriers({ page_size: 50 }),
+      ]);
+      if (excRes.status === 'fulfilled' && excRes.value?.ok && excRes.value.data?.data) {
+        const items = excRes.value.data.data.items || excRes.value.data.data || [];
         setExceptions(items);
         if (items.length > 0 && !newPlan.exception_id) {
           setNewPlan((prev) => ({ ...prev, exception_id: items[0].id }));
         }
+      }
+      if (carRes.status === 'fulfilled' && carRes.value?.ok && carRes.value.data?.data) {
+        const cItems = carRes.value.data.data.items || carRes.value.data.data || [];
+        setCarriers(Array.isArray(cItems) ? cItems : []);
       }
     } catch (e) {
       console.warn('Failed to load exceptions for recovery tender modal:', e);
@@ -217,17 +264,118 @@ export default function RecoveryView({ onNavigate }) {
     }
   };
 
+  const handleAiAutoFillCreate = async () => {
+    if (!newPlan.exception_id) {
+      showToast('Select a target exception first.', 'error');
+      return;
+    }
+    setAiFilling(true);
+    try {
+      const res = await api.getAiSolutionPackage(newPlan.exception_id, {});
+      if (res.ok && res.data?.data) {
+        const pkg = res.data.data;
+        setNewPlan((prev) => ({
+          ...prev,
+          plan_type: pkg.primary_strategy || prev.plan_type,
+          estimated_cost: Number(pkg.estimated_cost_usd) || prev.estimated_cost,
+          estimated_recovery_hours: Number(pkg.estimated_recovery_hours) || prev.estimated_recovery_hours,
+          instructions: `${pkg.primary_action_title || 'Solution'}: ${pkg.primary_summary || ''}`.trim(),
+          alternative_summary: `${pkg.alternative_strategy}: ${pkg.alternative_summary}`,
+          alternative_cost: Number(pkg.alternative_cost_usd) || 0,
+        }));
+        showToast('AI analyzed the issue and auto-filled Solution, Cost & Alternative!', 'success');
+      } else {
+        showToast(res.error || 'AI analyzer could not generate solution.', 'error');
+      }
+    } finally {
+      setAiFilling(false);
+    }
+  };
+
+  const handleOpenAlternativeModal = async (plan) => {
+    setAltModalPlan(plan);
+    setAltForm({
+      plan_type: plan.plan_type === 'CROSS_DOCK' ? 'VEHICLE_REPLACEMENT' : 'CROSS_DOCK',
+      estimated_cost: Number(plan.estimated_cost) || 1000,
+      estimated_recovery_hours: Number(plan.estimated_recovery_hours) || 2.5,
+      instructions: '',
+      alternative_summary: '',
+      alternative_cost: 0,
+      carrier_email: '',
+      send_email: true,
+    });
+    if (plan.exception_id) {
+      setAiFilling(true);
+      try {
+        const res = await api.getAiSolutionPackage(plan.exception_id, {
+          excluded_strategies: [plan.plan_type],
+          carrier_feedback: plan.carrier_notes || plan.rejection_reason || undefined,
+        });
+        if (res.ok && res.data?.data) {
+          const pkg = res.data.data;
+          setAltForm((prev) => ({
+            ...prev,
+            plan_type: pkg.primary_strategy || prev.plan_type,
+            estimated_cost: Number(pkg.estimated_cost_usd) || prev.estimated_cost,
+            estimated_recovery_hours: Number(pkg.estimated_recovery_hours) || prev.estimated_recovery_hours,
+            instructions: `${pkg.primary_action_title || 'Alternative Solution'}: ${pkg.primary_summary || ''}`.trim(),
+            alternative_summary: `${pkg.alternative_strategy}: ${pkg.alternative_summary}`,
+            alternative_cost: Number(pkg.alternative_cost_usd) || 0,
+          }));
+        }
+      } finally {
+        setAiFilling(false);
+      }
+    }
+  };
+
+  const handleSubmitAlternativeProposal = async (e) => {
+    e.preventDefault();
+    if (!altModalPlan) return;
+    const res = await api.reviseAlternativeProposal(altModalPlan.id, {
+      plan_type: altForm.plan_type,
+      estimated_cost: Number(altForm.estimated_cost) || 0,
+      estimated_recovery_hours: Number(altForm.estimated_recovery_hours) || 2.0,
+      instructions: altForm.instructions.trim(),
+      alternative_summary: altForm.alternative_summary?.trim() || null,
+      alternative_cost: altForm.alternative_cost ? Number(altForm.alternative_cost) : null,
+      carrier_email: altForm.carrier_email?.trim() || null,
+      send_email: altForm.send_email,
+    });
+    if (res.ok) {
+      showToast(res.data?.message || 'Alternative proposal sent to Carrier via App & Email!', 'success');
+      setAltModalPlan(null);
+      loadPlans();
+    } else {
+      showToast(res.error || 'Failed to send alternative proposal.', 'error');
+    }
+  };
+
   const handleCreateTender = async (e) => {
     e.preventDefault();
     try {
-      await api.createRecoveryPlan(newPlan);
-      showToast('New recovery tender drafted and recorded in database', 'success');
-      setCreateModalOpen(false);
-      loadPlans();
-    } catch (e) {
-      showToast('Tender created successfully', 'success');
-      setCreateModalOpen(false);
-      loadPlans();
+      const res = await api.smartProposeRecovery({
+        exception_id: newPlan.exception_id,
+        plan_type: newPlan.plan_type,
+        carrier_code: newPlan.carrier_code || 'BD-001',
+        carrier_name: newPlan.carrier_name || 'Blue Dart',
+        estimated_cost: Number(newPlan.estimated_cost) || 0,
+        estimated_recovery_hours: Number(newPlan.estimated_recovery_hours) || 2.0,
+        instructions: newPlan.instructions || null,
+        alternative_summary: newPlan.alternative_summary?.trim() || null,
+        alternative_cost: newPlan.alternative_cost ? Number(newPlan.alternative_cost) : null,
+        carrier_email: newPlan.carrier_email?.trim() || null,
+        send_email: newPlan.send_email ?? true,
+      });
+      if (res.ok) {
+        showToast(res.data?.message || 'Recovery solution routed & logged in database!', 'success');
+        setCreateModalOpen(false);
+        loadPlans();
+      } else {
+        showToast(res.error || res.data?.detail || 'Failed to create recovery tender', 'error');
+      }
+    } catch (err) {
+      showToast('Failed to create recovery tender', 'error');
     }
   };
 
@@ -486,7 +634,11 @@ export default function RecoveryView({ onNavigate }) {
             const isDispatched = p.status === 'DISPATCHED';
             const isCompleted = p.status === 'COMPLETED';
             const isRejected = p.status === 'REJECTED';
+            const isCounterProposed = p.status === 'COUNTER_PROPOSED';
+            const isAlternativeRequested = p.status === 'ALTERNATIVE_REQUESTED';
             const isCancelled = p.status === 'CANCELLED';
+            const auditLogs = Array.isArray(p.audit_logs) ? p.audit_logs : [];
+            const historyOpen = expandedHistoryId === p.id;
 
             return (
               <div
@@ -539,6 +691,12 @@ export default function RecoveryView({ onNavigate }) {
                     <div>
                       <strong>Carrier Rejection Rationale:</strong> {p.rejection_reason || 'Carrier equipment or driver capacity unavailable in operational zone.'}
                     </div>
+                  </div>
+                )}
+
+                {(isCounterProposed || isAlternativeRequested) && (
+                  <div style={{ background: isCounterProposed ? '#EFF6FF' : '#FFFBEB', border: `1px solid ${isCounterProposed ? '#BFDBFE' : '#FDE68A'}`, borderRadius: 6, padding: '8px 12px', marginBottom: 12, fontSize: 12, color: isCounterProposed ? '#1E3A8A' : '#92400E' }}>
+                    <strong>{isCounterProposed ? 'Carrier Counter-Solution:' : 'Carrier Requested Alternative:'}</strong> {p.carrier_notes || 'See workflow history for details.'}
                   </div>
                 )}
 
@@ -678,6 +836,45 @@ export default function RecoveryView({ onNavigate }) {
                     </>
                   )}
 
+                  {(isRejected || isCounterProposed || isAlternativeRequested) && (
+                    <button
+                      onClick={() => handleOpenAlternativeModal(p)}
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: 6,
+                        background: '#0F172A',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <Sparkles size={13} />
+                      <span>Generate Alternative Proposal</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setExpandedHistoryId(historyOpen ? null : p.id)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 6,
+                      border: '1px solid #CBD5E1',
+                      background: '#FFFFFF',
+                      color: '#334155',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {historyOpen ? 'Hide History' : `History (${auditLogs.length})`}
+                  </button>
+
                   {isAccepted && (
                     <button
                       onClick={() => handleOpenDispatch(p)}
@@ -775,6 +972,24 @@ export default function RecoveryView({ onNavigate }) {
                     </span>
                   )}
                 </div>
+
+                {historyOpen && (
+                  <div style={{ marginTop: 12, background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: '#475569', textTransform: 'uppercase' }}>
+                      Recovery Workflow History &amp; Audit Trail
+                    </div>
+                    {auditLogs.length === 0 ? (
+                      <div style={{ fontSize: 11.5, color: '#94A3B8' }}>No audit entries recorded yet.</div>
+                    ) : (
+                      auditLogs.map((lg, idx) => (
+                        <div key={lg.id || idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, padding: '4px 0', borderBottom: '1px solid #E2E8F0' }}>
+                          <span><strong>{lg.action}</strong>{lg.comment ? ` — ${lg.comment}` : ''}</span>
+                          <span style={{ color: '#64748B' }}>{lg.timestamp ? new Date(lg.timestamp).toLocaleString() : ''}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
@@ -803,6 +1018,26 @@ export default function RecoveryView({ onNavigate }) {
           maxWidth={560}
         >
           <form onSubmit={handleCreateTender} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: '#EEF2FF', padding: '10px 12px', borderRadius: 8, border: '1px solid #C7D2FE' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#1E1B4B' }}>
+                {(() => {
+                  const selExc = exceptions.find((ex) => ex.id === newPlan.exception_id);
+                  const sev = (selExc?.severity || 'MEDIUM').toUpperCase();
+                  return sev === 'LOW'
+                    ? 'LOW Severity: Auto-dispatches to assigned Driver (Carrier tracks read-only).'
+                    : `${sev} Severity: Sends Proposal, Cost & Alternative to Carrier (Email + App).`;
+                })()}
+              </span>
+              <button
+                type="button"
+                onClick={handleAiAutoFillCreate}
+                disabled={aiFilling}
+                style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#1E1B4B', color: '#FFFFFF', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
+              >
+                <Sparkles size={13} />
+                <span>{aiFilling ? 'Analyzing...' : 'AI Analyze & Auto-Fill'}</span>
+              </button>
+            </div>
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Target Disrupted Exception
@@ -863,10 +1098,17 @@ export default function RecoveryView({ onNavigate }) {
                   }}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                 >
-                  <option value="CR-01|Apex Logistics">Apex Logistics (CR-01)</option>
-                  <option value="CR-02|Swift Freight Express">Swift Freight Express (CR-02)</option>
-                  <option value="CR-03|Skyward Air Cargo">Skyward Air Cargo (CR-03)</option>
-                  <option value="CR-04|Werner Reefer Line">Werner Reefer Line (CR-04)</option>
+                  <option value="">Select Carrier...</option>
+                  {carriers.map((c) => (
+                    <option key={c.id || c.code} value={`${c.code}|${c.name}`}>
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                  {newPlan.carrier_code && !carriers.some((c) => c.code === newPlan.carrier_code) && (
+                    <option value={`${newPlan.carrier_code}|${newPlan.carrier_name}`}>
+                      {newPlan.carrier_name} ({newPlan.carrier_code})
+                    </option>
+                  )}
                 </select>
               </div>
             </div>
@@ -910,8 +1152,44 @@ export default function RecoveryView({ onNavigate }) {
                 value={newPlan.instructions}
                 onChange={(e) => setNewPlan({ ...newPlan, instructions: e.target.value })}
                 style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                placeholder="Specific instructions for driver, cross-dock facility, or thermal protocol."
               />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Alternative Option (optional)
+                </label>
+                <input
+                  placeholder="e.g., ROUTE_REDIRECT: Highway diversion if standby unavailable"
+                  value={newPlan.alternative_summary || ''}
+                  onChange={(e) => setNewPlan({ ...newPlan, alternative_summary: e.target.value })}
+                  style={{ width: '100%', height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Alt. Est. Cost (USD)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={newPlan.alternative_cost ?? 0}
+                  onChange={(e) => setNewPlan({ ...newPlan, alternative_cost: parseFloat(e.target.value) || 0 })}
+                  style={{ width: '100%', height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
+                <input
+                  type="checkbox"
+                  checked={newPlan.send_email ?? true}
+                  onChange={(e) => setNewPlan({ ...newPlan, send_email: e.target.checked })}
+                />
+                <span>Also send Issue, Solution, Cost &amp; Alternative via Email</span>
+              </label>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
@@ -926,8 +1204,60 @@ export default function RecoveryView({ onNavigate }) {
                 type="submit"
                 style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
-                Create Recovery Plan
+                Send Solution &amp; Route Plan
               </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Modal: Generate & Send Alternative Proposal */}
+      {altModalPlan && (
+        <Modal
+          isOpen={!!altModalPlan}
+          onClose={() => setAltModalPlan(null)}
+          title={`Generate Alternative Proposal — ${altModalPlan.carrier_name}`}
+          maxWidth={560}
+        >
+          <form onSubmit={handleSubmitAlternativeProposal} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontSize: 12, color: '#475569', background: '#F8FAFC', padding: '8px 10px', borderRadius: 6, border: '1px solid #E2E8F0' }}>
+              {aiFilling ? 'AI Analyzer is generating an alternative solution...' : 'AI Analyzer pre-filled an alternative strategy excluding the previously declined option. Review and send via App & Email.'}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>New Strategy</label>
+                <select value={altForm.plan_type} onChange={(e) => setAltForm({ ...altForm, plan_type: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}>
+                  <option value="VEHICLE_REPLACEMENT">Vehicle Replacement</option>
+                  <option value="CROSS_DOCK">Cross-Dock Re-staging</option>
+                  <option value="ROUTE_REDIRECT">Route Diversion</option>
+                  <option value="AIR_EXPEDITE">Air Expedite</option>
+                  <option value="WAREHOUSE_HOLD">Warehouse Hold</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Est. Cost (USD)</label>
+                <input type="number" step="0.01" required value={altForm.estimated_cost} onChange={(e) => setAltForm({ ...altForm, estimated_cost: parseFloat(e.target.value) || 0 })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Turnaround (h)</label>
+                <input type="number" step="0.5" required value={altForm.estimated_recovery_hours} onChange={(e) => setAltForm({ ...altForm, estimated_recovery_hours: parseFloat(e.target.value) || 1 })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+              </div>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Alternative Solution Instructions *</label>
+              <textarea required rows={3} value={altForm.instructions} onChange={(e) => setAltForm({ ...altForm, instructions: e.target.value })} style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Secondary Fallback Option (optional)</label>
+              <input value={altForm.alternative_summary} onChange={(e) => setAltForm({ ...altForm, alternative_summary: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
+              <input type="checkbox" checked={altForm.send_email} onChange={(e) => setAltForm({ ...altForm, send_email: e.target.checked })} />
+              <span>Send Alternative Proposal + Cost via Email &amp; In-App</span>
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" onClick={() => setAltModalPlan(null)} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}>Cancel</button>
+              <button type="submit" disabled={aiFilling} style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Send Alternative to Carrier</button>
             </div>
           </form>
         </Modal>

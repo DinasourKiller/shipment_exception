@@ -80,8 +80,13 @@ class AIService:
         if not exc:
             raise EntityNotFoundException("ShipmentException", exception_id)
 
-        # Load impact assessment if available
-        impact_query = select(ImpactAssessment).where(ImpactAssessment.exception_id == exception_id)
+        # Load latest impact assessment if available
+        impact_query = (
+            select(ImpactAssessment)
+            .where(ImpactAssessment.exception_id == exception_id)
+            .order_by(ImpactAssessment.created_at.desc())
+            .limit(1)
+        )
         impact_res = await self.db.execute(impact_query)
         impact = impact_res.scalar_one_or_none()
 
@@ -430,6 +435,56 @@ class AIService:
 
         # Fallback heuristic
         return self._fallback_recovery(exception_id, context)
+
+    async def generate_solution_package(
+        self,
+        exception_id: uuid.UUID,
+        excluded_strategies: Optional[List[str]] = None,
+        carrier_feedback: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Analyze exception and return Primary Solution + Cost + distinct Alternative Option."""
+        excluded = {s.upper() for s in (excluded_strategies or []) if s}
+        diag = await self.analyze_root_cause(exception_id)
+        rec = await self.recommend_recovery(exception_id)
+
+        all_options = [
+            (RecoveryStrategy.CROSS_DOCK.value, "Cross-Dock Re-staging & Thermal Stabilization", 1450.0, 3.5),
+            (RecoveryStrategy.VEHICLE_REPLACEMENT.value, "Emergency Standby Vehicle & Driver Swap", 950.0, 2.5),
+            (RecoveryStrategy.ROUTE_REDIRECT.value, "Dynamic Corridor Route Diversion", 450.0, 1.5),
+            (RecoveryStrategy.AIR_EXPEDITE.value, "Priority Air Freight Expedite Transfer", 2800.0, 6.0),
+            (RecoveryStrategy.WAREHOUSE_HOLD.value, "Secure Hub Quarantine & Inspection Hold", 600.0, 4.0),
+        ]
+
+        primary_strat = rec.recommended_strategy.value
+        primary_summary = rec.rationale
+        primary_cost = rec.estimated_cost_usd
+        primary_hours = rec.estimated_turnaround_hours
+
+        if primary_strat in excluded:
+            replacement = next((o for o in all_options if o[0] not in excluded), all_options[0])
+            primary_strat, primary_summary, primary_cost, primary_hours = replacement
+            if carrier_feedback:
+                primary_summary = f"{primary_summary} (Adjusted for carrier feedback: {carrier_feedback})"
+
+        alt = next((o for o in all_options if o[0] != primary_strat and o[0] not in excluded), None)
+        if not alt:
+            alt = next((o for o in all_options if o[0] != primary_strat), all_options[1])
+
+        return {
+            "exception_id": str(exception_id),
+            "root_cause": diag.synthesized_cause,
+            "severity_assessment": diag.severity_assessment,
+            "primary_strategy": primary_strat,
+            "primary_action_title": rec.suggested_action_type,
+            "primary_summary": primary_summary,
+            "estimated_cost_usd": primary_cost,
+            "estimated_recovery_hours": primary_hours,
+            "alternative_strategy": alt[0],
+            "alternative_summary": alt[1],
+            "alternative_cost_usd": alt[2],
+            "alternative_hours": alt[3],
+            "provider": rec.provider,
+        }
 
     def _fallback_recovery(self, exception_id: uuid.UUID, context: Dict[str, Any]) -> AIRecoveryRecommendationResponse:
         """Deterministic heuristic recovery recommendations based on supply chain logic."""

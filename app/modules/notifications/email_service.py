@@ -347,6 +347,35 @@ class EmailService:
             },
         }
 
+    async def send_direct_email(
+        self,
+        to_email: str,
+        subject: str,
+        body: str,
+        event_code: str = "OPERATIONAL_ADVISORY",
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Send an operational advisory or recovery solution email using configured SMTP settings."""
+        config = await self.get_or_create_config()
+        recipient = to_email.strip().lower()
+        html_content = render_corporate_html_email(subject, body, event_code, context or {})
+        success, msg, latency = await asyncio.to_thread(
+            _send_smtp_sync,
+            host=config.smtp_host,
+            port=config.smtp_port,
+            security=config.security_protocol,
+            username=config.smtp_username,
+            password=config.smtp_password,
+            from_name=config.sender_name,
+            from_email=config.sender_email,
+            to_emails=[recipient],
+            subject=subject,
+            html_content=html_content,
+            text_content=body,
+            reply_to=config.reply_to_email,
+        )
+        return {"success": success, "message": msg, "latency_ms": latency, "recipient": recipient}
+
     async def list_action_rules(self) -> List[ActionEmailRule]:
         """Returns all action-based email dispatch rules."""
         res = await self.session.execute(select(ActionEmailRule).order_by(ActionEmailRule.event_label))

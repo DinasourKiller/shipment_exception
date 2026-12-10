@@ -465,6 +465,27 @@ class ApiService {
     return this.request(`/exceptions/${id}`);
   }
 
+  async createException(payload) {
+    return this.request('/exceptions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateExceptionStatus(id, payload) {
+    return this.request(`/exceptions/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async assignException(id, payload) {
+    return this.request(`/exceptions/${id}/assign`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async escalateException(id, payload = {}) {
     return this.request(`/exceptions/${id}/escalate`, {
       method: 'POST',
@@ -474,6 +495,13 @@ class ApiService {
 
   async resolveException(id, payload = {}) {
     return this.request(`/exceptions/${id}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async closeException(id, payload = {}) {
+    return this.request(`/exceptions/${id}/close`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -579,6 +607,48 @@ class ApiService {
 
   async respondToCarrierProposal(planId, payload) {
     return this.request(`/recovery/${planId}/carrier-respond`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async submitCounterProposal(planId, payload) {
+    return this.request(`/recovery/${planId}/counter-proposal`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async requestAlternativeProposal(planId, payload) {
+    return this.request(`/recovery/${planId}/request-alternative`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async smartProposeRecovery(payload) {
+    return this.request('/recovery/smart-propose', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async reviseAlternativeProposal(planId, payload) {
+    return this.request(`/recovery/${planId}/revise-alternative`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getAiSolutionPackage(exceptionId, payload = {}) {
+    return this.request(`/ai/solution-package/${exceptionId}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async sendDiagnosisSolutionEmail(exceptionId, payload) {
+    return this.request(`/ai/send-solution-email/${exceptionId}`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -1146,6 +1216,75 @@ class ApiService {
 
   isWebSocketConnected() {
     return !!(this.ws && this.ws.readyState === WebSocket.OPEN);
+  }
+
+  // ==========================================================================
+  // 13. DYNAMIC INTEGRATIONS & OPERATIONAL RULES
+  // ==========================================================================
+  async getIntegrationPresets() {
+    return this.request('/system/integrations/presets');
+  }
+
+  async getIntegrations() {
+    return this.request('/system/integrations');
+  }
+
+  async createIntegration(payload) {
+    return this.request('/system/integrations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateIntegration(id, payload) {
+    return this.request(`/system/integrations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteIntegration(id) {
+    return this.request(`/system/integrations/${id}`, { method: 'DELETE' });
+  }
+
+  async saveIntegrationMapping(id, mapping) {
+    return this.request(`/system/integrations/${id}/mappings`, {
+      method: 'PUT',
+      body: JSON.stringify(mapping),
+    });
+  }
+
+  async testIntegrationConnection(id) {
+    return this.request(`/system/integrations/${id}/test`, { method: 'POST' });
+  }
+
+  async testPayloadTransform(payload) {
+    return this.request('/system/integrations/test-transform', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async sendDynamicWebhookTest(slug, payload) {
+    return this.request(`/webhooks/dynamic/${slug}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getOperationalRules() {
+    return this.request('/system/rules');
+  }
+
+  async updateOperationalRules(rulesMap) {
+    return this.request('/system/rules', {
+      method: 'PUT',
+      body: JSON.stringify({ rules: rulesMap }),
+    });
+  }
+
+  async resetOperationalRules() {
+    return this.request('/system/rules/reset', { method: 'POST' });
   }
 }
 

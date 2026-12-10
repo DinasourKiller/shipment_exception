@@ -10,6 +10,7 @@ import {
   Sparkles,
   RefreshCw,
   AlertTriangle,
+  Mail,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -35,6 +36,15 @@ export default function InvestigationView({ onNavigate, currentView }) {
   const [diagnosing, setDiagnosing] = useState(false);
   const [diagnosisResult, setDiagnosisResult] = useState(null);
   const [recoveryResult, setRecoveryResult] = useState(null);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailForm, setEmailForm] = useState({
+    recipient_email: '',
+    subject: '',
+    root_cause: '',
+    recommended_solution: '',
+    additional_notes: '',
+  });
 
   // Pagination for Forensic Telemetry Chronology
   const [telemetryPage, setTelemetryPage] = useState(1);
@@ -55,7 +65,13 @@ export default function InvestigationView({ onNavigate, currentView }) {
           const list = Array.isArray(items) ? items : [];
           setExceptions(list);
           if (list.length > 0) {
-            const crit = list.find((e) => (e.severity || '').toUpperCase() === 'CRITICAL') || list[0];
+            let preferredId = null;
+            try {
+              preferredId = sessionStorage.getItem('forensic_exception_id');
+              if (preferredId) sessionStorage.removeItem('forensic_exception_id');
+            } catch {}
+            const matched = preferredId && list.find((e) => e.id === preferredId);
+            const crit = matched || list.find((e) => (e.severity || '').toUpperCase() === 'CRITICAL') || list[0];
             setSelectedExceptionId(crit.id);
           }
         }
@@ -87,6 +103,13 @@ export default function InvestigationView({ onNavigate, currentView }) {
     setRecoveryResult(null);
 
     async function loadShipmentDetails() {
+      try {
+        const detailRes = await api.getException(selectedExceptionId);
+        if (detailRes?.ok && detailRes.data?.data) {
+          setActiveException(detailRes.data.data);
+        }
+      } catch {}
+
       if (!exc.shipment_id) {
         setShipment(null);
         setTimeline([]);
@@ -125,16 +148,18 @@ export default function InvestigationView({ onNavigate, currentView }) {
     setEscalating(true);
     try {
       const res = await api.escalateException(activeException.id, {
-        notes: 'Forensic Investigation: Escalated to Executive Operations & SLA team',
+        reason: 'Forensic Investigation: Escalated to Executive Operations & SLA team',
+        severity: 'CRITICAL',
       });
       if (res.ok) {
         setEscalated(true);
         setExceptions((prev) =>
-          prev.map((item) => (item.id === activeException.id ? { ...item, status: 'ESCALATED' } : item))
+          prev.map((item) => (item.id === activeException.id ? { ...item, status: 'ESCALATED', severity: 'CRITICAL' } : item))
         );
+        setActiveException((prev) => (prev ? { ...prev, status: 'ESCALATED', severity: 'CRITICAL' } : prev));
         showToast('Incident escalated to Executive Operations & SLA team in database.', 'warning');
       } else {
-        showToast(res.data?.error?.message || res.data?.detail || 'Failed to escalate incident.', 'error');
+        showToast(res.error || res.data?.error?.message || res.data?.detail || 'Failed to escalate incident.', 'error');
       }
     } catch {
       showToast('Error escalating incident.', 'error');
@@ -143,21 +168,95 @@ export default function InvestigationView({ onNavigate, currentView }) {
     }
   };
 
+  const handleResolveHere = async () => {
+    if (!activeException) return;
+    const res = await api.resolveException(activeException.id, {
+      resolution_notes: diagnosisResult?.root_cause
+        ? `Resolved after forensic diagnosis: ${diagnosisResult.root_cause}`
+        : 'Resolved via Forensic Investigation Workspace',
+    });
+    if (res.ok) {
+      setExceptions((prev) =>
+        prev.map((item) => (item.id === activeException.id ? { ...item, status: 'RESOLVED' } : item))
+      );
+      setActiveException((prev) => (prev ? { ...prev, status: 'RESOLVED' } : prev));
+      showToast('Exception marked as RESOLVED in database.', 'success');
+    } else {
+      showToast(res.error || 'Failed to resolve exception.', 'error');
+    }
+  };
+
+  const handleOpenEmailModal = () => {
+    const defaultEmail = dispatchEmail && dispatchEmail !== 'Not recorded' ? dispatchEmail : '';
+    setEmailForm({
+      recipient_email: defaultEmail,
+      subject: `[Control Tower Solution] ${trackingRef}: ${activeException?.title || 'Exception Action'}`,
+      root_cause:
+        diagnosisResult?.synthesized_cause ||
+        diagnosisResult?.root_cause ||
+        activeException?.description ||
+        activeException?.title ||
+        '',
+      recommended_solution:
+        recoveryResult?.recommended_strategy ||
+        recoveryResult?.primary_recommendation ||
+        recoveryResult?.rationale ||
+        'Execute immediate cold-chain inspection and standby relief dispatch.',
+      additional_notes: '',
+    });
+    setEmailModalOpen(true);
+  };
+
+  const handleSendSolutionEmail = async (e) => {
+    e.preventDefault();
+    if (!activeException || emailSending) return;
+    setEmailSending(true);
+    try {
+      const res = await api.sendDiagnosisSolutionEmail(activeException.id, {
+        recipient_email: emailForm.recipient_email.trim(),
+        subject: emailForm.subject.trim() || undefined,
+        root_cause: emailForm.root_cause.trim() || undefined,
+        recommended_solution: emailForm.recommended_solution.trim(),
+        additional_notes: emailForm.additional_notes.trim() || undefined,
+      });
+      if (res.ok) {
+        showToast(res.data?.message || 'Solution emailed to carrier & logged in history!', 'success');
+        setEmailModalOpen(false);
+      } else {
+        showToast(res.error || 'Failed to send solution email.', 'error');
+      }
+    } finally {
+      setEmailSending(false);
+    }
+  };
+
   const handleRunDiagnosis = async () => {
     if (!activeException || diagnosing) return;
     setDiagnosing(true);
     try {
       const [diagRes, recRes] = await Promise.allSettled([
-        api.diagnoseException(activeException.id),
+        api.analyzeRootCause(activeException.id),
         api.recommendRecovery(activeException.id),
       ]);
-      if (diagRes.status === 'fulfilled' && diagRes.value?.ok && diagRes.value.data?.data) {
+      const diagOk = diagRes.status === 'fulfilled' && diagRes.value?.ok && diagRes.value.data?.data;
+      const recOk = recRes.status === 'fulfilled' && recRes.value?.ok && recRes.value.data?.data;
+
+      if (diagOk) {
         setDiagnosisResult(diagRes.value.data.data);
       }
-      if (recRes.status === 'fulfilled' && recRes.value?.ok && recRes.value.data?.data) {
+      if (recOk) {
         setRecoveryResult(recRes.value.data.data);
       }
-      showToast('AI Forensic Diagnosis & Mitigation Playbook updated.', 'success');
+
+      if (diagOk || recOk) {
+        showToast('AI Forensic Diagnosis & Mitigation Playbook updated.', 'success');
+      } else {
+        const errMsg =
+          (diagRes.status === 'fulfilled' && diagRes.value?.error) ||
+          (recRes.status === 'fulfilled' && recRes.value?.error) ||
+          'AI diagnosis service returned no data.';
+        showToast(errMsg, 'error');
+      }
     } catch {
       showToast('Could not run AI diagnosis.', 'error');
     } finally {
@@ -228,17 +327,25 @@ export default function InvestigationView({ onNavigate, currentView }) {
   const dispatchPhone = dispatchParts[1] || dispatchParts[0] || 'Not recorded';
   const dispatchEmail = carrierRecord?.plate_number || 'Not recorded';
 
-  // Format telemetry rows from real timeline
+  // Format telemetry rows from real timeline (supports webhook raw_payload & direct tracking fields)
   const telemetryPoints = timeline.map((t, idx) => {
     const ts = t.event_timestamp || t.timestamp || t.created_at;
-    const tempVal = t.raw_metadata?.temperature_celsius;
+    const raw = t.raw_payload || t.raw_metadata || {};
+    const tempRaw = raw.temperature ?? raw.temp_c ?? raw.temperature_celsius;
+    const tempNum = tempRaw !== undefined && tempRaw !== null && !Number.isNaN(Number(tempRaw)) ? Number(tempRaw) : null;
+    const speedKmh = raw.speed_kmh ?? raw.speed;
+    const speedLabel = speedKmh !== undefined && speedKmh !== null
+      ? `${speedKmh} km/h`
+      : (t.speed_mph ? `${t.speed_mph} mph` : 'N/A');
+    const eventCode = t.event_code || t.status || t.event_type || 'GPS_PING';
     return {
-      time: ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : `Ping ${idx + 1}`,
-      tempNum: typeof tempVal === 'number' ? tempVal : null,
-      temp: tempVal !== undefined ? `${tempVal}°C` : 'N/A',
-      speed: t.speed_mph ? `${t.speed_mph} mph` : 'N/A',
-      status: t.status || t.event_type || 'In Transit',
-      location: t.location_name || t.location_description || (t.latitude ? `${t.latitude?.toFixed(4)}, ${t.longitude?.toFixed(4)}` : 'En Route'),
+      time: ts ? new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : `Ping ${idx + 1}`,
+      tempNum,
+      temp: tempNum !== null ? `${tempNum}°C` : 'N/A',
+      speed: speedLabel,
+      status: eventCode,
+      notes: t.notes || '',
+      location: t.location_name || t.location_description || (t.latitude ? `${Number(t.latitude).toFixed(4)}, ${Number(t.longitude).toFixed(4)}` : 'En Route'),
     };
   });
 
@@ -402,6 +509,28 @@ export default function InvestigationView({ onNavigate, currentView }) {
 
             <button
               type="button"
+              onClick={handleResolveHere}
+              disabled={['RESOLVED', 'CLOSED'].includes((activeException?.status || '').toUpperCase())}
+              style={{
+                padding: '7px 14px',
+                borderRadius: 8,
+                background: ['RESOLVED', 'CLOSED'].includes((activeException?.status || '').toUpperCase()) ? '#94A3B8' : '#166534',
+                color: '#FFFFFF',
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: ['RESOLVED', 'CLOSED'].includes((activeException?.status || '').toUpperCase()) ? 'default' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <CheckCircle2 size={14} />
+              <span>{(activeException?.status || '').toUpperCase() === 'RESOLVED' ? '✓ Resolved' : (activeException?.status || '').toUpperCase() === 'CLOSED' ? '✓ Closed' : 'Mark Resolved'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => onNavigate(isAnalyst ? 'analyst_war_room' : 'war_room')}
               style={{
                 padding: '7px 14px',
@@ -450,21 +579,22 @@ export default function InvestigationView({ onNavigate, currentView }) {
                 No IoT telemetry pings or tracking events recorded yet for <strong>{trackingRef}</strong>.
               </div>
             ) : (
-              <div style={{ background: '#0F172A', borderRadius: 10, padding: '20px', color: '#FFF', position: 'relative', overflow: 'hidden' }}>
+              <div style={{ background: '#0F172A', borderRadius: 10, padding: '18px 20px', color: '#FFF', position: 'relative', overflow: 'hidden' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#94A3B8', marginBottom: 12 }}>
-                  <span>Earliest Recorded Ping</span>
-                  <span>Latest Recorded Ping</span>
+                  <span>Earliest: {chartPoints[0]?.time}</span>
+                  <span>Incident Status: <strong style={{ color: '#FBBF24' }}>{activeException?.status || 'OPEN'}</strong></span>
+                  <span>Latest: {chartPoints[chartPoints.length - 1]?.time}</span>
                 </div>
                 <div style={{ position: 'relative', height: 140, display: 'flex', alignItems: 'flex-end', gap: 14, borderBottom: '1px solid #334155', paddingBottom: 4 }}>
                   {chartPoints.map((pt, idx) => {
                     const hasTemp = pt.tempNum !== null;
-                    const isAlert = (pt.status || '').toUpperCase().includes('BREACH') || (pt.status || '').toUpperCase().includes('DELAY') || (pt.status || '').toUpperCase().includes('EXCEPTION');
+                    const isAlert = (pt.status || '').toUpperCase().includes('BREACH') || (pt.status || '').toUpperCase().includes('DELAY') || (pt.status || '').toUpperCase().includes('EXCEPTION') || (hasTemp && pt.tempNum > -18.0);
                     const color = isAlert ? '#EF4444' : '#10B981';
-                    const heightPct = hasTemp ? `${Math.min(95, Math.max(25, Math.abs(pt.tempNum) * 3))}%` : `${35 + idx * 10}%`;
+                    const heightPct = hasTemp ? `${Math.min(95, Math.max(25, Math.abs(pt.tempNum) * 3))}%` : '45%';
                     return (
-                      <div key={idx} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' }}>
-                        <span style={{ fontSize: 10, fontWeight: 700, color, marginBottom: 4 }}>
-                          {hasTemp ? pt.temp : pt.status}
+                      <div key={idx} style={{ flex: 1, maxWidth: chartPoints.length === 1 ? 140 : 'none', margin: chartPoints.length === 1 ? '0 auto' : 0, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' }}>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, color, marginBottom: 4 }}>
+                          {hasTemp ? `${pt.temp} (${pt.status})` : pt.status}
                         </span>
                         <div style={{ width: '100%', height: heightPct, background: `linear-gradient(to top, ${color}40, ${color})`, borderRadius: '4px 4px 0 0' }} />
                         <span style={{ fontSize: 9.5, color: '#94A3B8', marginTop: 4 }}>{pt.time}</span>
@@ -472,8 +602,9 @@ export default function InvestigationView({ onNavigate, currentView }) {
                     );
                   })}
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, fontSize: 11, color: '#CBD5E1' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, fontSize: 11, color: '#CBD5E1', flexWrap: 'wrap', gap: 8 }}>
                   <span>Shipment Status: <strong style={{ color: '#FFFFFF' }}>{shipment?.status || 'N/A'}</strong></span>
+                  <span>SLA Deadline: <strong style={{ color: '#FCA5A5' }}>{activeException?.sla_breach_at ? new Date(activeException.sla_breach_at).toLocaleString() : 'N/A'}</strong></span>
                   <span>Latest Location: <strong style={{ color: '#60A5FA' }}>{chartPoints[chartPoints.length - 1]?.location}</strong></span>
                 </div>
               </div>
@@ -531,6 +662,27 @@ export default function InvestigationView({ onNavigate, currentView }) {
               </>
             )}
           </div>
+          {/* Audit Trail Panel */}
+          {Array.isArray(activeException?.audit_logs) && activeException.audit_logs.length > 0 && (
+            <div className="panel">
+              <div className="panel-header">
+                <span className="panel-title">Incident Forensic Audit Trail ({activeException.audit_logs.length})</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {activeException.audit_logs.map((log, idx) => (
+                  <div key={log.id || idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, padding: '8px 10px', background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                    <div>
+                      <strong style={{ color: '#0F172A' }}>{log.action}</strong>
+                      {log.comment && <span style={{ color: '#475569', marginLeft: 8 }}>{log.comment}</span>}
+                    </div>
+                    <span style={{ color: '#64748B', fontSize: 11 }}>
+                      {log.created_at ? new Date(log.created_at).toLocaleString() : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Real Carrier Details & AI Mitigation Playbook */}
@@ -597,24 +749,24 @@ export default function InvestigationView({ onNavigate, currentView }) {
 
             {diagnosisResult || recoveryResult ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12, color: '#1E1B4B' }}>
-                {diagnosisResult?.root_cause && (
+                {(diagnosisResult?.synthesized_cause || diagnosisResult?.root_cause || diagnosisResult?.category) && (
                   <div>
-                    <strong>Root Cause:</strong> {diagnosisResult.root_cause}
+                    <strong>Root Cause:</strong> {diagnosisResult.synthesized_cause || diagnosisResult.root_cause || diagnosisResult.category}
                   </div>
                 )}
-                {diagnosisResult?.summary && (
-                  <div style={{ color: '#3730A3', lineHeight: 1.45 }}>{diagnosisResult.summary}</div>
+                {(diagnosisResult?.summary || diagnosisResult?.analysis) && (
+                  <div style={{ color: '#3730A3', lineHeight: 1.45 }}>{diagnosisResult.summary || diagnosisResult.analysis}</div>
                 )}
-                {recoveryResult?.recommended_strategy && (
+                {(recoveryResult?.recommended_strategy || recoveryResult?.primary_recommendation || recoveryResult?.playbook_name) && (
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                     <CheckCircle2 size={14} color="#10B981" style={{ flexShrink: 0, marginTop: 2 }} />
-                    <span><strong>Recommended Action:</strong> {recoveryResult.recommended_strategy}</span>
+                    <span><strong>Recommended Action:</strong> {recoveryResult.recommended_strategy || recoveryResult.primary_recommendation || recoveryResult.playbook_name}</span>
                   </div>
                 )}
-                {Array.isArray(recoveryResult?.action_steps) && recoveryResult.action_steps.slice(0, 3).map((step, i) => (
+                {(Array.isArray(recoveryResult?.action_steps) ? recoveryResult.action_steps : Array.isArray(recoveryResult?.steps) ? recoveryResult.steps : []).slice(0, 4).map((step, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                     <CheckCircle2 size={13} color="#10B981" style={{ flexShrink: 0, marginTop: 2 }} />
-                    <span>{step}</span>
+                    <span>{typeof step === 'string' ? step : (step?.description || step?.action || JSON.stringify(step))}</span>
                   </div>
                 ))}
               </div>
@@ -624,24 +776,69 @@ export default function InvestigationView({ onNavigate, currentView }) {
               </p>
             )}
 
-            <button
-              type="button"
-              onClick={() => onNavigate(isAnalyst ? 'analyst_recoveries' : 'recovery')}
-              style={{
-                marginTop: 14,
-                width: '100%',
-                padding: '8px',
-                borderRadius: 6,
-                background: '#0F172A',
-                color: '#FFF',
-                border: 'none',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              Issue Emergency Recovery Tender &rarr;
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+              <button
+                type="button"
+                onClick={handleOpenEmailModal}
+                style={{
+                  width: '100%',
+                  padding: '8px',
+                  borderRadius: 6,
+                  background: '#FFFFFF',
+                  color: '#1E1B4B',
+                  border: '1px solid #A5B4FC',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+              >
+                <Mail size={14} />
+                <span>Send Solution to Carrier (Email)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem(
+                      'pending_recovery_tender',
+                      JSON.stringify({
+                        exception_id: activeException?.id || '',
+                        plan_type: recoveryResult?.recommended_strategy || 'VEHICLE_REPLACEMENT',
+                        carrier_code: shipment?.carrier_code || '',
+                        carrier_name: shipment?.carrier_name || '',
+                        estimated_cost: recoveryResult?.estimated_cost_usd ?? 1500,
+                        estimated_recovery_hours: recoveryResult?.estimated_turnaround_hours ?? 2.0,
+                        instructions:
+                          recoveryResult?.rationale ||
+                          diagnosisResult?.synthesized_cause ||
+                          activeException?.description ||
+                          activeException?.title ||
+                          '',
+                      })
+                    );
+                  } catch {}
+                  onNavigate(isAnalyst ? 'analyst_recoveries' : 'recovery');
+                }}
+                style={{
+                  width: '100%',
+                  padding: '8px',
+                  borderRadius: 6,
+                  background: '#0F172A',
+                  color: '#FFF',
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Issue Emergency Recovery Tender &rarr;
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -680,6 +877,43 @@ export default function InvestigationView({ onNavigate, currentView }) {
             Close Dispatch Window
           </button>
         </div>
+      </Modal>
+
+      {/* Email Diagnosis Solution to Carrier Modal */}
+      <Modal
+        isOpen={emailModalOpen}
+        onClose={() => setEmailModalOpen(false)}
+        title="Send AI Diagnosis Solution to Carrier (Email)"
+        maxWidth={540}
+      >
+        <form onSubmit={handleSendSolutionEmail} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Carrier Email *</label>
+            <input type="email" required placeholder="dispatch@carrier.com" value={emailForm.recipient_email} onChange={(e) => setEmailForm({ ...emailForm, recipient_email: e.target.value })} style={{ width: '100%', height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Email Subject</label>
+            <input value={emailForm.subject} onChange={(e) => setEmailForm({ ...emailForm, subject: e.target.value })} style={{ width: '100%', height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Diagnosed Root Cause</label>
+            <textarea rows={2} value={emailForm.root_cause} onChange={(e) => setEmailForm({ ...emailForm, root_cause: e.target.value })} style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Recommended Solution *</label>
+            <textarea required rows={3} value={emailForm.recommended_solution} onChange={(e) => setEmailForm({ ...emailForm, recommended_solution: e.target.value })} style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Additional Notes (optional)</label>
+            <input value={emailForm.additional_notes} onChange={(e) => setEmailForm({ ...emailForm, additional_notes: e.target.value })} style={{ width: '100%', height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+            <button type="button" onClick={() => setEmailModalOpen(false)} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" disabled={emailSending} style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+              {emailSending ? 'Sending...' : 'Send Email to Carrier'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

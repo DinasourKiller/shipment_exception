@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import Modal from '../components/common/Modal';
 import AiGovernanceTab from './settings/AiGovernanceTab';
 import DatabaseConfigTab from './settings/DatabaseConfigTab';
+import IntegrationsStudioTab from './settings/IntegrationsStudioTab';
+import OperationalRulesTab from './settings/OperationalRulesTab';
 import {
   Clock,
   ShieldCheck,
@@ -28,6 +30,7 @@ import {
   ShieldAlert,
   Sparkles,
   Database,
+  Plug,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
@@ -542,6 +545,8 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
           { id: 'notifications', label: 'Email Gateway & Action Triggers', icon: <Mail size={14} /> },
           ...(isSystemAdmin
             ? [
+                { id: 'integrations', label: 'Integrations & Connectors', icon: <Plug size={14} /> },
+                { id: 'dynamic_rules', label: 'Operational Rules & Thresholds', icon: <Sliders size={14} /> },
                 { id: 'ai', label: 'AI Engine & Human Approval Gates', icon: <Bot size={14} /> },
                 { id: 'database', label: 'Database Configuration', icon: <Database size={14} /> },
               ]
@@ -1239,6 +1244,8 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         </div>
       )}
 
+      {tab === 'integrations' && isSystemAdmin && <IntegrationsStudioTab />}
+      {tab === 'dynamic_rules' && isSystemAdmin && <OperationalRulesTab />}
       {tab === 'ai' && isSystemAdmin && <AiGovernanceTab />}
       {tab === 'database' && isSystemAdmin && <DatabaseConfigTab />}
 

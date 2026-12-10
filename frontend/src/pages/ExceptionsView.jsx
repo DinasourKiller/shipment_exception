@@ -26,6 +26,7 @@ import {
   Truck,
   ShieldCheck,
   Scale,
+  Activity,
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -52,9 +53,14 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
   const [searchQuery, setSearchQuery] = useState('');
 
   // Report Disruption form state
+  const [availableShipments, setAvailableShipments] = useState([]);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [scanRunning, setScanRunning] = useState(false);
+  const [sendingRecovery, setSendingRecovery] = useState(false);
+  const [carrierEmailOverride, setCarrierEmailOverride] = useState('');
   const [reportForm, setReportForm] = useState({
-    shipment_ref: '',
-    exception_type: 'MECHANICAL_BREAKDOWN',
+    shipment_id: '',
+    exception_type: 'VEHICLE_BREAKDOWN',
     severity: 'HIGH',
     title: '',
     description: '',
@@ -82,6 +88,26 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
   useEffect(() => {
     loadExceptions();
   }, [page, pageSize, filterSeverity, sortOrder]);
+
+  useEffect(() => {
+    loadShipmentsForReport();
+  }, []);
+
+  async function loadShipmentsForReport() {
+    try {
+      const res = await api.getShipments({ page_size: 50 });
+      if (res.ok && res.data) {
+        const payload = res.data.data;
+        const items = payload?.items || (Array.isArray(payload) ? payload : res.data.items) || [];
+        setAvailableShipments(items);
+        if (items.length > 0) {
+          setReportForm((prev) => (prev.shipment_id ? prev : { ...prev, shipment_id: items[0].id }));
+        }
+      }
+    } catch (e) {
+      // Non-blocking: modal will prompt if empty
+    }
+  }
 
   async function loadExceptions() {
     setLoading(true);
@@ -183,9 +209,10 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
     }, 450);
 
     try {
-      const [rootRes, recRes] = await Promise.allSettled([
+      const [rootRes, recRes, pkgRes] = await Promise.allSettled([
         api.analyzeRootCause(exc.id),
         api.recommendRecovery(exc.id),
+        api.getAiSolutionPackage(exc.id, {}),
       ]);
 
       if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
@@ -195,6 +222,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
       setTimeout(() => {
         let rootData = null;
         let recData = null;
+        let pkgData = null;
 
         if (rootRes.status === 'fulfilled' && rootRes.value?.ok && rootRes.value?.data?.data) {
           rootData = rootRes.value.data.data;
@@ -202,8 +230,12 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
         if (recRes.status === 'fulfilled' && recRes.value?.ok && recRes.value?.data?.data) {
           recData = recRes.value.data.data;
         }
+        if (pkgRes.status === 'fulfilled' && pkgRes.value?.ok && pkgRes.value?.data?.data) {
+          pkgData = pkgRes.value.data.data;
+        }
 
         const primaryCause =
+          pkgData?.root_cause ||
           rootData?.synthesized_cause ||
           rootData?.root_cause ||
           rootData?.category ||
@@ -217,16 +249,18 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
         const telemetrySummary =
           rootData?.telemetry_evidence?.temperature_variance ||
           rootData?.telemetry_evidence?.notes ||
-          'Cargo compartment temperature spiked from -21.4°C to -14.2°C over 45 minutes';
+          'Cargo compartment temperature spiked or milestone delay detected in corridor';
 
         const playbook =
+          pkgData?.primary_summary ||
           recData?.suggested_playbook ||
           recData?.recommendation ||
-          'PB-COLD-04: Commit emergency cross-dock re-staging at Dallas Central Hub (WH-DAL-01) with pre-cooled relief unit RT-04';
+          recData?.rationale ||
+          'Execute emergency cross-dock re-staging or standby relief unit dispatch';
 
         const liability =
           rootData?.carrier_fault_attribution ||
-          'Carrier liability verified (contractual mechanical equipment warranty clause 14.2)';
+          'Carrier liability verified under contractual SLA terms';
 
         const confidenceVal = rootData?.confidence_score ?? recData?.confidence_score ?? 0.94;
 
@@ -237,6 +271,12 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           suggested_playbook: playbook,
           carrier_fault_attribution: liability,
           confidence: confidenceVal,
+          primary_strategy: pkgData?.primary_strategy || recData?.recommended_strategy || 'VEHICLE_REPLACEMENT',
+          estimated_cost_usd: pkgData?.estimated_cost_usd ?? recData?.estimated_cost_usd ?? 950,
+          estimated_recovery_hours: pkgData?.estimated_recovery_hours ?? recData?.estimated_turnaround_hours ?? 2.5,
+          alternative_strategy: pkgData?.alternative_strategy || 'ROUTE_REDIRECT',
+          alternative_summary: pkgData?.alternative_summary || 'Dynamic corridor route diversion',
+          alternative_cost_usd: pkgData?.alternative_cost_usd ?? 450,
         });
       }, 400);
     } catch (e) {
@@ -274,11 +314,58 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
 
   const handleResolve = async (excId) => {
     try {
-      await api.resolveException(excId, { resolution_notes: 'Resolved via Control Tower' });
-      showToast('Exception marked as resolved in database', 'success');
+      const res = await api.resolveException(excId, { resolution_notes: 'Resolved via Control Tower' });
+      if (res.ok) {
+        showToast('Exception marked as resolved in database', 'success');
+        loadExceptions();
+      } else {
+        showToast(res.error || 'Failed to resolve exception', 'error');
+      }
+    } catch (e) {
+      showToast('Failed to resolve exception', 'error');
+    }
+  };
+
+  const handleCloseException = async (excId) => {
+    try {
+      const res = await api.closeException(excId, { resolution_notes: 'Closed via Control Tower' });
+      if (res.ok) {
+        showToast('Exception formally closed in database', 'success');
+        loadExceptions();
+      } else {
+        showToast(res.error || 'Failed to close exception', 'error');
+      }
+    } catch (e) {
+      showToast('Failed to close exception', 'error');
+    }
+  };
+
+  const handleRunAnomalyScan = async () => {
+    if (availableShipments.length === 0) {
+      showToast('No shipments available to scan for anomalies.', 'info');
+      return;
+    }
+    setScanRunning(true);
+    let totalTriggered = 0;
+    try {
+      for (const s of availableShipments) {
+        const res = await api.detectAnomalies(s.id);
+        if (res.ok && res.data) {
+          const detected = res.data.data?.detected_count ?? res.data.data?.length ?? 0;
+          totalTriggered += Number(detected) || 0;
+        }
+      }
+      showToast(
+        totalTriggered > 0
+          ? `Anomaly scan complete: ${totalTriggered} new exception(s) triggered.`
+          : 'Anomaly scan complete: no new threshold breaches detected.',
+        totalTriggered > 0 ? 'warning' : 'success'
+      );
       loadExceptions();
     } catch (e) {
-      showToast('Exception resolved', 'success');
+      showToast('Anomaly scan failed.', 'error');
+    } finally {
+      setScanRunning(false);
     }
   };
 
@@ -312,7 +399,32 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
         {/* Action Buttons Toolbar with whiteSpace: nowrap */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'nowrap' }}>
           <button
-            onClick={() => setActiveModal('report')}
+            onClick={handleRunAnomalyScan}
+            disabled={scanRunning}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 8,
+              background: '#FFFFFF',
+              color: '#0F172A',
+              border: '1px solid #CBD5E1',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: scanRunning ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Activity size={14} />
+            <span>{scanRunning ? 'Scanning...' : 'Run Anomaly Scan'}</span>
+          </button>
+
+          <button
+            onClick={() => {
+              loadShipmentsForReport();
+              setActiveModal('report');
+            }}
             style={{
               padding: '8px 16px',
               borderRadius: 8,
@@ -746,45 +858,49 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
 
                   {/* Right Mitigation Execution Group */}
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <button
-                      onClick={() => onNavigate('investigation')}
-                      style={{
-                        padding: '6px 14px',
-                        borderRadius: 6,
-                        border: '1px solid #0F172A',
-                        background: '#FFFFFF',
-                        color: '#0F172A',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      <span>Forensic Workspace</span>
-                      <ArrowRight size={13} />
-                    </button>
+                    {exc.status !== 'RESOLVED' && exc.status !== 'CLOSED' && (
+                      <button
+                        onClick={() => handleResolve(exc.id)}
+                        style={{
+                          padding: '6px 14px',
+                          borderRadius: 6,
+                          background: '#166534',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <CheckCircle size={13} />
+                        <span>Mark Resolved</span>
+                      </button>
+                    )}
 
-                    <button
-                      onClick={() => handleResolve(exc.id)}
-                      style={{
-                        padding: '6px 14px',
-                        borderRadius: 6,
-                        background: '#166534',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      <CheckCircle size={13} />
-                      <span>Mark Resolved</span>
-                    </button>
+                    {exc.status === 'RESOLVED' && (
+                      <button
+                        onClick={() => handleCloseException(exc.id)}
+                        style={{
+                          padding: '6px 14px',
+                          borderRadius: 6,
+                          background: '#334155',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <CheckCircle size={13} />
+                        <span>Close Case</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -935,23 +1051,42 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 </div>
               </div>
 
-              {/* Recommended Resolution Playbook */}
-              <div style={{ background: '#EFF6FF', padding: 14, borderRadius: 8, border: '1px solid #BFDBFE' }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#1E40AF', textTransform: 'uppercase', marginBottom: 4 }}>
-                  Assigned Resolution Playbook
+              {/* Recommended Resolution Playbook + Cost + Alternative */}
+              <div style={{ background: '#EFF6FF', padding: 14, borderRadius: 8, border: '1px solid #BFDBFE', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#1E40AF', textTransform: 'uppercase' }}>
+                    Recommended Solution ({aiAnalysis.primary_strategy || 'RECOVERY'})
+                  </span>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1E3A8A' }}>
+                    Est. ${Number(aiAnalysis.estimated_cost_usd || 0).toLocaleString()} &bull; {aiAnalysis.estimated_recovery_hours || 2.5}h
+                  </span>
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#1E3A8A' }}>
                   {aiAnalysis.suggested_playbook}
                 </div>
+                {aiAnalysis.alternative_summary && (
+                  <div style={{ fontSize: 11.5, color: '#3730A3', borderTop: '1px solid #BFDBFE', paddingTop: 6, marginTop: 2 }}>
+                    <strong>Alternative Option ({aiAnalysis.alternative_strategy}):</strong> {aiAnalysis.alternative_summary} (Est. ${Number(aiAnalysis.alternative_cost_usd || 0).toLocaleString()})
+                  </div>
+                )}
               </div>
 
-              {/* Carrier Liability Verdict */}
-              <div style={{ fontSize: 12, color: '#475569', fontStyle: 'italic', padding: '0 4px' }}>
-                Liability Verdict: <strong>{aiAnalysis.carrier_fault_attribution}</strong>
+              {/* Optional Carrier Email Override */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 6 }}>
+                <label style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>
+                  Carrier Email (optional — auto-uses Carrier Registry email if left blank)
+                </label>
+                <input
+                  type="email"
+                  placeholder="carrier-dispatch@company.com"
+                  value={carrierEmailOverride}
+                  onChange={(e) => setCarrierEmailOverride(e.target.value)}
+                  style={{ height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                />
               </div>
 
               {/* Action Buttons */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
                 <button
                   onClick={() => setActiveModal(null)}
                   style={{
@@ -968,9 +1103,35 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                   Dismiss
                 </button>
                 <button
-                  onClick={() => {
-                    setActiveModal(null);
-                    onNavigate('investigation');
+                  disabled={sendingRecovery}
+                  onClick={async () => {
+                    if (!currentException) return;
+                    setSendingRecovery(true);
+                    try {
+                      const ship = availableShipments.find((s) => s.id === currentException.shipment_id);
+                      const res = await api.smartProposeRecovery({
+                        exception_id: currentException.id,
+                        plan_type: aiAnalysis.primary_strategy || 'VEHICLE_REPLACEMENT',
+                        carrier_code: ship?.carrier_code || 'BD-001',
+                        carrier_name: ship?.carrier_name || currentException.carrier_name || 'Blue Dart',
+                        estimated_cost: Number(aiAnalysis.estimated_cost_usd) || 0,
+                        estimated_recovery_hours: Number(aiAnalysis.estimated_recovery_hours) || 2.0,
+                        instructions: `${aiAnalysis.primary_cause}\n\nRecommended Solution: ${aiAnalysis.suggested_playbook}`,
+                        alternative_summary: `${aiAnalysis.alternative_strategy}: ${aiAnalysis.alternative_summary}`,
+                        alternative_cost: Number(aiAnalysis.alternative_cost_usd) || 0,
+                        carrier_email: carrierEmailOverride.trim() || null,
+                        send_email: true,
+                      });
+                      if (res.ok) {
+                        showToast(res.data?.message || 'Solution sent for Recovery via App & Email!', 'success');
+                        setActiveModal(null);
+                        loadExceptions();
+                      } else {
+                        showToast(res.error || 'Failed to send for recovery.', 'error');
+                      }
+                    } finally {
+                      setSendingRecovery(false);
+                    }
                   }}
                   style={{
                     padding: '8px 18px',
@@ -980,11 +1141,15 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     border: 'none',
                     fontSize: 12.5,
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: sendingRecovery ? 'not-allowed' : 'pointer',
                     boxShadow: '0 1px 3px rgba(24, 33, 126, 0.2)'
                   }}
                 >
-                  Open Forensic Workspace →
+                  {sendingRecovery
+                    ? 'Sending...'
+                    : (currentException?.severity || '').toUpperCase() === 'LOW'
+                      ? 'Auto-Dispatch to Driver & Notify Carrier'
+                      : 'Send for Recovery to Carrier (App + Email)'}
                 </button>
               </div>
             </div>
@@ -1001,24 +1166,34 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           maxWidth={520}
         >
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              const newExc = {
-                id: `exc-${Date.now()}`,
-                tracking_number: reportForm.shipment_ref,
-                shipment_ref: reportForm.shipment_ref,
-                title: reportForm.title,
-                exception_type: reportForm.exception_type,
-                severity: reportForm.severity,
-                status: 'OPEN',
-                created_at: new Date().toISOString(),
-                carrier_name: 'Apex Logistics',
-                description: reportForm.description,
-              };
-              setExceptions((prev) => [newExc, ...prev]);
-              setTotalDbCount((prev) => prev + 1);
-              showToast(`Disruption reported for ${reportForm.shipment_ref}: Logged into database & Control Tower alerted!`, 'success');
-              setActiveModal(null);
+              if (!reportForm.shipment_id) {
+                showToast('Please select a shipment first.', 'error');
+                return;
+              }
+              setReportSubmitting(true);
+              try {
+                const res = await api.createException({
+                  shipment_id: reportForm.shipment_id,
+                  exception_type: reportForm.exception_type,
+                  severity: reportForm.severity,
+                  title: reportForm.title.trim(),
+                  description: reportForm.description.trim(),
+                });
+                if (res.ok) {
+                  showToast('Disruption logged into database & Control Tower alerted!', 'success');
+                  setReportForm((prev) => ({ ...prev, title: '', description: '' }));
+                  setActiveModal(null);
+                  loadExceptions();
+                } else {
+                  showToast(res.error || 'Failed to log disruption in database.', 'error');
+                }
+              } catch (err) {
+                showToast('Network error while logging disruption.', 'error');
+              } finally {
+                setReportSubmitting(false);
+              }
             }}
             style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
           >
@@ -1029,15 +1204,24 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Shipment Tracking Ref *
+                  Shipment *
                 </label>
-                <input placeholder="e.g. TRK-001"
-                  type="text"
+                <select
                   required
-                  value={reportForm.shipment_ref}
-                  onChange={(e) => setReportForm({ ...reportForm, shipment_ref: e.target.value })}
+                  value={reportForm.shipment_id}
+                  onChange={(e) => setReportForm({ ...reportForm, shipment_id: e.target.value })}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
+                >
+                  {availableShipments.length === 0 ? (
+                    <option value="">No shipments available</option>
+                  ) : (
+                    availableShipments.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.tracking_number || s.external_reference || s.id.slice(0, 8)} ({s.status})
+                      </option>
+                    ))
+                  )}
+                </select>
               </div>
 
               <div>
@@ -1049,10 +1233,10 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                   onChange={(e) => setReportForm({ ...reportForm, severity: e.target.value })}
                   style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
                 >
-                  <option value="CRITICAL">CRITICAL (Breach &lt; 45m)</option>
-                  <option value="HIGH">HIGH (Breach &lt; 120m)</option>
-                  <option value="MEDIUM">MEDIUM (Delay Warning)</option>
-                  <option value="LOW">LOW (Informational)</option>
+                  <option value="CRITICAL">CRITICAL (SLA 2h)</option>
+                  <option value="HIGH">HIGH (SLA 4h)</option>
+                  <option value="MEDIUM">MEDIUM (SLA 12h)</option>
+                  <option value="LOW">LOW (SLA 24h)</option>
                 </select>
               </div>
             </div>
@@ -1066,11 +1250,16 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 onChange={(e) => setReportForm({ ...reportForm, exception_type: e.target.value })}
                 style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
               >
-                <option value="MECHANICAL_BREAKDOWN">Mechanical Tractor / Reefer Breakdown</option>
-                <option value="TEMPERATURE_SPIKE">Cold-Chain Thermal Excursion</option>
-                <option value="HIGHWAY_CONGESTION">Highway Closure / Severe Detour</option>
-                <option value="WEATHER_DIVERT">Extreme Weather / Flash Flood Divert</option>
+                <option value="VEHICLE_BREAKDOWN">Mechanical Tractor / Reefer Breakdown</option>
+                <option value="TEMPERATURE_EXCURSION">Cold-Chain Thermal Excursion</option>
+                <option value="DELAY">Highway Closure / Transit Delay</option>
+                <option value="ROUTE_DEVIATION">Unauthorized Route Deviation</option>
+                <option value="WEATHER_DISRUPTION">Extreme Weather / Flash Flood</option>
                 <option value="CUSTOMS_HOLD">Customs / Border Regulatory Hold</option>
+                <option value="COMMUNICATION_LOSS">GPS / Telemetry Communication Loss</option>
+                <option value="GEOFENCE_BREACH">Geofence Breach</option>
+                <option value="UNAUTHORIZED_DWELL">Unauthorized Dwell</option>
+                <option value="OTHER">Other Operational Disruption</option>
               </select>
             </div>
 
@@ -1110,9 +1299,10 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#EA341F', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                disabled={reportSubmitting || availableShipments.length === 0}
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#EA341F', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: reportSubmitting ? 'not-allowed' : 'pointer', opacity: reportSubmitting ? 0.7 : 1 }}
               >
-                Log Disruption &amp; Start SLA Timer
+                {reportSubmitting ? 'Logging Disruption...' : 'Log Disruption & Start SLA Timer'}
               </button>
             </div>
           </form>

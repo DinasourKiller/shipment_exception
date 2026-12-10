@@ -51,6 +51,19 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const [requestFilter, setRequestFilter] = useState('ALL');
   const [rejectModalPlan, setRejectModalPlan] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [counterModalPlan, setCounterModalPlan] = useState(null);
+  const [counterForm, setCounterForm] = useState({
+    proposed_strategy: 'VEHICLE_REPLACEMENT',
+    target_recipient: 'DRIVER',
+    recipient_email: '',
+    driver_name: '',
+    vehicle_plate: '',
+    solution_notes: '',
+  });
+  const [altModalPlan, setAltModalPlan] = useState(null);
+  const [altForm, setAltForm] = useState({ reason: '', preferred_strategy: '' });
+  const [detailsModalPlan, setDetailsModalPlan] = useState(null);
+  const [historyModalPlan, setHistoryModalPlan] = useState(null);
   const [submittingAction, setSubmittingAction] = useState(false);
 
   // My Shipments state
@@ -483,14 +496,14 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
     setSubmittingAction(true);
     try {
       const res = await api.respondToCarrierProposal(plan.id, {
-        decision: 'ACCEPTED',
-        response_notes: 'Carrier accepted assignment request from Control Tower.',
+        accepted: true,
+        carrier_notes: 'Carrier accepted recovery proposal from Control Tower.',
       });
       if (res.ok) {
-        showToast('Assignment request accepted! Proceed to Shipment Execution.', 'success');
+        showToast('Recovery proposal accepted! Recorded in workflow history.', 'success');
         await loadWorkspaceData();
       } else {
-        showToast(res.data?.detail || 'Could not accept assignment request', 'error');
+        showToast(res.error || res.data?.detail || 'Could not accept recovery proposal', 'error');
       }
     } catch (e) {
       showToast('Failed to submit acceptance', 'error');
@@ -503,25 +516,74 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
     e.preventDefault();
     if (!rejectModalPlan) return;
     if (!rejectReason.trim()) {
-      showToast('Please provide a reason for rejecting this request.', 'error');
+      showToast('Please provide a reason for rejecting this proposal.', 'error');
       return;
     }
     setSubmittingAction(true);
     try {
       const res = await api.respondToCarrierProposal(rejectModalPlan.id, {
-        decision: 'REJECTED',
-        response_notes: rejectReason.trim(),
+        accepted: false,
+        rejection_reason: rejectReason.trim(),
+        carrier_notes: rejectReason.trim(),
       });
       if (res.ok) {
-        showToast('Assignment request rejected with reason logged.', 'info');
+        showToast('Recovery proposal rejected with reason logged in history.', 'info');
         setRejectModalPlan(null);
         setRejectReason('');
         await loadWorkspaceData();
       } else {
-        showToast(res.data?.detail || 'Could not reject assignment request', 'error');
+        showToast(res.error || res.data?.detail || 'Could not reject recovery proposal', 'error');
       }
     } catch (err) {
       showToast('Failed to submit rejection', 'error');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleSubmitCounterProposal = async (e) => {
+    e.preventDefault();
+    if (!counterModalPlan) return;
+    setSubmittingAction(true);
+    try {
+      const payload = {
+        proposed_strategy: counterForm.proposed_strategy,
+        target_recipient: counterForm.target_recipient,
+        solution_notes: counterForm.solution_notes.trim(),
+        ...(counterForm.recipient_email.trim() ? { recipient_email: counterForm.recipient_email.trim() } : {}),
+        ...(counterForm.driver_name.trim() ? { driver_name: counterForm.driver_name.trim() } : {}),
+        ...(counterForm.vehicle_plate.trim() ? { vehicle_plate: counterForm.vehicle_plate.trim() } : {}),
+      };
+      const res = await api.submitCounterProposal(counterModalPlan.id, payload);
+      if (res.ok) {
+        showToast(`Your solution was sent to ${counterForm.target_recipient} & logged in history!`, 'success');
+        setCounterModalPlan(null);
+        await loadWorkspaceData();
+      } else {
+        showToast(res.error || res.data?.detail || 'Failed to submit carrier solution', 'error');
+      }
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleRequestAlternative = async (e) => {
+    e.preventDefault();
+    if (!altModalPlan) return;
+    setSubmittingAction(true);
+    try {
+      const res = await api.requestAlternativeProposal(altModalPlan.id, {
+        reason: altForm.reason.trim(),
+        ...(altForm.preferred_strategy.trim() ? { preferred_strategy: altForm.preferred_strategy.trim() } : {}),
+      });
+      if (res.ok) {
+        showToast('Alternative proposal requested from Control Tower & logged in history.', 'info');
+        setAltModalPlan(null);
+        setAltForm({ reason: '', preferred_strategy: '' });
+        await loadWorkspaceData();
+      } else {
+        showToast(res.error || res.data?.detail || 'Failed to request alternative proposal', 'error');
+      }
     } finally {
       setSubmittingAction(false);
     }
@@ -604,9 +666,9 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   if (currentView === 'carrier_requests') {
     const filteredRequests = recoveryPlans.filter((p) => {
       const st = (p.status || '').toUpperCase();
-      if (requestFilter === 'PENDING') return st === 'PROPOSED' || st === 'PENDING';
+      if (requestFilter === 'PENDING') return st === 'REQUESTED' || st === 'PROPOSED' || st === 'PENDING';
       if (requestFilter === 'ACCEPTED') return st === 'ACCEPTED' || st === 'DISPATCHED' || st === 'IN_PROGRESS' || st === 'COMPLETED';
-      if (requestFilter === 'REJECTED') return st === 'REJECTED' || st === 'CANCELLED';
+      if (requestFilter === 'REJECTED') return st === 'REJECTED' || st === 'CANCELLED' || st === 'ALTERNATIVE_REQUESTED' || st === 'COUNTER_PROPOSED';
       return true;
     });
 
@@ -653,64 +715,110 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               No assignment or recovery requests found in database.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 14, alignItems: 'stretch' }}>
               {paginated.map((plan) => {
                 const ship = getShipmentForPlan(plan);
-                const statusUpper = (plan.status || 'PROPOSED').toUpperCase();
-                const isPending = statusUpper === 'PROPOSED' || statusUpper === 'PENDING';
+                const statusUpper = (plan.status || 'REQUESTED').toUpperCase();
+                const isPending = statusUpper === 'REQUESTED' || statusUpper === 'PROPOSED' || statusUpper === 'PENDING';
+                const logs = Array.isArray(plan.audit_logs) ? plan.audit_logs : [];
+
+                const rawInstr = plan.instructions || plan.action_summary || '';
+                const altSplit = rawInstr.split(/\n+Alternative Option|\n+Secondary Alternative/i);
+                const mainInstr = (altSplit[0] || '').trim();
+                const oneLinePreview = mainInstr.replace(/\s+/g, ' ').trim();
 
                 return (
-                  <div key={plan.id} style={{ background: '#F8FAFC', padding: '16px 18px', borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-                    <div style={{ flex: 1, minWidth: 260 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 4 }}>
+                  <div key={plan.id} style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 12, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 10, boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)' }}>
+                    {/* Card Top Row: Ref + Status | Cost + Time */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '2px 7px', borderRadius: 5, fontFamily: 'monospace' }}>
                           {ship?.tracking_number || plan.shipment_ref || plan.id?.slice(0, 8)}
                         </span>
-                        <strong style={{ fontSize: 14, color: '#0F172A' }}>{plan.strategy || 'Recovery Assignment'}</strong>
                         <StatusBadge status={statusUpper.toLowerCase()} />
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8, marginTop: 10, fontSize: 12, color: '#334155' }}>
-                        <div><strong>Pickup:</strong> {ship?.origin_city || plan.origin || 'N/A'}</div>
-                        <div><strong>Destination:</strong> {ship?.destination_city || plan.destination || 'N/A'}</div>
-                        <div><strong>Cargo:</strong> {ship?.cargo_description || ship?.commodity || plan.cargo_details || 'Standard Freight'}</div>
-                        <div><strong>Required Delivery:</strong> {ship?.estimated_delivery ? new Date(ship.estimated_delivery).toLocaleString() : 'As scheduled'}</div>
-                      </div>
-                      {plan.action_summary && (
-                        <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 6 }}>{plan.action_summary}</div>
-                      )}
-                      {plan.response_notes && (
-                        <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4, fontStyle: 'italic' }}>
-                          Carrier Note: {plan.response_notes}
-                        </div>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A' }}>
+                        ${Number(plan.estimated_cost || 0).toLocaleString()} <span style={{ fontWeight: 600, color: '#64748B' }}>&bull; {plan.estimated_recovery_hours || 0}h</span>
+                      </span>
+                    </div>
+
+                    {/* Strategy Title & Low-Severity Badge */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 14, color: '#0F172A' }}>{(plan.plan_type || plan.strategy || 'Recovery Assignment').replace(/_/g, ' ')}</strong>
+                      {statusUpper === 'DISPATCHED' && (plan.carrier_notes || '').includes('LOW severity') && (
+                        <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 9999, background: '#E0F2FE', color: '#0369A1' }}>
+                          Auto-Dispatched (Low)
+                        </span>
                       )}
                     </div>
 
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      {isPending ? (
-                        <>
+                    {/* Compact 2-line preview */}
+                    {oneLinePreview && (
+                      <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {oneLinePreview}
+                      </div>
+                    )}
+
+                    {/* Card Footer Actions */}
+                    <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {isPending && (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           <button
                             disabled={submittingAction}
                             onClick={() => handleAcceptRequest(plan)}
-                            style={{ padding: '8px 14px', borderRadius: 6, background: '#16A34A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
+                            style={{ flex: 1, padding: '6px 10px', borderRadius: 6, background: '#16A34A', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
                           >
-                            <CheckCircle2 size={14} /> Accept
+                            <CheckCircle2 size={13} /> Accept
                           </button>
                           <button
                             disabled={submittingAction}
                             onClick={() => { setRejectModalPlan(plan); setRejectReason(''); }}
-                            style={{ padding: '8px 14px', borderRadius: 6, background: '#FFFFFF', color: '#DC2626', border: '1px solid #FCA5A5', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
+                            style={{ flex: 1, padding: '6px 10px', borderRadius: 6, background: '#FFFFFF', color: '#DC2626', border: '1px solid #FCA5A5', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
                           >
-                            <XCircle size={14} /> Reject
+                            <XCircle size={13} /> Reject
                           </button>
-                        </>
-                      ) : (
-                        <button
-                          onClick={() => onNavigate('carrier_execution')}
-                          style={{ padding: '7px 12px', borderRadius: 6, background: '#EEF2FF', color: '#0F172A', border: '1px solid #C7D2FE', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                        >
-                          Open Execution
-                        </button>
+                          <button
+                            disabled={submittingAction}
+                            onClick={() => {
+                              setCounterModalPlan(plan);
+                              setCounterForm({
+                                proposed_strategy: plan.plan_type || 'VEHICLE_REPLACEMENT',
+                                target_recipient: 'DRIVER',
+                                recipient_email: '',
+                                driver_name: plan.driver_name || '',
+                                vehicle_plate: plan.vehicle_plate || '',
+                                solution_notes: '',
+                              });
+                            }}
+                            style={{ padding: '6px 9px', borderRadius: 6, background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            My Solution
+                          </button>
+                          <button
+                            disabled={submittingAction}
+                            onClick={() => { setAltModalPlan(plan); setAltForm({ reason: '', preferred_strategy: '' }); }}
+                            style={{ padding: '6px 9px', borderRadius: 6, background: '#FEF3C7', color: '#92400E', border: '1px solid #FDE68A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Ask Alt
+                          </button>
+                        </div>
                       )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => setDetailsModalPlan(plan)}
+                          style={{ padding: '4px 10px', borderRadius: 5, background: '#F8FAFC', color: '#334155', border: '1px solid #CBD5E1', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                        >
+                          View Details
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryModalPlan(plan)}
+                          style={{ padding: '4px 10px', borderRadius: 5, background: '#FFFFFF', color: '#475569', border: '1px solid #CBD5E1', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                        >
+                          History ({logs.length})
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -760,6 +868,160 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               </button>
             </div>
           </form>
+        </Modal>
+
+        {/* Counter-Proposal Modal (Send to Driver / Warehouse Manager) */}
+        <Modal
+          isOpen={!!counterModalPlan}
+          onClose={() => setCounterModalPlan(null)}
+          title="Propose Carrier Solution & Route to Operations"
+          maxWidth="540px"
+        >
+          <form onSubmit={handleSubmitCounterProposal} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Proposed Strategy</label>
+                <select value={counterForm.proposed_strategy} onChange={(e) => setCounterForm({ ...counterForm, proposed_strategy: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}>
+                  <option value="VEHICLE_REPLACEMENT">Vehicle Replacement</option>
+                  <option value="CROSS_DOCK">Cross-Dock Re-staging</option>
+                  <option value="ROUTE_REDIRECT">Route Diversion</option>
+                  <option value="WAREHOUSE_HOLD">Warehouse Hold</option>
+                  <option value="AIR_EXPEDITE">Air Expedite</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Send Solution To *</label>
+                <select value={counterForm.target_recipient} onChange={(e) => setCounterForm({ ...counterForm, target_recipient: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}>
+                  <option value="DRIVER">Driver</option>
+                  <option value="WAREHOUSE_MANAGER">Warehouse Manager</option>
+                  <option value="BOTH">Both Driver &amp; Warehouse Manager</option>
+                  <option value="CONTROL_TOWER">Control Tower Only</option>
+                </select>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Driver Name (optional)</label>
+                <input value={counterForm.driver_name} onChange={(e) => setCounterForm({ ...counterForm, driver_name: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Vehicle Plate (optional)</label>
+                <input value={counterForm.vehicle_plate} onChange={(e) => setCounterForm({ ...counterForm, vehicle_plate: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+              </div>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Recipient Email (optional notification)</label>
+              <input type="email" placeholder="driver@carrier.com or warehouse@company.com" value={counterForm.recipient_email} onChange={(e) => setCounterForm({ ...counterForm, recipient_email: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Solution &amp; Execution Instructions *</label>
+              <textarea required rows={3} placeholder="Describe your proposed recovery solution..." value={counterForm.solution_notes} onChange={(e) => setCounterForm({ ...counterForm, solution_notes: e.target.value })} style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" onClick={() => setCounterModalPlan(null)} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}>Cancel</button>
+              <button type="submit" disabled={submittingAction} style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#1D4ED8', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Send Solution</button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* Ask Alternative Proposal Modal */}
+        <Modal
+          isOpen={!!altModalPlan}
+          onClose={() => setAltModalPlan(null)}
+          title="Request Alternative Recovery Proposal"
+          maxWidth="460px"
+        >
+          <form onSubmit={handleRequestAlternative} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Preferred Strategy (optional)</label>
+              <input placeholder="e.g., CROSS_DOCK or ROUTE_REDIRECT" value={altForm.preferred_strategy} onChange={(e) => setAltForm({ ...altForm, preferred_strategy: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Reason / Constraints *</label>
+              <textarea required rows={3} placeholder="Explain why an alternative proposal is needed..." value={altForm.reason} onChange={(e) => setAltForm({ ...altForm, reason: e.target.value })} style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" onClick={() => setAltModalPlan(null)} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}>Cancel</button>
+              <button type="submit" disabled={submittingAction} style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#D97706', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Request Alternative</button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* View Details Popup Modal */}
+        <Modal
+          isOpen={!!detailsModalPlan}
+          onClose={() => setDetailsModalPlan(null)}
+          title={`Proposal Details — ${(detailsModalPlan?.plan_type || 'Recovery').replace(/_/g, ' ')}`}
+          maxWidth="560px"
+        >
+          {detailsModalPlan && (() => {
+            const ship = getShipmentForPlan(detailsModalPlan);
+            const rawInstr = detailsModalPlan.instructions || detailsModalPlan.action_summary || '';
+            const altSplit = rawInstr.split(/\n+Alternative Option|\n+Secondary Alternative/i);
+            const mainInstr = (altSplit[0] || '').trim();
+            const altInstr = altSplit[1] ? `Alternative Option${altSplit[1]}`.trim() : '';
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }}>
+                  <div><strong>Tracking Ref:</strong> {ship?.tracking_number || detailsModalPlan.shipment_ref || detailsModalPlan.id?.slice(0, 8)}</div>
+                  <div><strong>Status:</strong> {detailsModalPlan.status}</div>
+                  <div><strong>Est. Cost:</strong> ${Number(detailsModalPlan.estimated_cost || 0).toLocaleString()}</div>
+                  <div><strong>Turnaround:</strong> {detailsModalPlan.estimated_recovery_hours || 0}h</div>
+                  <div><strong>Carrier:</strong> {detailsModalPlan.carrier_name} ({detailsModalPlan.carrier_code})</div>
+                  <div><strong>Required Delivery:</strong> {ship?.estimated_delivery ? new Date(ship.estimated_delivery).toLocaleString() : 'As scheduled'}</div>
+                </div>
+                {mainInstr && (
+                  <div style={{ background: '#F8FAFC', borderLeft: '3px solid #2563EB', padding: '10px 12px', borderRadius: 6, fontSize: 12.5, color: '#1E293B', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                    {mainInstr}
+                  </div>
+                )}
+                {altInstr && (
+                  <div style={{ background: '#FFFBEB', borderLeft: '3px solid #D97706', padding: '9px 12px', borderRadius: 6, fontSize: 12, color: '#92400E' }}>
+                    {altInstr}
+                  </div>
+                )}
+                {(detailsModalPlan.carrier_notes || detailsModalPlan.response_notes) && (
+                  <div style={{ fontSize: 12, color: '#1E3A8A', background: '#EFF6FF', padding: '8px 12px', borderRadius: 6 }}>
+                    <strong>Carrier Note:</strong> {detailsModalPlan.carrier_notes || detailsModalPlan.response_notes}
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button type="button" onClick={() => setDetailsModalPlan(null)} style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Close</button>
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
+
+        {/* Workflow History Popup Modal */}
+        <Modal
+          isOpen={!!historyModalPlan}
+          onClose={() => setHistoryModalPlan(null)}
+          title={`Workflow History — ${(historyModalPlan?.plan_type || 'Recovery').replace(/_/g, ' ')}`}
+          maxWidth="560px"
+        >
+          {historyModalPlan && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(Array.isArray(historyModalPlan.audit_logs) ? historyModalPlan.audit_logs : []).length === 0 ? (
+                <div style={{ fontSize: 12.5, color: '#94A3B8', padding: 12 }}>No audit entries recorded yet.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
+                  {(historyModalPlan.audit_logs || []).map((lg, idx) => (
+                    <div key={lg.id || idx} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px', fontSize: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <strong style={{ color: '#0F172A' }}>{lg.action}</strong>
+                        <span style={{ color: '#64748B', fontSize: 11 }}>{lg.timestamp ? new Date(lg.timestamp).toLocaleString() : ''}</span>
+                      </div>
+                      {lg.comment && <div style={{ color: '#334155', lineHeight: 1.4 }}>{lg.comment}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" onClick={() => setHistoryModalPlan(null)} style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Close</button>
+              </div>
+            </div>
+          )}
         </Modal>
       </div>
     );
