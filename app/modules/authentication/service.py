@@ -61,7 +61,7 @@ class AuthenticationService:
                 user_agent=user_agent,
                 failure_reason="User not found",
             )
-            raise UnauthorizedException("No account found with this email address.")
+            raise UnauthorizedException("Invalid email or password.")
 
         # Check account lockout
         if user.locked_until and user.locked_until > now:
@@ -86,7 +86,7 @@ class AuthenticationService:
                 user_agent=user_agent,
                 failure_reason="Account inactive",
             )
-            raise UnauthorizedException("User account is inactive. Please contact your administrator.")
+            raise UnauthorizedException("Invalid email or password.")
 
         # Verify password with Argon2id
         if not verify_password(password, user.hashed_password):
@@ -104,7 +104,7 @@ class AuthenticationService:
                 failure_reason="Invalid password",
             )
             await self.repo.session.commit()
-            raise UnauthorizedException("Incorrect password. Please try again.")
+            raise UnauthorizedException("Invalid email or password.")
 
         # Password is valid - reset lock counters
         user.failed_login_attempts = 0
@@ -222,6 +222,19 @@ class AuthenticationService:
         """Create a single-use 15-minute reset token and dispatch reset email if SMTP is enabled."""
         clean_email = (email or "").strip().lower()
         user = await self.repo.get_user_by_email(clean_email)
+        recipient_email = user.email if user else clean_email
+        if not user:
+            from sqlalchemy import func, select
+            from app.modules.authentication.models import User as UserModel
+            res = await self.repo.session.execute(
+                select(UserModel).where(
+                    func.lower(UserModel.recovery_email) == clean_email,
+                    UserModel.recovery_email_verified.is_(True),
+                )
+            )
+            user = res.scalar_one_or_none()
+            if user:
+                recipient_email = clean_email
         if not user or not user.is_active:
             return
 
@@ -285,7 +298,7 @@ class AuthenticationService:
                     password=smtp_cfg.smtp_password,
                     from_name=smtp_cfg.sender_name,
                     from_email=smtp_cfg.sender_email,
-                    to_emails=[user.email],
+                    to_emails=[recipient_email],
                     subject=subject,
                     html_content=html_content,
                     text_content=body_text,

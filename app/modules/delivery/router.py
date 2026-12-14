@@ -30,6 +30,18 @@ def get_delivery_service(session: AsyncSession = Depends(get_db_session)) -> Del
     return DeliveryService(session=session)
 
 
+async def _assert_delivery_shipment_access(session: AsyncSession, current_user: User, shipment_id: uuid.UUID) -> None:
+    from sqlalchemy import select
+    from app.core.exceptions import EntityNotFoundException
+    from app.core.object_auth import assert_shipment_access
+    from app.modules.shipments.models import Shipment
+
+    shipment = (await session.execute(select(Shipment).where(Shipment.id == shipment_id))).scalar_one_or_none()
+    if not shipment:
+        raise EntityNotFoundException("Shipment", str(shipment_id))
+    await assert_shipment_access(session, current_user, shipment)
+
+
 @router.post(
     "/shipments/{shipment_id}/otp/generate",
     response_model=ApiResponse[DeliveryOtpGenerateResponse],
@@ -38,12 +50,14 @@ def get_delivery_service(session: AsyncSession = Depends(get_db_session)) -> Del
 )
 async def generate_delivery_otp(
     shipment_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
     service: DeliveryService = Depends(get_delivery_service),
     current_user: User = Depends(
         require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Customer Service")
     ),
 ) -> ApiResponse[DeliveryOtpGenerateResponse]:
     """Issue a 6-digit delivery release OTP valid for 30 minutes."""
+    await _assert_delivery_shipment_access(session, current_user, shipment_id)
     data = await service.generate_otp(shipment_id)
     return ApiResponse(
         success=True,
@@ -61,10 +75,12 @@ async def generate_delivery_otp(
 async def submit_proof_of_delivery(
     shipment_id: uuid.UUID,
     request: PodSubmissionRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: DeliveryService = Depends(get_delivery_service),
     current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
 ) -> ApiResponse[ProofOfDeliveryResponse]:
     """Record signed e-POD handover, verify OTP, mark shipment DELIVERED, and resolve exceptions."""
+    await _assert_delivery_shipment_access(session, current_user, shipment_id)
     data = await service.submit_pod(
         shipment_id=shipment_id,
         request=request,
@@ -85,10 +101,12 @@ async def submit_proof_of_delivery(
 )
 async def get_proof_of_delivery(
     shipment_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
     service: DeliveryService = Depends(get_delivery_service),
     current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
 ) -> ApiResponse[ProofOfDeliveryResponse]:
     """Retrieve recorded e-POD certificate including digital signature and handover coordinates."""
+    await _assert_delivery_shipment_access(session, current_user, shipment_id)
     data = await service.get_pod(shipment_id)
     return ApiResponse(
         success=True,
@@ -106,10 +124,12 @@ async def get_proof_of_delivery(
 async def record_failed_delivery_attempt(
     shipment_id: uuid.UUID,
     request: FailedDeliveryAttemptRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: DeliveryService = Depends(get_delivery_service),
     current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
 ) -> ApiResponse[DeliveryAttemptResponse]:
     """Log an unsuccessful delivery attempt and trigger automated exception if attempts >= 2."""
+    await _assert_delivery_shipment_access(session, current_user, shipment_id)
     data = await service.record_failed_attempt(
         shipment_id=shipment_id,
         request=request,
@@ -130,10 +150,12 @@ async def record_failed_delivery_attempt(
 )
 async def get_delivery_history(
     shipment_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
     service: DeliveryService = Depends(get_delivery_service),
     current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
 ) -> ApiResponse[DeliveryHistoryResponse]:
     """Retrieve full delivery lifecycle audit history, all attempts, and final e-POD if confirmed."""
+    await _assert_delivery_shipment_access(session, current_user, shipment_id)
     data = await service.get_delivery_history(shipment_id)
     return ApiResponse(
         success=True,

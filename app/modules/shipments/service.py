@@ -81,6 +81,7 @@ class ShipmentService:
         start_date: Optional[datetime] = None,
         end_date: Optional[datetime] = None,
         customer_email: Optional[str] = None,
+        carrier_tokens: Optional[Set[str]] = None,
     ) -> Tuple[List[Shipment], int, int]:
         """Lists shipments with pagination and filters. Returns (items, total, total_pages)."""
         items, total = await self.repo.list_shipments(
@@ -95,6 +96,7 @@ class ShipmentService:
             start_date=start_date,
             end_date=end_date,
             customer_email=customer_email,
+            carrier_tokens=carrier_tokens,
         )
         total_pages = math.ceil(total / page_size) if total > 0 else 1
         return items, total, total_pages
@@ -176,6 +178,67 @@ class ShipmentService:
         logger.info(
             f"Shipment {shipment_id} transitioned from {shipment.status} to {target_status}"
         )
+        return updated
+
+    async def start_shipment(
+        self,
+        shipment_id: uuid.UUID,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> Shipment:
+        """Start a pre-transit shipment (CREATED/BOOKED/ASSIGNED/PICKED_UP -> IN_TRANSIT) idempotently."""
+        shipment = await self.get_shipment_by_id(shipment_id)
+        cur = (shipment.status or "").upper()
+        if cur == "IN_TRANSIT":
+            raise ValidationException("Shipment is already In-Transit; duplicate start prevented.")
+        if cur not in ("ASSIGNED", "PICKED_UP"):
+            raise ValidationException(
+                f"Cannot start shipment from status '{cur}'. Assign a vehicle and driver first."
+            )
+
+        now = datetime.now(timezone.utc)
+        meta = dict(shipment.raw_metadata or {})
+        if meta.get("started_at"):
+            raise ValidationException("Shipment start event already recorded.")
+        meta["started_at"] = now.isoformat()
+        meta["started_by_user_id"] = str(actor_id) if actor_id else None
+        meta["started_by_name"] = actor_name
+        meta["started_by_role"] = actor_role
+        shipment.raw_metadata = meta
+
+        updated = await self.repo.update_status(shipment=shipment, new_status="IN_TRANSIT")
+
+        try:
+            from app.modules.tracking.models import TrackingEvent
+            evt = TrackingEvent(
+                shipment_id=shipment.id,
+                event_code="SHIPMENT_STARTED",
+                event_name=f"Shipment started by {actor_name or 'Carrier'}",
+                event_timestamp=now,
+                source="CARRIER_PORTAL",
+                location_name=shipment.origin_city or "Origin Hub",
+                notes=f"Initiated by {actor_name or 'Carrier'} ({actor_role or 'Carrier'})",
+                raw_payload={"started_by": actor_name, "role": actor_role},
+            )
+            self.repo.session.add(evt)
+            await self.repo.session.flush()
+        except Exception:
+            pass
+
+        try:
+            from app.modules.audit.service import AuditService
+            await AuditService(self.repo.session).record_event(
+                action="SHIPMENT_STARTED",
+                resource_type="SHIPMENT",
+                resource_id=str(shipment.id),
+                actor_id=actor_id,
+                state_before={"status": cur},
+                state_after={"status": "IN_TRANSIT", "started_at": now.isoformat(), "actor_name": actor_name},
+            )
+        except Exception:
+            pass
+
         return updated
 
     async def create_manual_shipment(self, payload: ManualShipmentCreateRequest) -> Shipment:
@@ -267,12 +330,18 @@ class ShipmentService:
         shipment_id: uuid.UUID,
         vehicle_id: uuid.UUID,
         driver_id: uuid.UUID,
+        current_user: Optional[object] = None,
     ) -> Shipment:
         """Atomically assigns an Available Vehicle and Driver to a shipment and moves status CREATED -> ASSIGNED."""
         from sqlalchemy import select
+        from app.core.object_auth import assert_resource_access
         from app.modules.resources.models import FleetResource
 
         shipment = await self.get_shipment_by_id(shipment_id)
+        if (shipment.status or "").upper() in {"DELIVERED", "CANCELLED"}:
+            raise BusinessRuleViolationException(
+                f"Cannot assign resources to shipment in terminal status '{shipment.status}'."
+            )
         session = self.repo.session
 
         vehicle = (await session.execute(select(FleetResource).where(FleetResource.id == vehicle_id))).scalar_one_or_none()
@@ -282,6 +351,10 @@ class ShipmentService:
             raise EntityNotFoundException("Vehicle", str(vehicle_id))
         if not driver or driver.type != "Driver":
             raise EntityNotFoundException("Driver", str(driver_id))
+
+        if current_user is not None:
+            await assert_resource_access(session, current_user, vehicle)
+            await assert_resource_access(session, current_user, driver)
 
         if (vehicle.status or "").lower() != "available":
             raise BusinessRuleViolationException(

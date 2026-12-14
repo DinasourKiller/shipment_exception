@@ -26,6 +26,7 @@ def _ensure_all_models_registered() -> None:
     import app.modules.authentication.models  # noqa: F401
     import app.modules.claims.models  # noqa: F401
     import app.modules.delivery.models  # noqa: F401
+    import app.modules.documents.models  # noqa: F401
     import app.modules.exceptions.models  # noqa: F401
     import app.modules.geofence.models  # noqa: F401
     import app.modules.impact.models  # noqa: F401

@@ -181,6 +181,10 @@ export default function Header({ currentView, onNavigate }) {
         return 'SLA Deadlines & Automated Rules';
       case 'notifications_config':
         return 'Notification Templates & Alert Configuration';
+      case 'integrations_config':
+        return 'Dynamic Integrations & Connector Studio';
+      case 'operational_rules_config':
+        return 'Operational Rules & Thresholds';
       case 'ai_config':
         return 'Predictive AI Architecture & Human Review Gates';
       case 'database_config':

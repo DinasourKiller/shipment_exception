@@ -89,7 +89,7 @@ function getAllowedViewsForRole(roleName) {
   if (r.includes('admin') || r.includes('system')) {
     return new Set([
       'dashboard', 'users', 'carriers', 'analytics', 'exceptions',
-      'sla_rules', 'notifications_config', 'ai_config', 'database_config', 'audit',
+      'sla_rules', 'notifications_config', 'integrations_config', 'operational_rules_config', 'ai_config', 'database_config', 'audit',
       'shipments', 'recovery', 'claims', 'geofences', 'tracking',
       'delivery', 'resources', 'diagnostics', 'investigation', 'war_room',
     ]);
@@ -114,19 +114,20 @@ function getAllowedViewsForRole(roleName) {
     return new Set([
       'warehouse_dashboard', 'warehouse_readiness', 'warehouse_docks',
       'warehouse_history', 'warehouse_shipments', 'warehouse_diverted',
-      'warehouse_picking', 'warehouse_loading', 'warehouse',
+      'warehouse_loading', 'warehouse',
     ]);
   }
-  if (r.includes('customer service') || r.includes('support') || r.includes('cs')) {
+  if (r.includes('customer service') || r.includes('support') || r === 'cs') {
     return new Set([
       'cs_dashboard', 'cs_shipments', 'cs_queue', 'cs_history', 'cs_ai_assistant',
-      'cs_escalations', 'cs_shipment_detail', 'cs_compose',
+      'cs_escalations', 'cs_shipment_detail', 'cs_compose', 'ai_copilot',
     ]);
   }
   if (r.includes('customer') || r.includes('shipper')) {
     return new Set([
       'customer_home', 'customer_track', 'customer_notifications',
       'customer_support', 'cust_queries', 'customer_history', 'cust_ai_assistant',
+      'customer_shipment_detail',
     ]);
   }
   // Deny by default for unknown roles
@@ -237,6 +238,10 @@ function AppContent() {
         return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="sla_rules" />;
       case 'notifications_config':
         return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="notifications" />;
+      case 'integrations_config':
+        return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="integrations" />;
+      case 'operational_rules_config':
+        return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="dynamic_rules" />;
       case 'ai_config':
         return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="ai" />;
       case 'database_config':
@@ -323,7 +328,7 @@ function AppContent() {
     if (view.startsWith('cs_')) return 'cs_portal';
     if (view.startsWith('customer_') || view.startsWith('cust_')) return 'customer_portal';
     if (view.startsWith('warehouse_')) return 'warehouse_hub';
-    if (['sla_rules', 'notifications_config', 'ai_config', 'database_config'].includes(view)) return 'settings_config';
+    if (['sla_rules', 'notifications_config', 'integrations_config', 'operational_rules_config', 'ai_config', 'database_config'].includes(view)) return 'settings_config';
     if (['carrier_dashboard', 'carrier_execution'].includes(view)) return 'carrier_dashboard';
     if (['carrier_shipments', 'carrier_disruptions', 'carrier_requests', 'carrier_history'].includes(view)) return 'carrier_workspace';
     return view;
@@ -367,6 +372,8 @@ function AppContent() {
       diagnostics: ['System', 'Diagnostics'],
       sla_rules: ['Configuration', 'SLA & Rules'],
       notifications_config: ['Configuration', 'Email & Notifications'],
+      integrations_config: ['Configuration', 'Integrations & Connectors'],
+      operational_rules_config: ['Configuration', 'Operational Rules'],
       ai_config: ['Configuration', 'AI & Approvals'],
       database_config: ['Configuration', 'Database Config'],
       carrier_vehicles: ['Fleet Resources', 'Vehicle Management'],

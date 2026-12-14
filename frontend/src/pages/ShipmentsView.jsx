@@ -21,6 +21,7 @@ import {
   Edit2,
 } from 'lucide-react';
 import api from '../services/api';
+import { isValidEmail } from '../utils/validators';
 import { useToast } from '../context/ToastContext';
 
 export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
@@ -129,11 +130,12 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
       const res = await api.syncMendixShipment(trackingRef);
       if (res.ok) {
         showToast(`Synced ${trackingRef} with external Mendix ERP`, 'success');
+        fetchShipments();
       } else {
-        showToast('Mendix ERP sync completed.', 'info');
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to sync shipment with Mendix ERP.', 'error');
       }
     } catch (e) {
-      showToast('Sync trigger dispatched', 'info');
+      showToast('Network error syncing with Mendix ERP.', 'error');
     } finally {
       setSyncLoading(false);
     }
@@ -141,19 +143,22 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
 
   const filteredShipments = shipments
     .filter((s) => {
+      const st = (s.status || '').toUpperCase();
+      const prio = (s.priority || '').toUpperCase();
       const matchesFilter =
         filterStatus === 'ALL' ||
-        (filterStatus === 'DELAYED' && (s.status === 'delayed' || s.priority === 'critical')) ||
-        (filterStatus === 'IN_TRANSIT' && s.status === 'in transit') ||
-        (filterStatus === 'DELIVERED' && s.status === 'delivered');
+        (filterStatus === 'DELAYED' && (st === 'DELAYED' || prio === 'CRITICAL')) ||
+        (filterStatus === 'IN_TRANSIT' && st === 'IN_TRANSIT') ||
+        (filterStatus === 'DELIVERED' && st === 'DELIVERED');
 
+      const q = searchQuery.toLowerCase();
       const matchesSearch =
-        !searchQuery ||
-        s.tracking_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.carrier?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.customer?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.origin?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.destination?.toLowerCase().includes(searchQuery.toLowerCase());
+        !q ||
+        s.tracking_number?.toLowerCase().includes(q) ||
+        (s.carrier_name || s.carrier || '').toLowerCase().includes(q) ||
+        (s.customer_name || s.customer || '').toLowerCase().includes(q) ||
+        (s.origin_city || s.origin || '').toLowerCase().includes(q) ||
+        (s.destination_city || s.destination || '').toLowerCase().includes(q);
 
       return matchesFilter && matchesSearch;
     })
@@ -467,7 +472,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header info */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, background: '#F8FAFC', padding: '14px 16px', borderRadius: 12, border: '1px solid #E2E8F0', alignItems: 'center' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, background: '#F8FAFC', padding: '14px 16px', borderRadius: 12, border: '1px solid #E2E8F0', alignItems: 'center' }}>
               <div>
                 <span style={{ fontSize: 10.5, color: '#64748B', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.03em' }}>Carrier</span>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 3 }}>
@@ -608,10 +613,19 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!onboardForm.customer.trim() || !onboardForm.customer_email.trim()) {
-                showToast('Customer Name and Customer Email are required.', 'warning');
+              if (onboardForm.customer.trim().length < 2 || !isValidEmail(onboardForm.customer_email)) {
+                showToast('Valid Customer Name and Customer Email are required.', 'warning');
                 return;
               }
+              if (onboardForm.origin_city.trim().length < 2 || onboardForm.destination_city.trim().length < 2) {
+                showToast('Origin and Destination cities must be at least 2 characters.', 'warning');
+                return;
+              }
+              if (!editingShipment && !onboardForm.tracking_number.trim()) {
+                showToast('Tracking number is required for new shipments.', 'warning');
+                return;
+              }
+              try {
               if (editingShipment) {
                 const updatePayload = {
                   customer_name: onboardForm.customer.trim(),
@@ -663,7 +677,10 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 showToast(`Manifest ${onboardForm.tracking_number} validated and saved to PostgreSQL!`, 'success');
                 setOnboardModalOpen(false);
               } else {
-                showToast(res.data?.error?.message || res.data?.detail || 'Failed to ingest manifest.', 'error');
+                showToast(res.data?.error?.message || res.data?.detail || 'Failed to create shipment.', 'error');
+              }
+              } catch (err) {
+                showToast('Network error saving shipment.', 'error');
               }
             }}
             style={{ display: 'flex', flexDirection: 'column', gap: 14 }}

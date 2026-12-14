@@ -143,17 +143,19 @@ async def delete_geofence_zone(
 )
 async def evaluate_spatial_telemetry(
     payload: SpatialEvaluationRequest,
+    session: AsyncSession = Depends(get_db_session),
     current_user: User = Depends(require_permissions("shipments:read")),
     service: GeofenceService = Depends(get_geofence_service),
 ) -> ApiResponse[SpatialEvaluationResponse]:
-    """Execute spatial evaluation on an incoming GPS telemetry coordinate.
-
-    Checks:
-    1. Perimeter inclusion against active circular and polygonal geofences.
-    2. Restricted area breach alerts.
-    3. Stationary dwell duration vs maximum permitted dwell thresholds.
-    4. Great-circle route corridor deviation distance.
-    """
+    """Execute spatial evaluation on an incoming GPS telemetry coordinate."""
+    from sqlalchemy import select
+    from app.core.exceptions import EntityNotFoundException
+    from app.core.object_auth import assert_shipment_access
+    from app.modules.shipments.models import Shipment
+    shipment = (await session.execute(select(Shipment).where(Shipment.id == payload.shipment_id))).scalar_one_or_none()
+    if not shipment:
+        raise EntityNotFoundException("Shipment", str(payload.shipment_id))
+    await assert_shipment_access(session, current_user, shipment)
     data = await service.evaluate_shipment_spatial_telemetry(payload)
     return ApiResponse(
         success=True,
@@ -168,10 +170,19 @@ async def evaluate_spatial_telemetry(
 )
 async def list_shipment_dwell_events(
     shipment_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
     current_user: User = Depends(require_permissions("shipments:read")),
     service: GeofenceService = Depends(get_geofence_service),
 ) -> ApiResponse[List[ShipmentDwellEventResponse]]:
     """Retrieve full stationary dwell and detention history for a shipment."""
+    from sqlalchemy import select
+    from app.core.exceptions import EntityNotFoundException
+    from app.core.object_auth import assert_shipment_access
+    from app.modules.shipments.models import Shipment
+    shipment = (await session.execute(select(Shipment).where(Shipment.id == shipment_id))).scalar_one_or_none()
+    if not shipment:
+        raise EntityNotFoundException("Shipment", str(shipment_id))
+    await assert_shipment_access(session, current_user, shipment)
     data = await service.list_dwell_events_for_shipment(shipment_id)
     return ApiResponse(
         success=True,

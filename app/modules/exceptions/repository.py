@@ -6,7 +6,7 @@ for the Exception Management domain.
 
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -65,6 +65,7 @@ class ExceptionRepository:
         assigned_to_user_id: Optional[uuid.UUID] = None,
         is_sla_breached: Optional[bool] = None,
         search: Optional[str] = None,
+        carrier_tokens: Optional[Set[str]] = None,
     ) -> Tuple[List[ShipmentException], int]:
         """Query paginated exceptions with multi-dimensional filtering."""
         query = select(ShipmentException).options(
@@ -75,6 +76,19 @@ class ExceptionRepository:
         count_query = select(func.count(ShipmentException.id))
 
         filters = []
+        joined_shipment = False
+        if carrier_tokens is not None:
+            if not carrier_tokens:
+                return [], 0
+            query = query.join(Shipment, ShipmentException.shipment_id == Shipment.id)
+            count_query = count_query.join(Shipment, ShipmentException.shipment_id == Shipment.id)
+            joined_shipment = True
+            filters.append(
+                or_(
+                    func.lower(Shipment.carrier_code).in_(carrier_tokens),
+                    func.lower(Shipment.carrier_name).in_(carrier_tokens),
+                )
+            )
         if shipment_id:
             filters.append(ShipmentException.shipment_id == shipment_id)
         if status:
@@ -92,9 +106,9 @@ class ExceptionRepository:
             from app.core.sql_safety import build_ilike_pattern
 
             search_term = build_ilike_pattern(search.strip())
-            # Join with shipment to allow searching on shipment reference/order number
-            query = query.join(Shipment, ShipmentException.shipment_id == Shipment.id, isouter=True)
-            count_query = count_query.join(Shipment, ShipmentException.shipment_id == Shipment.id, isouter=True)
+            if not joined_shipment:
+                query = query.join(Shipment, ShipmentException.shipment_id == Shipment.id, isouter=True)
+                count_query = count_query.join(Shipment, ShipmentException.shipment_id == Shipment.id, isouter=True)
             search_clause = or_(
                 ShipmentException.title.ilike(search_term, escape="\\"),
                 ShipmentException.description.ilike(search_term, escape="\\"),
@@ -139,12 +153,20 @@ class ExceptionRepository:
         previous_state: Optional[Dict[str, Any]] = None,
         new_state: Optional[Dict[str, Any]] = None,
         comment: Optional[str] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+        carrier_code: Optional[str] = None,
+        evidence_urls: Optional[List[str]] = None,
     ) -> ExceptionAuditLog:
         """Append an audit record to the exception lifecycle history."""
         log = ExceptionAuditLog(
             id=uuid.uuid4(),
             exception_id=exception_id,
             actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            carrier_code=carrier_code,
+            evidence_urls=evidence_urls or [],
             action=action,
             previous_state=previous_state,
             new_state=new_state,

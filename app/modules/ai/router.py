@@ -201,6 +201,7 @@ async def send_diagnosis_solution_email(
 class SolutionPackageRequest(BaseModel):
     excluded_strategies: Optional[list[str]] = None
     carrier_feedback: Optional[str] = Field(default=None, max_length=1000)
+    force_regenerate: bool = False
 
 
 @router.post(
@@ -213,13 +214,24 @@ class SolutionPackageRequest(BaseModel):
 async def generate_solution_package(
     exception_id: uuid.UUID,
     payload: Optional[SolutionPackageRequest] = None,
+    session: AsyncSession = Depends(get_db_session),
     service: AIService = Depends(get_ai_service),
     current_user: User = Depends(require_permissions("exceptions:read")),
 ) -> ApiResponse[Dict[str, Any]]:
+    from sqlalchemy import select
+    from app.core.object_auth import assert_shipment_access
+    from app.modules.exceptions.models import ShipmentException
+    from app.modules.shipments.models import Shipment
+    exc = (await session.execute(select(ShipmentException).where(ShipmentException.id == exception_id))).scalar_one_or_none()
+    if exc and exc.shipment_id:
+        shp = (await session.execute(select(Shipment).where(Shipment.id == exc.shipment_id))).scalar_one_or_none()
+        if shp:
+            await assert_shipment_access(session, current_user, shp)
     result = await service.generate_solution_package(
         exception_id=exception_id,
         excluded_strategies=payload.excluded_strategies if payload else None,
         carrier_feedback=payload.carrier_feedback if payload else None,
+        force_regenerate=payload.force_regenerate if payload else False,
     )
     return ApiResponse(
         success=True,

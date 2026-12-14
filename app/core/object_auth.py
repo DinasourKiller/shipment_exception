@@ -25,10 +25,14 @@ GLOBAL_OPERATOR_ROLES: Set[str] = {
 }
 
 
-async def get_user_roles_set(session: AsyncSession, user_id: uuid.UUID) -> Set[str]:
-    """Return the set of role names assigned to a user."""
+async def get_user_roles_set(session: AsyncSession, user_id: uuid.UUID, current_user: Any = None) -> Set[str]:
+    """Return the set of role names assigned to a user (intersected with SSO token scope if applicable)."""
     repo = RoleRepository(session)
-    return set(await repo.get_user_role_names(user_id))
+    roles = set(await repo.get_user_role_names(user_id))
+    if current_user is not None and getattr(current_user, "_sso_scoped", False):
+        token_roles = getattr(current_user, "_token_roles", set())
+        roles = roles & token_roles
+    return roles
 
 
 def is_global_operator(role_names: Set[str]) -> bool:

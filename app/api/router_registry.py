@@ -10,12 +10,14 @@ from app.modules.audit.router import router as audit_router
 from app.modules.authentication.router import router as auth_router
 from app.modules.claims.router import router as claims_router
 from app.modules.delivery.router import router as delivery_router
+from app.modules.documents.router import router as documents_router
 from app.modules.exceptions.router import router as exceptions_router
 from app.modules.geofence.router import router as geofence_router
 from app.modules.impact.router import router as impact_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.realtime.router import router as realtime_router
 from app.modules.recovery.router import router as recovery_router
+from app.modules.schedules.router import router as schedules_router
 from app.modules.resources.router import router as resources_router
 from app.modules.roles.router import router as roles_router
 from app.modules.shipments.router import router as shipments_router
@@ -39,6 +41,7 @@ def register_api_routers(app: FastAPI, settings: Settings) -> None:
         (shipments_router, "/shipments", ["Shipment Management"]),
         (tracking_router, "/tracking", ["Tracking & Milestones"]),
         (resources_router, "/resources", ["Fleet Resources"]),
+        (documents_router, "/documents", ["Documents & Compliance"]),
         (sla_router, "/sla-rules", ["SLA & Rules Governance"]),
         (exceptions_router, "/exceptions", ["Exception Management"]),
         (impact_router, "/impact", ["Impact Analysis"]),
@@ -53,7 +56,7 @@ def register_api_routers(app: FastAPI, settings: Settings) -> None:
     for router, sub_prefix, tags in prefixed_routes:
         app.include_router(router, prefix=f"{v1}{sub_prefix}", tags=tags)
 
-    for router in (claims_router, delivery_router, geofence_router, db_config_router, ai_config_router, integrations_config_router, realtime_router):
+    for router in (claims_router, delivery_router, geofence_router, schedules_router, db_config_router, ai_config_router, integrations_config_router, realtime_router):
         app.include_router(router, prefix=v1)
 
     app.include_router(realtime_router, prefix=f"{v1}/realtime")

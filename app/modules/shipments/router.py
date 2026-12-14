@@ -12,7 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
-from app.core.object_auth import assert_shipment_access, get_user_roles_set, is_global_operator
+from app.core.object_auth import (
+    assert_shipment_access,
+    get_carrier_identity_tokens,
+    get_user_roles_set,
+    is_global_operator,
+)
 from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.dependencies import get_current_user
@@ -73,8 +78,12 @@ async def list_shipments(
     """Retrieves paginated shipments matching specified criteria."""
     roles = await get_user_roles_set(session, current_user.id)
     scoped_customer_email: Optional[str] = None
-    if not is_global_operator(roles) and "Carrier" not in roles and "Customer" in roles:
-        scoped_customer_email = current_user.email
+    scoped_carrier_tokens = None
+    if not is_global_operator(roles):
+        if "Carrier" in roles:
+            scoped_carrier_tokens = await get_carrier_identity_tokens(session, current_user)
+        elif "Customer" in roles:
+            scoped_customer_email = current_user.email
 
     items, total, total_pages = await service.list_shipments(
         page=page,
@@ -88,6 +97,7 @@ async def list_shipments(
         start_date=start_date,
         end_date=end_date,
         customer_email=scoped_customer_email,
+        carrier_tokens=scoped_carrier_tokens,
     )
 
     summaries = [ShipmentSummaryResponse.model_validate(s) for s in items]
@@ -243,6 +253,12 @@ async def update_shipment_details(
     """Updates editable operational fields of an existing shipment."""
     existing = await service.get_shipment_by_id(shipment_id)
     await assert_shipment_access(session, current_user, existing)
+    from app.core.object_auth import get_user_roles_set, is_global_operator
+    roles = await get_user_roles_set(session, current_user.id, current_user)
+    if not is_global_operator(roles) and "Carrier" in roles:
+        if payload.customer_email is not None or payload.customer_name is not None:
+            from app.core.exceptions import ForbiddenException
+            raise ForbiddenException("Carriers cannot alter customer identity or access email on a shipment.")
     updated = await service.update_manual_shipment(shipment_id=shipment_id, payload=payload)
     return ApiResponse(
         success=True,
@@ -272,10 +288,41 @@ async def assign_shipment_resources(
         shipment_id=shipment_id,
         vehicle_id=payload.vehicle_id,
         driver_id=payload.driver_id,
+        current_user=current_user,
     )
     return ApiResponse(
         success=True,
         data=ShipmentDetailResponse.model_validate(updated),
         message=f"Vehicle & Driver assigned to shipment '{updated.tracking_number or shipment_id}'",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{shipment_id}/start",
+    response_model=ApiResponse[ShipmentDetailResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Start shipment transit (Pre-Transit -> IN_TRANSIT)",
+)
+async def start_shipment_transit(
+    shipment_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
+    service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("Carrier", "System Administrator")),
+) -> ApiResponse[ShipmentDetailResponse]:
+    """Starts a pre-transit shipment, preventing duplicate start events."""
+    existing = await service.get_shipment_by_id(shipment_id)
+    await assert_shipment_access(session, current_user, existing)
+    roles = await get_user_roles_set(session, current_user.id)
+    updated = await service.start_shipment(
+        shipment_id=shipment_id,
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Carrier",
+    )
+    return ApiResponse(
+        success=True,
+        data=ShipmentDetailResponse.model_validate(updated),
+        message=f"Shipment '{updated.tracking_number or shipment_id}' is now IN_TRANSIT.",
         correlation_id=get_correlation_id(),
     )

@@ -304,6 +304,8 @@ class ApiService {
     });
     if (res.ok && res.data && res.data.success && res.data.data?.access_token) {
       this.setToken(res.data.data.access_token);
+      this.recordActivity(true);
+      this.setIdleTimeoutSeconds(res.data.data.idle_timeout_seconds || 900);
     }
     return res;
   }
@@ -423,10 +425,13 @@ class ApiService {
     return this.request(`/shipments/sync/${trackingRef}`, { method: 'POST' });
   }
 
-  async updateShipmentStatus(id, newStatus, location = '') {
+  async updateShipmentStatus(id, newStatus, notes = '', actualDelivery = null) {
+    const body = { status: newStatus };
+    if (notes) body.notes = notes;
+    if (actualDelivery) body.actual_delivery = actualDelivery;
     return this.request(`/shipments/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: newStatus, location }),
+      body: JSON.stringify(body),
     });
   }
 
@@ -645,6 +650,72 @@ class ApiService {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  async startShipment(shipmentId) {
+    return this.request(`/shipments/${shipmentId}/start`, { method: 'POST' });
+  }
+
+  async recommendExceptionAction(exceptionId, payload) {
+    return this.request(`/exceptions/${exceptionId}/recommend`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async acceptExceptionSolution(exceptionId, solutionNotes = null) {
+    return this.request(`/exceptions/${exceptionId}/accept`, {
+      method: 'POST',
+      body: JSON.stringify(solutionNotes ? { solution_notes: solutionNotes } : {}),
+    });
+  }
+
+  async addExceptionComment(exceptionId, payload) {
+    return this.request(`/exceptions/${exceptionId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getSchedules(params = {}) {
+    const q = new URLSearchParams(params).toString();
+    return this.request(`/schedules${q ? '?' + q : ''}`);
+  }
+
+  async createSchedule(payload) {
+    return this.request('/schedules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateSchedule(scheduleId, payload) {
+    return this.request(`/schedules/${scheduleId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getAccountSecurity() {
+    return this.request('/auth/account-security');
+  }
+
+  async requestRecoveryEmailOtp(recoveryEmail) {
+    return this.request('/auth/recovery-email/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ recovery_email: recoveryEmail }),
+    });
+  }
+
+  async verifyRecoveryEmailOtp(otp) {
+    return this.request('/auth/recovery-email/verify', {
+      method: 'POST',
+      body: JSON.stringify({ otp }),
+    });
+  }
+
+  async removeRecoveryEmail() {
+    return this.request('/auth/recovery-email', { method: 'DELETE' });
   }
 
   async sendDiagnosisSolutionEmail(exceptionId, payload) {
@@ -1065,6 +1136,64 @@ class ApiService {
 
   async deleteSlaRule(id) {
     return this.del(`/sla-rules/${id}`);
+  }
+
+  // ==========================================================================
+  // 16C. REUSABLE ENTITY DOCUMENTS (SLA, Compliance, Shipments, Exceptions)
+  // ==========================================================================
+  async getDocuments(params = {}) {
+    return this.get('/documents', params);
+  }
+
+  async uploadDocument(file, { entity_type = 'carrier', entity_id, document_type = 'OTHER', valid_until = '' }) {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('entity_type', entity_type);
+    form.append('entity_id', entity_id);
+    form.append('document_type', document_type);
+    if (valid_until) form.append('valid_until', valid_until);
+
+    const token = this.getToken();
+    try {
+      const res = await fetch(`${API_BASE}/documents/upload`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+      });
+      const data = await res.json();
+      return { ok: res.ok, status: res.status, data };
+    } catch (err) {
+      return { ok: false, status: 0, error: err.message };
+    }
+  }
+
+  async linkDocument(docId, payload) {
+    return this.patch(`/documents/${docId}/link`, payload);
+  }
+
+  async renewDocument(docId, validUntil = '2028-12-31') {
+    return this.patch(`/documents/${docId}/renew`, { valid_until: validUntil });
+  }
+
+  async deleteDocument(docId) {
+    return this.del(`/documents/${docId}`);
+  }
+
+  async fetchDocumentBlob(docId, mode = 'preview') {
+    const token = this.getToken();
+    try {
+      const res = await fetch(`${API_BASE}/documents/${docId}/${mode}`, {
+        method: 'GET',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        return { ok: false, status: res.status };
+      }
+      const blob = await res.blob();
+      return { ok: true, status: res.status, blob, contentType: res.headers.get('content-type') || blob.type };
+    } catch (err) {
+      return { ok: false, status: 0, error: err.message };
+    }
   }
 
   async getAllTrackingEvents(limit = 100) {

@@ -99,7 +99,20 @@ async def list_resources(
 async def create_resource(
     payload: FleetResourceCreate,
     session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_permissions("resources:allocate")),
 ) -> ApiResponse[FleetResourceResponse]:
+    from app.core.object_auth import get_carrier_identity_tokens, get_user_roles_set, is_global_operator
+    roles = await get_user_roles_set(session, current_user.id, current_user)
+    carrier_id_val = payload.carrier_id
+    carrier_name_val = payload.carrier_name
+    if not is_global_operator(roles) and "Carrier" in roles:
+        if payload.type == "Carrier":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Carriers cannot register new Carrier organizations.")
+        tokens = await get_carrier_identity_tokens(session, current_user)
+        if carrier_name_val and carrier_name_val.strip().lower() not in tokens:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot create fleet resources under another carrier organization.")
+        if not carrier_name_val:
+            carrier_name_val = current_user.full_name or current_user.email
     existing = (
         await session.execute(select(FleetResource).where(FleetResource.resource_code == payload.resource_code))
     ).scalar_one_or_none()
@@ -114,8 +127,8 @@ async def create_resource(
         category=payload.category,
         model=payload.model,
         plate_number=payload.plate_number,
-        carrier_id=payload.carrier_id,
-        carrier_name=payload.carrier_name,
+        carrier_id=carrier_id_val,
+        carrier_name=carrier_name_val,
         capacity=payload.capacity,
         status=payload.status,
         current_location=payload.current_location,
@@ -153,6 +166,51 @@ async def update_resource(
     from app.core.object_safety import safe_setattr_update
 
     updates = payload.model_dump(exclude_unset=True)
+    old_carrier_email = (resource.plate_number or "").strip().lower() if resource.type == "Carrier" else None
+    new_carrier_email = (updates.get("plate_number") or "").strip().lower() if resource.type == "Carrier" and "plate_number" in updates else None
+
+    # Sync linked Carrier primary login email if changed in Carrier Management
+    if resource.type == "Carrier" and new_carrier_email and new_carrier_email != old_carrier_email:
+        conflict = (await session.execute(select(User).where(User.email == new_carrier_email))).scalar_one_or_none()
+        if conflict:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Email '{new_carrier_email}' is already associated with another user account.",
+            )
+        from sqlalchemy import or_
+        conds = []
+        if old_carrier_email:
+            conds.append(User.email == old_carrier_email)
+        if resource.carrier_name:
+            conds.append(User.full_name.ilike(f"{resource.carrier_name.strip()} (%"))
+        if conds:
+            linked_users = (await session.execute(select(User).where(or_(*conds)))).scalars().all()
+            for u in linked_users:
+                prev_email = u.email
+                u.email = new_carrier_email
+                try:
+                    from app.modules.audit.service import AuditService
+                    await AuditService(session).record_event(
+                        action="CARRIER_PRIMARY_EMAIL_UPDATED",
+                        resource_type="USER",
+                        resource_id=str(u.id),
+                        actor_id=current_user.id,
+                        state_before={"email": prev_email},
+                        state_after={"email": new_carrier_email},
+                    )
+                except Exception:
+                    pass
+                try:
+                    from app.modules.notifications.email_service import EmailService
+                    await EmailService(session).send_direct_email(
+                        to_email=new_carrier_email,
+                        subject="[Account Security] Primary Login Email Updated",
+                        body=f"Hello {u.full_name},\n\nYour Carrier primary login email was updated from {prev_email} to {new_carrier_email} by System Administrator.\nPlease use {new_carrier_email} for future logins.",
+                        event_code="ACCOUNT_EMAIL_UPDATED",
+                    )
+                except Exception:
+                    pass
+
     safe_setattr_update(resource, updates, allowed_fields=updates.keys())
 
     # Sync linked Carrier user active status when a Carrier resource is activated/deactivated

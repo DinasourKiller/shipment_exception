@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import transitIqLogo from '../assets/transitiq-logo.png';
 import {
   Lock,
   Mail,
@@ -27,16 +28,16 @@ const SHOWCASE_SLIDES = [
     title: 'Corridor Exception Triage',
     metricLabel: 'SLA Resolution',
     metricPct: 94,
-    metricColor: '#10B981',
+    metricColor: '#0057FF',
     tag: 'Active Monitoring',
-    headline: 'Make exception triage faster and organized with BRIDGES',
+    headline: 'Make exception triage faster and organized with TransitIQ',
   },
   {
     badge: 'Cold-Chain Guard',
     title: 'Thermal Excursion Shield',
     metricLabel: 'Fleet Compliance',
     metricPct: 98,
-    metricColor: '#0F172A',
+    metricColor: '#002B7F',
     tag: 'IoT Telemetry',
     headline: 'Protect temperature-sensitive freight across every corridor',
   },
@@ -45,7 +46,7 @@ const SHOWCASE_SLIDES = [
     title: 'Spot Carrier Dispatch',
     metricLabel: 'On-Time Recovery',
     metricPct: 91,
-    metricColor: '#6366F1',
+    metricColor: '#1D4ED8',
     tag: 'Control Tower',
     headline: 'Coordinate carriers, warehouses, and SLAs in one workspace',
   },
@@ -513,33 +514,20 @@ export default function Login({ onLoginSuccess }) {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '10px',
               marginBottom: '18px',
             }}
           >
-            <div
+            <img
+              src={transitIqLogo}
+              alt="TransitIQ — Smarter Logistics. Greater Control."
               style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '11px',
-                backgroundColor: isFirstTimeSetup ? '#D97706' : '#0F172A',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#FFFFFF',
-                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.14)',
+                height: '78px',
+                width: 'auto',
+                maxWidth: '100%',
+                objectFit: 'contain',
+                display: 'block',
               }}
-            >
-              {isFirstTimeSetup ? <Sparkles size={18} /> : <Shield size={18} />}
-            </div>
-            <div style={{ textAlign: 'left' }}>
-              <div style={{ fontSize: '15px', fontWeight: 800, color: '#0F172A', letterSpacing: '-0.3px', lineHeight: 1.1 }}>
-                BRIDGES
-              </div>
-              <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 500 }}>
-                Shipment Exception Control Tower
-              </div>
-            </div>
+            />
           </div>
 
           {/* First-Time Setup Banner (Only shown when 0 admins exist) */}
@@ -1171,16 +1159,16 @@ export default function Login({ onLoginSuccess }) {
               width: '48px',
               height: '48px',
               borderRadius: '50%',
-              backgroundColor: '#DCFCE7',
-              border: '2px solid #0F172A',
+              backgroundColor: '#DBEAFE',
+              border: '2px solid #002B7F',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)',
+              boxShadow: '0 8px 20px rgba(0, 43, 127, 0.12)',
               zIndex: 3,
             }}
           >
-            <Truck size={20} color="#0F172A" />
+            <Truck size={20} color="#002B7F" />
           </div>
 
           {/* Floating Icon Badge Middle-Right */}
@@ -1193,18 +1181,18 @@ export default function Login({ onLoginSuccess }) {
               height: '46px',
               borderRadius: '50%',
               backgroundColor: '#FFFFFF',
-              border: '2px solid #0F172A',
+              border: '2px solid #002B7F',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)',
+              boxShadow: '0 8px 20px rgba(0, 43, 127, 0.12)',
               zIndex: 3,
             }}
           >
-            <ThermometerSnowflake size={19} color="#0F172A" />
+            <ThermometerSnowflake size={19} color="#002B7F" />
           </div>
 
-          {/* Minimalist Line-Art Illustration SVG (Matching Reference Style) */}
+          {/* Minimalist Line-Art Illustration SVG (TransitIQ Blue Palette) */}
           <svg
             viewBox="0 0 360 280"
             fill="none"
@@ -1214,15 +1202,15 @@ export default function Login({ onLoginSuccess }) {
             {/* Soft flowing orbit line behind center */}
             <path
               d="M72 96C84 44 134 24 182 36C210 43 224 26 248 34C276 44 294 74 282 104"
-              stroke="#86EFAC"
+              stroke="#60A5FA"
               strokeWidth="2.5"
               strokeLinecap="round"
             />
             {/* Ground shadow */}
-            <ellipse cx="185" cy="236" rx="115" ry="12" fill="#E2EDE6" />
+            <ellipse cx="185" cy="236" rx="115" ry="12" fill="#DBEAFE" />
 
             {/* Control Tower / Logistics Globe Centerpiece */}
-            <circle cx="185" cy="132" r="78" fill="#FFFFFF" stroke="#0F172A" strokeWidth="2.5" />
+            <circle cx="185" cy="132" r="78" fill="#FFFFFF" stroke="#002B7F" strokeWidth="2.5" />
             <ellipse cx="185" cy="132" rx="36" ry="78" stroke="#CBD5E1" strokeWidth="1.8" strokeDasharray="4 4" />
             <line x1="107" y1="132" x2="263" y2="132" stroke="#CBD5E1" strokeWidth="1.8" strokeDasharray="4 4" />
             <path d="M122 92C146 104 224 104 248 92" stroke="#CBD5E1" strokeWidth="1.8" />
@@ -1231,26 +1219,26 @@ export default function Login({ onLoginSuccess }) {
             {/* Accent Route Path across Globe */}
             <path
               d="M134 150C156 112 204 114 234 94"
-              stroke="#22C55E"
+              stroke="#0057FF"
               strokeWidth="3.5"
               strokeLinecap="round"
             />
-            <circle cx="134" cy="150" r="6" fill="#0F172A" />
-            <circle cx="234" cy="94" r="6" fill="#22C55E" stroke="#0F172A" strokeWidth="2" />
+            <circle cx="134" cy="150" r="6" fill="#002B7F" />
+            <circle cx="234" cy="94" r="6" fill="#0057FF" stroke="#002B7F" strokeWidth="2" />
 
             {/* Stylised Operator Figure / Shield Emblem */}
-            <rect x="155" y="102" width="60" height="60" rx="16" fill="#86EFAC" stroke="#0F172A" strokeWidth="2.5" />
+            <rect x="155" y="102" width="60" height="60" rx="16" fill="#93C5FD" stroke="#002B7F" strokeWidth="2.5" />
             <path
               d="M185 116L199 122V132C199 141 193 148 185 151C177 148 171 141 171 132V122L185 116Z"
               fill="#FFFFFF"
-              stroke="#0F172A"
+              stroke="#002B7F"
               strokeWidth="2.2"
               strokeLinejoin="round"
             />
             <path
               d="M180 133L183.5 136.5L191 129"
-              stroke="#0F172A"
-              strokeWidth="2.2"
+              stroke="#0057FF"
+              strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
             />

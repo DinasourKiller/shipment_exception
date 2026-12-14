@@ -32,6 +32,10 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     ui_design_theme: Mapped[str] = mapped_column(String(32), default="default", nullable=False)
+    recovery_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
+    recovery_email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    recovery_email_otp_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    recovery_email_otp_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Relationships
     refresh_tokens: Mapped[List["RefreshToken"]] = relationship(

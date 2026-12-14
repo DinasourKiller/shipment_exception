@@ -35,6 +35,7 @@ from app.core.middleware import CorrelationIdMiddleware, DenyByDefaultAuthMiddle
 from app.core.rate_limit import RequestProtectionMiddleware
 from app.database.connection import async_engine, check_database_health
 from app.modules.authentication.models import ensure_user_preferences_schema
+from app.modules.documents.models import ensure_documents_schema
 from app.modules.sla.models import ensure_sla_schema
 
 settings = get_settings()
@@ -59,6 +60,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         try:
             await ensure_sla_schema(async_engine)
             await ensure_user_preferences_schema(async_engine)
+            await ensure_documents_schema(async_engine)
         except Exception as schema_err:
             logger.warning(f"SLA schema sync warning: {schema_err}")
     else:

@@ -404,7 +404,12 @@ async def complete_customer_sso_login(
 
     # Customer SSO sessions always operate under the Customer role scope
     role_names = ["Customer"]
-    access_token = create_access_token(user_id=user.id, email=user.email, roles=role_names)
+    access_token = create_access_token(
+        user_id=user.id,
+        email=user.email,
+        roles=role_names,
+        extra_claims={"sso_scoped": True},
+    )
 
     raw_refresh = generate_opaque_token(48)
     refresh_record = RefreshToken(

@@ -24,8 +24,13 @@ import {
   Navigation,
   UserCheck,
   Radio,
+  Play,
+  Shield,
+  MessageSquare,
+  History,
 } from 'lucide-react';
 import api from '../services/api';
+import { isValidEmail, isValidLatLng } from '../utils/validators';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
@@ -46,6 +51,38 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const [resources, setResources] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [slaRules, setSlaRules] = useState([]);
+  const [schedules, setSchedules] = useState([]);
+
+  // Schedule, Exception Action & Account Security states
+  const [scheduleModalTarget, setScheduleModalTarget] = useState(null);
+  const [scheduleForm, setScheduleForm] = useState({
+    schedule_date: '',
+    start_time: '09:00',
+    expected_completion_time: '11:00',
+    activity_type: 'DELIVERY_DISPATCH',
+    assigned_person: '',
+    description: '',
+    remarks: '',
+  });
+  const [excActionModal, setExcActionModal] = useState(null);
+  const [excActionForm, setExcActionForm] = useState({
+    target_status: 'IN_PROGRESS',
+    comment: '',
+    evidence_urls: '',
+    root_cause: '',
+  });
+  const [excHistoryModal, setExcHistoryModal] = useState(null);
+  const [excAnalysisModal, setExcAnalysisModal] = useState(null);
+  const [excAltModal, setExcAltModal] = useState(null);
+  const [excAltReason, setExcAltReason] = useState('');
+  const [excProvideSolModal, setExcProvideSolModal] = useState(null);
+  const [excProvideSolText, setExcProvideSolText] = useState('');
+  const [securityModalOpen, setSecurityModalOpen] = useState(false);
+  const [accountSecurity, setAccountSecurity] = useState(null);
+  const [recoveryEmailInput, setRecoveryEmailInput] = useState('');
+  const [recoveryOtpInput, setRecoveryOtpInput] = useState('');
+  const [recoveryOtpSent, setRecoveryOtpSent] = useState(false);
+  const [recoveryPreviewOtp, setRecoveryPreviewOtp] = useState('');
 
   // Assignment Requests state
   const [requestFilter, setRequestFilter] = useState('ALL');
@@ -121,7 +158,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const loadWorkspaceData = useCallback(async () => {
     setLoading(true);
     try {
-      const [recRes, shipRes, excRes, evtRes, resRes, audRes, slaRes] = await Promise.allSettled([
+      const [recRes, shipRes, excRes, evtRes, resRes, audRes, slaRes, schRes] = await Promise.allSettled([
         api.getRecoveryPlans({ page_size: 100 }),
         api.getShipments({ page_size: 100 }),
         api.getExceptions({ page_size: 100 }),
@@ -129,6 +166,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         api.getResources(),
         api.getAuditLogs({ page_size: 100 }),
         api.getSlaRules(),
+        api.getSchedules({ limit: 100 }),
       ]);
 
       if (recRes.status === 'fulfilled' && recRes.value?.ok) {
@@ -158,6 +196,10 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
       if (slaRes.status === 'fulfilled' && slaRes.value?.ok) {
         const items = slaRes.value.data?.data || [];
         setSlaRules(Array.isArray(items) ? items : []);
+      }
+      if (schRes.status === 'fulfilled' && schRes.value?.ok) {
+        const items = schRes.value.data?.data || [];
+        setSchedules(Array.isArray(items) ? items : []);
       }
     } catch (err) {
       console.warn('Error loading carrier workspace data:', err);
@@ -417,8 +459,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
     }
     const latNum = overrideLat !== null ? overrideLat : parseFloat(gpsLat);
     const lngNum = overrideLng !== null ? overrideLng : parseFloat(gpsLng);
-    if (Number.isNaN(latNum) || Number.isNaN(lngNum)) {
-      showToast('Please capture device GPS or enter valid Latitude and Longitude.', 'warning');
+    if (!isValidLatLng(latNum, lngNum)) {
+      showToast('Latitude must be between -90 and 90, and Longitude between -180 and 180.', 'warning');
       return;
     }
     setSendingGps(true);
@@ -544,6 +586,14 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const handleSubmitCounterProposal = async (e) => {
     e.preventDefault();
     if (!counterModalPlan) return;
+    if (counterForm.solution_notes.trim().length < 3) {
+      showToast('Please provide solution notes (at least 3 characters).', 'warning');
+      return;
+    }
+    if (counterForm.recipient_email.trim() && !isValidEmail(counterForm.recipient_email)) {
+      showToast('Please enter a valid recipient email address.', 'warning');
+      return;
+    }
     setSubmittingAction(true);
     try {
       const payload = {
@@ -562,6 +612,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
       } else {
         showToast(res.error || res.data?.detail || 'Failed to submit carrier solution', 'error');
       }
+    } catch (err) {
+      showToast('Network error submitting carrier solution.', 'error');
     } finally {
       setSubmittingAction(false);
     }
@@ -570,6 +622,10 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const handleRequestAlternative = async (e) => {
     e.preventDefault();
     if (!altModalPlan) return;
+    if (altForm.reason.trim().length < 3) {
+      showToast('Please enter a reason (at least 3 characters).', 'warning');
+      return;
+    }
     setSubmittingAction(true);
     try {
       const res = await api.requestAlternativeProposal(altModalPlan.id, {
@@ -584,6 +640,8 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
       } else {
         showToast(res.error || res.data?.detail || 'Failed to request alternative proposal', 'error');
       }
+    } catch (err) {
+      showToast('Network error requesting alternative proposal.', 'error');
     } finally {
       setSubmittingAction(false);
     }
@@ -630,7 +688,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         await api.broadcastAlert({
           title: `Carrier Disruption: ${disruptionForm.disruptionType} (${disruptionForm.shipmentRef.trim()})`,
           message: `Location: ${disruptionForm.currentLocation.trim()} — ${disruptionForm.details.trim()}`,
-          severity: disruptionForm.severity,
+          priority: disruptionForm.severity,
           channel: 'IN_APP',
         });
       }
@@ -638,7 +696,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
       if (res.ok) {
         showToast('Disruption reported and Control Tower notified.', 'success');
       } else {
-        showToast('Disruption alert transmitted to Control Tower.', 'success');
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to report disruption.', 'error');
       }
 
       setDisruptionForm({
@@ -657,6 +715,661 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
       setSubmittingAction(false);
     }
   };
+
+  const handleStartShipment = async (s) => {
+    setSubmittingAction(true);
+    try {
+      const res = await api.startShipment(s.id);
+      if (res.ok) {
+        showToast(`Shipment ${s.tracking_number || s.external_reference} started and moved to IN-TRANSIT.`, 'success');
+        await loadWorkspaceData();
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Unable to start shipment.', 'error');
+      }
+    } catch (err) {
+      showToast('Network error starting shipment.', 'error');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const openScheduleModal = (shipment, exception = null) => {
+    const today = new Date().toISOString().slice(0, 10);
+    setScheduleForm({
+      schedule_date: today,
+      start_time: '09:00',
+      expected_completion_time: '12:00',
+      activity_type: exception ? 'EXCEPTION_MITIGATION' : 'DELIVERY_DISPATCH',
+      assigned_person: user?.name || '',
+      description: exception ? `Mitigate exception: ${exception.exception_type || exception.title || ''}` : '',
+      remarks: '',
+    });
+    setScheduleModalTarget({
+      shipment_id: shipment?.id || exception?.shipment_id || '',
+      exception_id: exception?.id || '',
+      label: shipment?.tracking_number || shipment?.external_reference || exception?.exception_type || 'Shipment',
+    });
+  };
+
+  const handleCreateSchedule = async (e) => {
+    e.preventDefault();
+    if (!scheduleModalTarget?.shipment_id || !scheduleForm.schedule_date) {
+      showToast('Please select a shipment and schedule date.', 'error');
+      return;
+    }
+    if (scheduleForm.start_time && scheduleForm.expected_completion_time && scheduleForm.expected_completion_time <= scheduleForm.start_time) {
+      showToast('Expected completion time must be after start time.', 'warning');
+      return;
+    }
+    const personName = (scheduleForm.assigned_person || user?.name || 'Carrier Dispatcher').trim();
+    if (personName.length < 2) {
+      showToast('Assigned person name must be at least 2 characters.', 'warning');
+      return;
+    }
+    setSubmittingAction(true);
+    try {
+      const payload = {
+        shipment_id: scheduleModalTarget.shipment_id,
+        exception_id: scheduleModalTarget.exception_id || null,
+        schedule_date: scheduleForm.schedule_date,
+        start_time: scheduleForm.start_time,
+        expected_completion_time: scheduleForm.expected_completion_time,
+        activity_type: scheduleForm.activity_type,
+        assigned_person_name: (scheduleForm.assigned_person || user?.name || 'Carrier Dispatcher').trim(),
+        description: scheduleForm.description || null,
+        remarks: scheduleForm.remarks || null,
+      };
+      const res = await api.createSchedule(payload);
+      if (res.ok) {
+        showToast('Operational activity scheduled.', 'success');
+        setScheduleModalTarget(null);
+        await loadWorkspaceData();
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to create schedule.', 'error');
+      }
+    } catch (err) {
+      showToast('Error creating schedule.', 'error');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleUpdateScheduleStatus = async (scheduleId, status) => {
+    try {
+      const res = await api.updateSchedule(scheduleId, { status });
+      if (res.ok) {
+        showToast(`Schedule marked ${status}.`, 'success');
+        await loadWorkspaceData();
+      } else {
+        showToast(res.data?.error?.message || 'Failed to update schedule.', 'error');
+      }
+    } catch (err) {
+      showToast('Error updating schedule.', 'error');
+    }
+  };
+
+  const handleSubmitExceptionAction = async (e) => {
+    e.preventDefault();
+    if (!excActionModal?.exception) return;
+    setSubmittingAction(true);
+    try {
+      const evidenceList = excActionForm.evidence_urls
+        .split(/[\n,]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      let res;
+      if (excActionModal.mode === 'resolve') {
+        res = await api.resolveException(excActionModal.exception.id, {
+          root_cause: excActionForm.root_cause || excActionModal.exception.root_cause || 'Resolved by carrier after corrective action',
+          resolution_notes: excActionForm.comment,
+          evidence_urls: evidenceList,
+        });
+      } else {
+        res = await api.addExceptionComment(excActionModal.exception.id, {
+          comment: excActionForm.comment,
+          evidence_urls: evidenceList,
+          target_status: excActionForm.target_status || null,
+        });
+      }
+      if (res.ok) {
+        showToast(excActionModal.mode === 'resolve' ? 'Exception resolution confirmed.' : 'Exception progress & evidence recorded.', 'success');
+        setExcActionModal(null);
+        await loadWorkspaceData();
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to update exception.', 'error');
+      }
+    } catch (err) {
+      showToast('Error updating exception.', 'error');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const openSecurityModal = async () => {
+    setSecurityModalOpen(true);
+    setRecoveryOtpSent(false);
+    setRecoveryOtpInput('');
+    setRecoveryPreviewOtp('');
+    try {
+      const res = await api.getAccountSecurity();
+      if (res.ok && res.data?.data) {
+        setAccountSecurity(res.data.data);
+        setRecoveryEmailInput(res.data.data.recovery_email || '');
+      }
+    } catch (err) {
+      console.warn('Could not load account security settings', err);
+    }
+  };
+
+  const handleRequestRecoveryOtp = async (e) => {
+    e.preventDefault();
+    if (!isValidEmail(recoveryEmailInput)) {
+      showToast('Please enter a valid recovery email address.', 'warning');
+      return;
+    }
+    setSubmittingAction(true);
+    try {
+      const res = await api.requestRecoveryEmailOtp(recoveryEmailInput);
+      if (res.ok) {
+        setRecoveryOtpSent(true);
+        const preview = res.data?.data?.otp_preview || '';
+        setRecoveryPreviewOtp(preview);
+        showToast(res.data?.message || 'Verification OTP dispatched.', 'success');
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to send OTP.', 'error');
+      }
+    } catch (err) {
+      showToast('Error requesting recovery OTP.', 'error');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleVerifyRecoveryOtp = async (e) => {
+    e.preventDefault();
+    setSubmittingAction(true);
+    try {
+      const res = await api.verifyRecoveryEmailOtp(recoveryOtpInput);
+      if (res.ok) {
+        showToast('Recovery email verified!', 'success');
+        setRecoveryOtpSent(false);
+        setRecoveryOtpInput('');
+        setRecoveryPreviewOtp('');
+        const secRes = await api.getAccountSecurity();
+        if (secRes.ok && secRes.data?.data) setAccountSecurity(secRes.data.data);
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Invalid or expired OTP.', 'error');
+      }
+    } catch (err) {
+      showToast('Error verifying OTP.', 'error');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleRemoveRecoveryEmail = async () => {
+    setSubmittingAction(true);
+    try {
+      const res = await api.removeRecoveryEmail();
+      if (res.ok) {
+        showToast('Recovery email removed.', 'info');
+        setRecoveryEmailInput('');
+        setRecoveryOtpSent(false);
+        const secRes = await api.getAccountSecurity();
+        if (secRes.ok && secRes.data?.data) setAccountSecurity(secRes.data.data);
+      }
+    } catch (err) {
+      showToast('Error removing recovery email.', 'error');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const renderScheduledActivitiesSection = () => (
+    <div className="panel" style={{ background: '#FFFFFF', padding: 20, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0F172A' }}>Scheduled Operational Activities</h2>
+          <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748B' }}>
+            Track dispatch windows, mitigation tasks, and completion status linked to your shipments and exceptions.
+          </p>
+        </div>
+        {carrierScopedShipments.some((s) => !['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].includes((s.status || '').toUpperCase())) && (
+          <button
+            type="button"
+            onClick={() => {
+              const preTransit = carrierScopedShipments.find((s) => !['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].includes((s.status || '').toUpperCase()));
+              if (preTransit) openScheduleModal(preTransit, null);
+            }}
+            style={{ padding: '7px 14px', borderRadius: 7, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <Calendar size={14} />
+            <span>Schedule Activity</span>
+          </button>
+        )}
+      </div>
+      {schedules.length === 0 ? (
+        <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+          No operational activities scheduled yet.
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 12 }}>
+          {schedules.map((sch) => (
+            <div key={sch.id} style={{ padding: '12px 14px', borderRadius: 10, border: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A' }}>{(sch.activity_type || 'ACTIVITY').replace(/_/g, ' ')}</span>
+                <StatusBadge status={(sch.status || 'SCHEDULED').toLowerCase()} />
+              </div>
+              <div style={{ fontSize: 11.5, color: '#475569' }}>
+                <strong>Date:</strong> {sch.schedule_date} &bull; <strong>Window:</strong> {sch.start_time} – {sch.expected_completion_time}
+              </div>
+              {(sch.assigned_person_name || sch.assigned_person) && (
+                <div style={{ fontSize: 11.5, color: '#475569' }}><strong>Assigned:</strong> {sch.assigned_person_name || sch.assigned_person}</div>
+              )}
+              {sch.description && (
+                <div style={{ fontSize: 11.5, color: '#334155' }}>{sch.description}</div>
+              )}
+              {['SCHEDULED', 'IN_PROGRESS'].includes((sch.status || '').toUpperCase()) && (
+                <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                  {(sch.status || '').toUpperCase() === 'SCHEDULED' && (
+                    <button type="button" onClick={() => handleUpdateScheduleStatus(sch.id, 'IN_PROGRESS')} style={{ padding: '4px 10px', borderRadius: 5, border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#1D4ED8', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
+                      Start
+                    </button>
+                  )}
+                  <button type="button" onClick={() => handleUpdateScheduleStatus(sch.id, 'COMPLETED')} style={{ padding: '4px 10px', borderRadius: 5, border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#166534', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
+                    Complete
+                  </button>
+                  <button type="button" onClick={() => handleUpdateScheduleStatus(sch.id, 'CANCELLED')} style={{ padding: '4px 10px', borderRadius: 5, border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderScheduleAndSecurityModals = () => (
+    <>
+      <Modal
+        isOpen={!!scheduleModalTarget}
+        onClose={() => setScheduleModalTarget(null)}
+        title={`Schedule Operational Activity — ${scheduleModalTarget?.label || ''}`}
+        maxWidth="500px"
+      >
+        <form onSubmit={handleCreateSchedule} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Shipment *</label>
+            <select
+              required
+              value={scheduleModalTarget?.shipment_id || ''}
+              onChange={(e) => setScheduleModalTarget((prev) => ({ ...prev, shipment_id: e.target.value }))}
+              style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+            >
+              {carrierScopedShipments.map((s) => (
+                <option key={s.id} value={s.id}>{s.tracking_number || s.external_reference} ({s.origin} → {s.destination})</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Date *</label>
+              <input type="date" required value={scheduleForm.schedule_date} onChange={(e) => setScheduleForm({ ...scheduleForm, schedule_date: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Start Time *</label>
+              <input type="time" required value={scheduleForm.start_time} onChange={(e) => setScheduleForm({ ...scheduleForm, start_time: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>End Time *</label>
+              <input type="time" required value={scheduleForm.expected_completion_time} onChange={(e) => setScheduleForm({ ...scheduleForm, expected_completion_time: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }} />
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Activity Type *</label>
+              <select value={scheduleForm.activity_type} onChange={(e) => setScheduleForm({ ...scheduleForm, activity_type: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}>
+                <option value="DELIVERY_DISPATCH">Delivery Dispatch</option>
+                <option value="EXCEPTION_MITIGATION">Exception Mitigation</option>
+                <option value="COLD_CHAIN_INSPECTION">Cold-Chain Inspection</option>
+                <option value="VEHICLE_HANDOVER">Vehicle Handover</option>
+                <option value="CUSTOMER_CALLBACK">Customer Callback</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Assigned Person</label>
+              <input type="text" placeholder="Driver or dispatcher name" value={scheduleForm.assigned_person} onChange={(e) => setScheduleForm({ ...scheduleForm, assigned_person: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }} />
+            </div>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Description &amp; Instructions</label>
+            <textarea rows={2} value={scheduleForm.description} onChange={(e) => setScheduleForm({ ...scheduleForm, description: e.target.value })} placeholder="Operational instructions..." style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={() => setScheduleModalTarget(null)} style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" disabled={submittingAction} style={{ padding: '7px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Save Schedule</button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!excActionModal}
+        onClose={() => setExcActionModal(null)}
+        title={excActionModal?.mode === 'resolve' ? 'Confirm & Resolve Exception' : 'Update Exception Progress & Evidence'}
+        maxWidth="500px"
+      >
+        <form onSubmit={handleSubmitExceptionAction} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {excActionModal?.exception?.recommended_action && (
+            <div style={{ background: '#EFF6FF', borderLeft: '3px solid #2563EB', padding: '8px 10px', borderRadius: 6, fontSize: 12, color: '#1E3A8A' }}>
+              <strong>Analyst Recommendation:</strong> {excActionModal.exception.recommended_action}
+            </div>
+          )}
+          {excActionModal?.mode === 'progress' && (
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Workflow Status</label>
+              <select value={excActionForm.target_status} onChange={(e) => setExcActionForm({ ...excActionForm, target_status: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}>
+                <option value="IN_PROGRESS">In Progress (Recovery Execution)</option>
+                <option value="UNDER_VERIFICATION">Under Verification (Ready for Control Tower Check)</option>
+                <option value="AWAITING_CARRIER_RESPONSE">Awaiting Carrier Response</option>
+              </select>
+            </div>
+          )}
+          {excActionModal?.mode === 'resolve' && (
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Root Cause Confirmed *</label>
+              <input type="text" required value={excActionForm.root_cause} onChange={(e) => setExcActionForm({ ...excActionForm, root_cause: e.target.value })} placeholder="Confirmed operational root cause..." style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }} />
+            </div>
+          )}
+          <div>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+              {excActionModal?.mode === 'resolve' ? 'Resolution Remarks & Confirmation *' : 'Action / Progress Comments *'}
+            </label>
+            <textarea required rows={3} value={excActionForm.comment} onChange={(e) => setExcActionForm({ ...excActionForm, comment: e.target.value })} placeholder="Describe corrective action performed and confirmation details..." style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Supporting Evidence URLs (comma or newline separated)</label>
+            <textarea rows={2} value={excActionForm.evidence_urls} onChange={(e) => setExcActionForm({ ...excActionForm, evidence_urls: e.target.value })} placeholder="https://..." style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={() => setExcActionModal(null)} style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" disabled={submittingAction} style={{ padding: '7px 16px', borderRadius: 6, border: 'none', background: excActionModal?.mode === 'resolve' ? '#16A34A' : '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+              {excActionModal?.mode === 'resolve' ? 'Confirm & Mark Resolved' : 'Submit Update'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!excHistoryModal}
+        onClose={() => setExcHistoryModal(null)}
+        title={`Exception Audit History — ${excHistoryModal?.exception_type || ''}`}
+        maxWidth="560px"
+      >
+        {excHistoryModal && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 380, overflowY: 'auto' }}>
+            {(excHistoryModal.audit_logs || []).length === 0 ? (
+              <div style={{ fontSize: 12.5, color: '#94A3B8', padding: 12 }}>No audit history recorded yet.</div>
+            ) : (
+              (excHistoryModal.audit_logs || []).map((lg, idx) => (
+                <div key={lg.id || idx} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px', fontSize: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <strong style={{ color: '#0F172A' }}>{lg.action}</strong>
+                    <span style={{ fontSize: 11, color: '#64748B' }}>{lg.created_at ? new Date(lg.created_at).toLocaleString() : ''}</span>
+                  </div>
+                  {(lg.actor_name || lg.actor_role) && (
+                    <div style={{ fontSize: 11, color: '#475569', marginBottom: 3 }}>
+                      By: <strong>{lg.actor_name || 'System'}</strong> ({lg.actor_role || 'Role'})
+                    </div>
+                  )}
+                  {lg.comment && <div style={{ color: '#334155' }}>{lg.comment}</div>}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={!!excAnalysisModal}
+        onClose={() => setExcAnalysisModal(null)}
+        title={`Detailed Exception Analysis Report — ${excAnalysisModal?.exception_type || ''}`}
+        maxWidth="580px"
+      >
+        {excAnalysisModal && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 12.5 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+              <div><strong>Severity:</strong> {excAnalysisModal.severity || 'MEDIUM'}</div>
+              <div><strong>Status:</strong> {(excAnalysisModal.status || 'OPEN').replace(/_/g, ' ')}</div>
+              <div><strong>SLA Deadline:</strong> {excAnalysisModal.sla_breach_at ? new Date(excAnalysisModal.sla_breach_at).toLocaleString() : 'N/A'}</div>
+              <div><strong>Reported:</strong> {excAnalysisModal.created_at ? new Date(excAnalysisModal.created_at).toLocaleString() : 'Recent'}</div>
+            </div>
+            <div>
+              <strong style={{ color: '#0F172A' }}>Issue Description:</strong>
+              <div style={{ marginTop: 4, color: '#334155', lineHeight: 1.5 }}>{excAnalysisModal.description || 'No description provided.'}</div>
+            </div>
+            <div style={{ background: '#FFFBEB', borderLeft: '3px solid #D97706', padding: '10px 12px', borderRadius: 6 }}>
+              <strong style={{ color: '#92400E' }}>Control Tower Root Cause Analysis:</strong>
+              <div style={{ marginTop: 4, color: '#78350F', lineHeight: 1.5 }}>{excAnalysisModal.root_cause || 'Under investigation by Control Tower Analyst.'}</div>
+            </div>
+            <div style={{ background: '#EFF6FF', borderLeft: '3px solid #2563EB', padding: '10px 12px', borderRadius: 6 }}>
+              <strong style={{ color: '#1E3A8A' }}>Recommended Solution:</strong>
+              <div style={{ marginTop: 4, color: '#1E40AF', lineHeight: 1.5 }}>{excAnalysisModal.recommended_action || excAnalysisModal.ai_analysis_report?.primary_summary || 'Awaiting CTA solution proposal.'}</div>
+            </div>
+            {excAnalysisModal.ai_analysis_report?.shipment_parameters && (
+              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '10px 12px', borderRadius: 8, fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <div><strong>Tracking #:</strong> {excAnalysisModal.ai_analysis_report.shipment_parameters.tracking_number || 'N/A'}</div>
+                  <div><strong>Route:</strong> {excAnalysisModal.ai_analysis_report.shipment_parameters.origin_city || 'Origin'} &rarr; {excAnalysisModal.ai_analysis_report.shipment_parameters.destination_city || 'Dest'}</div>
+                  <div><strong>Assigned Driver:</strong> {excAnalysisModal.ai_analysis_report.shipment_parameters.driver_details ? `${excAnalysisModal.ai_analysis_report.shipment_parameters.driver_details.name}${excAnalysisModal.ai_analysis_report.shipment_parameters.driver_details.contact ? ` (${excAnalysisModal.ai_analysis_report.shipment_parameters.driver_details.contact})` : ''}` : 'Not Assigned'}</div>
+                  <div><strong>Assigned Vehicle:</strong> {excAnalysisModal.ai_analysis_report.shipment_parameters.vehicle_details ? `${excAnalysisModal.ai_analysis_report.shipment_parameters.vehicle_details.model || 'Unit'}${excAnalysisModal.ai_analysis_report.shipment_parameters.vehicle_details.plate_number ? ` (${excAnalysisModal.ai_analysis_report.shipment_parameters.vehicle_details.plate_number})` : ''}` : 'Not Assigned'}</div>
+                  <div><strong>Est. Delay:</strong> {excAnalysisModal.ai_analysis_report.shipment_parameters.delay_hours || excAnalysisModal.ai_analysis_report.estimated_recovery_hours || 2} hr(s)</div>
+                  <div><strong>Carrier:</strong> {excAnalysisModal.ai_analysis_report.shipment_parameters.carrier_name || 'N/A'}</div>
+                </div>
+                {excAnalysisModal.ai_analysis_report.shipment_parameters.delay_reason && (
+                  <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 5 }}>
+                    <strong>Delay Reason:</strong> {excAnalysisModal.ai_analysis_report.shipment_parameters.delay_reason}
+                  </div>
+                )}
+                {Array.isArray(excAnalysisModal.ai_analysis_report.shipment_parameters.route_history) && excAnalysisModal.ai_analysis_report.shipment_parameters.route_history.length > 0 && (
+                  <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 5 }}>
+                    <strong>Route Checkpoints:</strong> {excAnalysisModal.ai_analysis_report.shipment_parameters.route_history.map((ev) => `${ev.event_code}${ev.location ? ` (${ev.location})` : ''}`).join(' → ')}
+                  </div>
+                )}
+              </div>
+            )}
+            {excAnalysisModal.ai_analysis_report?.financial_impact && (
+              <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', padding: '10px 12px', borderRadius: 8, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12 }}>
+                <div><strong>Cargo at Risk:</strong> ${Number(excAnalysisModal.ai_analysis_report.financial_impact.cargo_at_risk_usd || 0).toLocaleString()}</div>
+                <div><strong>SLA Penalty Exposure:</strong> ${Number(excAnalysisModal.ai_analysis_report.financial_impact.sla_penalty_exposure_usd || 0).toLocaleString()}</div>
+                <div><strong>Est. Recovery Cost:</strong> ${Number(excAnalysisModal.ai_analysis_report.financial_impact.estimated_recovery_cost_usd || 0).toLocaleString()}</div>
+                <div><strong>Total Exposure:</strong> ${Number(excAnalysisModal.ai_analysis_report.financial_impact.total_financial_exposure_usd || 0).toLocaleString()}</div>
+              </div>
+            )}
+            {excAnalysisModal.ai_analysis_report?.alternative_summary && (
+              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '8px 12px', borderRadius: 6, fontSize: 12, color: '#334155' }}>
+                <strong>Alternative Option ({excAnalysisModal.ai_analysis_report.alternative_strategy}):</strong> {excAnalysisModal.ai_analysis_report.alternative_summary} (${Number(excAnalysisModal.ai_analysis_report.alternative_cost_usd || 0).toLocaleString()})
+              </div>
+            )}
+            {Array.isArray(excAnalysisModal.resolution_evidence) && excAnalysisModal.resolution_evidence.length > 0 && (
+              <div>
+                <strong>Supporting Evidence:</strong>
+                <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>
+                  {excAnalysisModal.resolution_evidence.map((ev, i) => <li key={i}>{ev}</li>)}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={!!excAltModal}
+        onClose={() => { setExcAltModal(null); setExcAltReason(''); }}
+        title={`Ask Alternative Solution — ${excAltModal?.exception_type || ''}`}
+        maxWidth="480px"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!excAltModal || excAltReason.trim().length < 5) {
+              showToast('Please explain why an alternative solution is needed (min 5 chars).', 'warning');
+              return;
+            }
+            setSubmittingAction(true);
+            try {
+              const r = await api.addExceptionComment(excAltModal.id, {
+                comment: `Carrier requested alternative solution: ${excAltReason.trim()}`,
+                target_status: 'UNDER_ANALYSIS',
+              });
+              if (r.ok) {
+                await api.broadcastAlert({
+                  title: `Alternative Solution Requested (${excAltModal.exception_type})`,
+                  message: excAltReason.trim(),
+                  priority: 'HIGH',
+                  channel: 'IN_APP',
+                }).catch(() => {});
+                showToast('Alternative solution request sent to Control Tower.', 'info');
+                setExcAltModal(null);
+                setExcAltReason('');
+                await loadWorkspaceData();
+              } else {
+                showToast(r.data?.error?.message || r.data?.detail || 'Failed to request alternative.', 'error');
+              }
+            } finally {
+              setSubmittingAction(false);
+            }
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
+          <div style={{ fontSize: 12.5, color: '#475569' }}>
+            Explain why the proposed solution cannot be executed or what alternative you need from the Control Tower Analyst.
+          </div>
+          <textarea
+            required
+            rows={3}
+            value={excAltReason}
+            onChange={(e) => setExcAltReason(e.target.value)}
+            placeholder="e.g., Relief reefer unavailable on NH16 corridor; please approve cross-dock cold storage."
+            style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={() => { setExcAltModal(null); setExcAltReason(''); }} style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" disabled={submittingAction} style={{ padding: '7px 16px', borderRadius: 6, border: 'none', background: '#D97706', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Send Request to Control Tower</button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!excProvideSolModal}
+        onClose={() => { setExcProvideSolModal(null); setExcProvideSolText(''); }}
+        title={`Provide Carrier Solution — ${excProvideSolModal?.exception_type || ''}`}
+        maxWidth="480px"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!excProvideSolModal || excProvideSolText.trim().length < 5) {
+              showToast('Please enter your solution details (min 5 chars).', 'warning');
+              return;
+            }
+            setSubmittingAction(true);
+            try {
+              const r = await api.acceptExceptionSolution(excProvideSolModal.id, excProvideSolText.trim());
+              if (r.ok) {
+                showToast('Solution submitted & exception closed. Driver & Customer notified.', 'success');
+                setExcProvideSolModal(null);
+                setExcProvideSolText('');
+                await loadWorkspaceData();
+              } else {
+                showToast(r.data?.error?.message || r.data?.detail || 'Failed to submit solution.', 'error');
+              }
+            } finally {
+              setSubmittingAction(false);
+            }
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
+          <div style={{ fontSize: 12.5, color: '#475569' }}>
+            Enter your corrective solution. Submitting closes this exception, emails the assigned Driver with the issue &amp; solution, and notifies the Customer of the issue &amp; delay time.
+          </div>
+          <textarea
+            required
+            rows={3}
+            value={excProvideSolText}
+            onChange={(e) => setExcProvideSolText(e.target.value)}
+            placeholder="e.g., Dispatched standby reefer unit TX-882 and rerouted via NH16 bypass."
+            style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={() => { setExcProvideSolModal(null); setExcProvideSolText(''); }} style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" disabled={submittingAction} style={{ padding: '7px 16px', borderRadius: 6, border: 'none', background: '#16A34A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Submit Solution &amp; Close</button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={securityModalOpen}
+        onClose={() => setSecurityModalOpen(false)}
+        title="Carrier Account Security & Recovery Email"
+        maxWidth="480px"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 12.5 }}>
+          <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+            <div><strong>Primary Login Email:</strong> {accountSecurity?.primary_email || user?.email}</div>
+            <div style={{ marginTop: 4 }}>
+              <strong>Recovery Email:</strong>{' '}
+              {accountSecurity?.recovery_email ? (
+                <span>
+                  {accountSecurity.recovery_email}{' '}
+                  <span style={{ fontWeight: 700, color: accountSecurity.recovery_email_verified ? '#166534' : '#B45309' }}>
+                    ({accountSecurity.recovery_email_verified ? 'Verified' : 'Pending OTP'})
+                  </span>
+                </span>
+              ) : 'Not configured'}
+            </div>
+          </div>
+
+          <form onSubmit={handleRequestRecoveryOtp} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>Add or Update Secondary Recovery Email</label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input type="email" required value={recoveryEmailInput} onChange={(e) => setRecoveryEmailInput(e.target.value)} placeholder="backup-dispatch@carrier.com" style={{ flex: 1, height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+              <button type="submit" disabled={submittingAction} style={{ padding: '0 14px', height: 34, borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                Send OTP
+              </button>
+            </div>
+          </form>
+
+          {recoveryOtpSent && (
+            <form onSubmit={handleVerifyRecoveryOtp} style={{ display: 'flex', flexDirection: 'column', gap: 8, background: '#EFF6FF', padding: 12, borderRadius: 8, border: '1px solid #BFDBFE' }}>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#1E3A8A' }}>Enter 6-Digit Verification OTP</label>
+              {recoveryPreviewOtp && (
+                <div style={{ fontSize: 11.5, color: '#1D4ED8' }}>SMTP not active — Demo OTP: <strong>{recoveryPreviewOtp}</strong></div>
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input type="text" required value={recoveryOtpInput} onChange={(e) => setRecoveryOtpInput(e.target.value)} placeholder="123456" style={{ flex: 1, height: 34, padding: '0 10px', borderRadius: 6, border: '1px solid #93C5FD', fontSize: 12 }} />
+                <button type="submit" disabled={submittingAction} style={{ padding: '0 14px', height: 34, borderRadius: 6, border: 'none', background: '#16A34A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                  Verify OTP
+                </button>
+              </div>
+            </form>
+          )}
+
+          {accountSecurity?.recovery_email && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTop: '1px solid #E2E8F0' }}>
+              <button type="button" onClick={handleRemoveRecoveryEmail} style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>
+                Remove Recovery Email
+              </button>
+              <button type="button" onClick={() => setSecurityModalOpen(false)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                Close
+              </button>
+            </div>
+          )}
+        </div>
+      </Modal>
+    </>
+  );
 
   // =========================================================================
   // RENDERERS BY VIEW
@@ -685,7 +1398,15 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               Review new shipment &amp; recovery requests from Control Tower, inspect cargo &amp; deadlines, and accept or reject with reason.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={openSecurityModal}
+              style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <Shield size={13} />
+              <span>Recovery Email</span>
+            </button>
             {['ALL', 'PENDING', 'ACCEPTED', 'REJECTED'].map((f) => (
               <button
                 key={f}
@@ -1023,6 +1744,144 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             </div>
           )}
         </Modal>
+
+        {/* Assigned Shipment Exceptions (Carrier Execution & Resolution) */}
+        <div className="panel" style={{ background: '#FFFFFF', padding: 20, borderRadius: 10, border: '1px solid #E2E8F0' }}>
+          <div style={{ marginBottom: 12 }}>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0F172A' }}>Assigned Shipment Exceptions</h2>
+            <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748B' }}>
+              Review Control Tower Analyst recommendations, log corrective actions &amp; evidence, and confirm resolution.
+            </p>
+          </div>
+          {exceptions.length === 0 ? (
+            <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+              No exceptions assigned to your carrier shipments.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 12 }}>
+              {exceptions.map((exc) => {
+                const stUpper = (exc.status || 'OPEN').toUpperCase();
+                const isClosed = stUpper === 'RESOLVED' || stUpper === 'CLOSED';
+                const shp = shipments.find((s) => s.id === exc.shipment_id);
+                const logs = Array.isArray(exc.audit_logs) ? exc.audit_logs : [];
+                return (
+                  <div key={exc.id} style={{ padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0', background: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A', background: '#FEF2F2', padding: '2px 7px', borderRadius: 5, fontFamily: 'monospace' }}>
+                        {shp?.tracking_number || exc.shipment_id?.slice(0, 8)}
+                      </span>
+                      <StatusBadge status={stUpper.toLowerCase()} />
+                    </div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>{(exc.exception_type || 'EXCEPTION').replace(/_/g, ' ')}</div>
+                    <div style={{ fontSize: 12, color: '#475569' }}>{exc.description}</div>
+                    {exc.recommended_action && (
+                      <div style={{ background: '#EFF6FF', borderLeft: '3px solid #2563EB', padding: '7px 10px', borderRadius: 6, fontSize: 11.5, color: '#1E3A8A' }}>
+                        <strong>Recommended Action:</strong> {exc.recommended_action}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto', paddingTop: 6, borderTop: '1px solid #F1F5F9' }}>
+                      <button
+                        type="button"
+                        onClick={() => setExcAnalysisModal(exc)}
+                        style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        <Eye size={12} />
+                        <span>View Analysis</span>
+                      </button>
+                      {!isClosed && ['SOLUTION_PROPOSED', 'AWAITING_CARRIER_RESPONSE', 'ACTION_RECOMMENDED', 'AWAITING_CARRIER_ACTION'].includes(stUpper) && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={submittingAction}
+                            onClick={async () => {
+                              setSubmittingAction(true);
+                              try {
+                                const r = await api.acceptExceptionSolution(exc.id);
+                                if (r.ok) {
+                                  showToast('Solution accepted & exception closed. Driver & Customer notified.', 'success');
+                                  await loadWorkspaceData();
+                                } else {
+                                  showToast(r.data?.error?.message || r.data?.detail || 'Failed to accept solution.', 'error');
+                                }
+                              } finally {
+                                setSubmittingAction(false);
+                              }
+                            }}
+                            style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#2563EB', color: '#FFFFFF', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            <CheckCircle2 size={12} />
+                            <span>Accept Solution</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setExcProvideSolModal(exc); setExcProvideSolText(''); }}
+                            style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#166534', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            <Send size={12} />
+                            <span>Provide Solution</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setExcAltModal(exc); setExcAltReason(''); }}
+                            style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #FDE68A', background: '#FFFBEB', color: '#92400E', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            <RefreshCw size={12} />
+                            <span>Ask Alternative</span>
+                          </button>
+                        </>
+                      )}
+                      {!isClosed && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExcActionForm({ target_status: 'IN_PROGRESS', comment: '', evidence_urls: '', root_cause: exc.root_cause || '' });
+                              setExcActionModal({ exception: exc, mode: 'progress' });
+                            }}
+                            style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#1D4ED8', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            <MessageSquare size={12} />
+                            <span>Update Progress</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExcActionForm({ target_status: 'RESOLVED', comment: '', evidence_urls: '', root_cause: exc.root_cause || '' });
+                              setExcActionModal({ exception: exc, mode: 'resolve' });
+                            }}
+                            style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#16A34A', color: '#FFFFFF', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            <CheckCircle2 size={12} />
+                            <span>Confirm &amp; Resolve</span>
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openScheduleModal(shp, exc)}
+                        style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        <Calendar size={12} />
+                        <span>Schedule</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExcHistoryModal(exc)}
+                        style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        <History size={12} />
+                        <span>History ({logs.length})</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {renderScheduledActivitiesSection()}
+        {renderScheduleAndSecurityModals()}
       </div>
     );
   }
@@ -1289,6 +2148,27 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             </select>
             <button
               type="button"
+              onClick={openSecurityModal}
+              style={{
+                height: 36,
+                padding: '0 14px',
+                borderRadius: 9999,
+                background: '#FFFFFF',
+                color: '#0F172A',
+                border: '1px solid #CBD5E1',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Shield size={14} />
+              <span>Recovery Email</span>
+            </button>
+            <button
+              type="button"
               onClick={openManualShipmentModal}
               style={{
                 height: 36,
@@ -1323,34 +2203,35 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, textAlign: 'left' }}>
                 <thead>
                   <tr style={{ borderBottom: '2px solid #E2E8F0', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>
-                    <th style={{ padding: '10px 12px' }}>Tracking #</th>
-                    <th style={{ padding: '10px 12px' }}>Type</th>
-                    <th style={{ padding: '10px 12px' }}>Customer</th>
-                    <th style={{ padding: '10px 12px' }}>Origin &rarr; Destination</th>
-                    <th style={{ padding: '10px 12px' }}>Delivery Deadline / ETA</th>
-                    <th style={{ padding: '10px 12px' }}>Status</th>
-                    <th style={{ padding: '10px 12px' }}>Progress</th>
-                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Actions</th>
+                    <th style={{ padding: '10px 10px', whiteSpace: 'nowrap' }}>Tracking #</th>
+                    <th style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>Type</th>
+                    <th style={{ padding: '10px 10px' }}>Customer</th>
+                    <th style={{ padding: '10px 10px', minWidth: 140 }}>Origin &rarr; Destination</th>
+                    <th style={{ padding: '10px 10px', minWidth: 150 }}>Deadline / ETA</th>
+                    <th style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>Status</th>
+                    <th style={{ padding: '10px 10px', whiteSpace: 'nowrap' }}>Progress</th>
+                    <th style={{ padding: '10px 10px', textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginated.map((s) => {
                     const progressPct = s.normalizedStatus === 'DELIVERED' ? 100 : s.normalizedStatus === 'IN_TRANSIT' ? 60 : s.normalizedStatus === 'ASSIGNED' ? 25 : 10;
                     const custDisplay = s.customer_name || s.shipper_name || s.customer || s.order_number || 'Enterprise Shipper';
+                    const isStarted = ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].includes(s.normalizedStatus);
                     return (
                       <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                        <td style={{ padding: '12px', fontWeight: 800, color: '#0F172A' }}>{s.tracking_number}</td>
-                        <td style={{ padding: '12px' }}>
+                        <td style={{ padding: '12px 10px', fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap', fontFamily: 'monospace', fontSize: 12 }}>{s.tracking_number}</td>
+                        <td style={{ padding: '12px 8px', whiteSpace: 'nowrap' }}>
                           <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: s.isRecovery ? '#FEF3C7' : '#EFF6FF', color: s.isRecovery ? '#92400E' : '#1D4ED8' }}>
                             {s.isRecovery ? 'Recovery' : 'Regular'}
                           </span>
                         </td>
-                        <td style={{ padding: '12px', color: '#334155' }}>
+                        <td style={{ padding: '12px 10px', color: '#334155' }}>
                           <div style={{ fontWeight: 600, color: '#0F172A' }}>{custDisplay}</div>
                           {s.customer_email && <div style={{ fontSize: 11, color: '#64748B' }}>{s.customer_email}</div>}
                         </td>
-                        <td style={{ padding: '12px', color: '#0F172A' }}>{s.origin_city || 'Origin'} &rarr; {s.destination_city || 'Destination'}</td>
-                        <td style={{ padding: '12px', color: '#475569' }}>
+                        <td style={{ padding: '12px 10px', color: '#0F172A' }}>{s.origin_city || 'Origin'} &rarr; {s.destination_city || 'Destination'}</td>
+                        <td style={{ padding: '12px 10px', color: '#475569', fontSize: 11.5 }}>
                           {s.pickup_time_planned && (
                             <div style={{ fontSize: 11, color: '#64748B' }}>
                               Sched: {new Date(s.pickup_time_planned).toLocaleString()}
@@ -1360,10 +2241,10 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             ETA: {s.estimated_delivery ? new Date(s.estimated_delivery).toLocaleString() : 'Scheduled'}
                           </div>
                         </td>
-                        <td style={{ padding: '12px' }}>
+                        <td style={{ padding: '12px 8px', whiteSpace: 'nowrap' }}>
                           <StatusBadge status={s.normalizedStatus.toLowerCase()} />
                         </td>
-                        <td style={{ padding: '12px', minWidth: 120 }}>
+                        <td style={{ padding: '12px 10px', minWidth: 105, whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <div style={{ flex: 1, height: 6, background: '#E2E8F0', borderRadius: 99, overflow: 'hidden' }}>
                               <div style={{ width: `${progressPct}%`, height: '100%', background: progressPct === 100 ? '#16A34A' : '#0F172A' }} />
@@ -1371,20 +2252,31 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             <span style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>{progressPct}%</span>
                           </div>
                         </td>
-                        <td style={{ padding: '12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <td style={{ padding: '12px 10px', textAlign: 'right' }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 5 }}>
+                            {['ASSIGNED', 'PICKED_UP'].includes(s.normalizedStatus) && (
+                              <button
+                                type="button"
+                                onClick={() => handleStartShipment(s)}
+                                title="Start Shipment (Move to In-Transit)"
+                                style={{ padding: '4px 9px', borderRadius: 6, border: 'none', background: '#16A34A', color: '#FFFFFF', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              >
+                                <Play size={11} />
+                                <span>Start</span>
+                              </button>
+                            )}
                             {s.normalizedStatus === 'CREATED' && (
                               <button
                                 type="button"
                                 onClick={() => openAssignShipmentModal(s)}
                                 title="Assign Vehicle & Driver (Created -> Assigned)"
-                                style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#1E1B4B', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#1E1B4B', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                               >
-                                <UserCheck size={13} />
+                                <UserCheck size={12} />
                                 <span>Assign</span>
                               </button>
                             )}
-                            {['ASSIGNED', 'IN_TRANSIT'].includes(s.normalizedStatus) && (
+                            {['IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(s.normalizedStatus) && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1392,9 +2284,9 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                                   onNavigate('carrier_gps');
                                 }}
                                 title="Open Live GPS Tracking"
-                                style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#166534', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#166534', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                               >
-                                <MapPin size={13} />
+                                <MapPin size={12} />
                                 <span>GPS</span>
                               </button>
                             )}
@@ -1402,18 +2294,18 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                               type="button"
                               onClick={() => handleViewShipment(s)}
                               title="View Shipment"
-                              style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                             >
-                              <Eye size={13} />
+                              <Eye size={12} />
                               <span>View</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => openEditShipmentModal(s)}
                               title="Edit Shipment"
-                              style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              style={{ padding: '4px 9px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                             >
-                              <Edit2 size={13} />
+                              <Edit2 size={12} />
                               <span>Edit</span>
                             </button>
                           </div>
@@ -1779,6 +2671,9 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             );
           })()}
         </Modal>
+
+        {renderScheduledActivitiesSection()}
+        {renderScheduleAndSecurityModals()}
       </div>
     );
   }

@@ -95,6 +95,7 @@ class SLARagCandidate(BaseModel):
 
 class SLARagExtractResponse(BaseModel):
     document_name: str
+    document_id: Optional[str] = None
     selected_modes: List[str]
     chunks_indexed: int
     embedding_model: str

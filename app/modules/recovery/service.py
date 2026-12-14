@@ -244,6 +244,23 @@ class RecoveryService:
             },
             comment=comment,
         )
+
+        # Accepting a recovery proposal closes the linked exception and notifies Driver & Customer
+        if request.accepted and plan.exception_id:
+            try:
+                exc = await self.exception_service.get_exception(plan.exception_id)
+                if exc.status != ExceptionStatus.CLOSED.value:
+                    await self.exception_service.accept_solution(
+                        exception_id=exc.id,
+                        comment=f"Carrier {plan.carrier_name} accepted recovery plan {plan.id} — exception closed.",
+                        actor_id=actor_id,
+                        actor_name=plan.carrier_name,
+                        actor_role="Carrier",
+                        carrier_code=plan.carrier_code,
+                    )
+            except Exception as exc_err:
+                logger.warning("Could not transition linked exception on plan accept: %s", exc_err)
+
         return plan
 
     async def submit_counter_proposal(
@@ -481,6 +498,20 @@ class RecoveryService:
                 new_state={"status": plan.status, "severity": severity, "estimated_cost": plan.estimated_cost},
                 comment=f"Proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for confirmation.",
             )
+            if exception.status in (
+                ExceptionStatus.OPEN.value,
+                ExceptionStatus.UNDER_ANALYSIS.value,
+                ExceptionStatus.INVESTIGATING.value,
+                ExceptionStatus.ESCALATED.value,
+            ):
+                await self.exception_service.update_status(
+                    exception.id,
+                    ExceptionStatusUpdateRequest(
+                        status=ExceptionStatus.AWAITING_CARRIER_RESPONSE,
+                        comment=f"Recovery proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for review.",
+                    ),
+                    actor_id=actor_id,
+                )
 
         if request.send_email and target_email:
             ref = getattr(shipment, "tracking_number", None) or str(exception.shipment_id)[:8]
@@ -748,6 +779,20 @@ class RecoveryService:
                 new_state={"status": plan.status, "severity": severity, "estimated_cost": plan.estimated_cost},
                 comment=f"Proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for confirmation.",
             )
+            if exception.status in (
+                ExceptionStatus.OPEN.value,
+                ExceptionStatus.UNDER_ANALYSIS.value,
+                ExceptionStatus.INVESTIGATING.value,
+                ExceptionStatus.ESCALATED.value,
+            ):
+                await self.exception_service.update_status(
+                    exception.id,
+                    ExceptionStatusUpdateRequest(
+                        status=ExceptionStatus.AWAITING_CARRIER_RESPONSE,
+                        comment=f"Recovery proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for review.",
+                    ),
+                    actor_id=actor_id,
+                )
 
         if request.send_email and target_email:
             ref = getattr(shipment, "tracking_number", None) or str(exception.shipment_id)[:8]
@@ -1011,6 +1056,7 @@ class RecoveryService:
         carrier_code: Optional[str] = None,
         plan_type: Optional[str] = None,
         exception_id: Optional[uuid.UUID] = None,
+        carrier_tokens: Optional[set] = None,
     ) -> PaginatedRecoveryResponse:
         """List recovery plans with filtering and pagination."""
         items, total = await self.recovery_repo.list_plans(
@@ -1020,6 +1066,7 @@ class RecoveryService:
             carrier_code=carrier_code,
             plan_type=plan_type,
             exception_id=exception_id,
+            carrier_tokens=carrier_tokens,
         )
         total_pages = math.ceil(total / page_size) if total > 0 else 0
         return PaginatedRecoveryResponse(

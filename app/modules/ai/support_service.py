@@ -184,7 +184,25 @@ class AISupportService:
         return list((await self.db.execute(stmt)).scalars().all())
 
     async def create_support_ticket(self, current_user: Any, payload: Any):
-        """Persist a Customer Support ticket in PostgreSQL."""
+        """Persist a Customer Support ticket in PostgreSQL, enforcing customer shipment ownership."""
+        roles = await get_user_roles_set(self.db, current_user.id, current_user)
+        clean_ref = (payload.shipment_ref or "").strip() or None
+        if clean_ref and not is_global_operator(roles):
+            from app.modules.shipments.models import Shipment
+            shp = (
+                await self.db.execute(
+                    select(Shipment).where(
+                        or_(
+                            Shipment.tracking_number == clean_ref,
+                            Shipment.external_reference == clean_ref,
+                        )
+                    )
+                )
+            ).scalar_one_or_none()
+            user_email = (getattr(current_user, "email", None) or "").strip().lower()
+            if not shp or (shp.customer_email or "").strip().lower() != user_email:
+                raise ForbiddenException("Access denied: you can only raise support queries for your own shipments.")
+
         ticket_code = f"TKT-{uuid.uuid4().hex[:6].upper()}"
         note = (payload.message or "").strip() or "Ticket submitted to Customer Care team."
         entry = UserCommunicationHistory(
@@ -193,7 +211,7 @@ class AISupportService:
             session_id=ticket_code,
             session_title=(payload.category or "General Inquiry")[:200],
             channel="SUPPORT_TICKET",
-            shipment_ref=(payload.shipment_ref or "").strip() or None,
+            shipment_ref=clean_ref,
             recipient=(getattr(current_user, "full_name", None) or getattr(current_user, "email", None) or "Customer")[:200],
             question_or_subject=payload.subject.strip(),
             response_or_content=note,
@@ -220,11 +238,15 @@ class AISupportService:
         if not entry:
             raise EntityNotFoundException("SupportTicket", str(ticket_id))
 
-        roles = await get_user_roles_set(self.db, current_user.id)
+        roles = await get_user_roles_set(self.db, current_user.id, current_user)
         if not is_global_operator(roles) and entry.user_id != current_user.id:
             raise ForbiddenException("Access denied: you do not have access to this support ticket.")
 
-        entry.status = payload.status.strip()[:32]
+        clean_status = payload.status.strip()[:32]
+        if not is_global_operator(roles) and clean_status.lower() in {"resolved", "closed", "escalated"}:
+            raise ForbiddenException("Customers cannot mark support tickets as Resolved, Closed, or Escalated.")
+
+        entry.status = clean_status
         if payload.resolution_note is not None and payload.resolution_note.strip():
             entry.response_or_content = payload.resolution_note.strip()
         await self.db.commit()

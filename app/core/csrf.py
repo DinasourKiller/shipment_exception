@@ -25,8 +25,9 @@ def validate_same_origin_request(request: Request, allowed_origins: Iterable[str
 
     candidate = origin or referer
     if not candidate:
-        # Non-browser clients (e.g. curl/pytest) without Origin/Referer are allowed only if not cross-site;
-        # browsers always send Origin on cross-origin POSTs.
+        from app.config import get_settings
+        if get_settings().is_production:
+            raise ForbiddenException("CSRF validation failed: Origin or Referer header is required.")
         return
 
     parsed_candidate = urlparse(candidate)

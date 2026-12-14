@@ -37,12 +37,25 @@ def require_permissions(*required_permissions: str):
     ) -> User:
         repo = RoleRepository(session)
         role_names = await repo.get_user_role_names(current_user.id)
+        if getattr(current_user, "_sso_scoped", False):
+            token_roles = getattr(current_user, "_token_roles", set())
+            role_names = [r for r in role_names if r in token_roles]
 
         # System Administrator bypasses all permission checks
         if "System Administrator" in role_names:
             return current_user
 
-        user_permissions = await repo.get_user_permissions(current_user.id)
+        if getattr(current_user, "_sso_scoped", False):
+            from sqlalchemy import select
+            from app.modules.authentication.models import Permission, Role
+            res = await session.execute(
+                select(Permission.name)
+                .join(Role.permissions)
+                .where(Role.name.in_(role_names))
+            )
+            user_permissions = set(res.scalars().all())
+        else:
+            user_permissions = await repo.get_user_permissions(current_user.id)
 
         missing = [p for p in required_permissions if p not in user_permissions]
         if missing:
@@ -72,6 +85,9 @@ def require_roles(*required_roles: str):
     ) -> User:
         repo = RoleRepository(session)
         user_role_names = await repo.get_user_role_names(current_user.id)
+        if getattr(current_user, "_sso_scoped", False):
+            token_roles = getattr(current_user, "_token_roles", set())
+            user_role_names = [r for r in user_role_names if r in token_roles]
 
         if not any(r in user_role_names for r in required_roles):
             logger.warning(

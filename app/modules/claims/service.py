@@ -454,6 +454,7 @@ class ClaimService:
         status: Optional[str] = None,
         claim_type: Optional[str] = None,
         shipment_id: Optional[uuid.UUID] = None,
+        carrier_tokens: Optional[set] = None,
     ) -> PaginatedClaimsResponse:
         """Retrieve paginated and filtered carrier claims."""
         items, total = await self.repository.list_claims(
@@ -463,6 +464,7 @@ class ClaimService:
             status=status,
             claim_type=claim_type,
             shipment_id=shipment_id,
+            carrier_tokens=carrier_tokens,
         )
         total_pages = (total + page_size - 1) // page_size if total > 0 else 1
 
@@ -474,9 +476,9 @@ class ClaimService:
             total_pages=total_pages,
         )
 
-    async def get_summary(self) -> ClaimsSummaryResponse:
+    async def get_summary(self, carrier_tokens: Optional[set] = None) -> ClaimsSummaryResponse:
         """Retrieve executive claims and recovery KPI totals."""
-        metrics = await self.repository.get_summary_metrics()
+        metrics = await self.repository.get_summary_metrics(carrier_tokens=carrier_tokens)
         return ClaimsSummaryResponse(**metrics)
 
     async def export_claims_csv(self) -> str:

@@ -27,8 +27,10 @@ from app.modules.exceptions.repository import ExceptionRepository
 from app.modules.exceptions.schemas import (
     ExceptionAssignRequest,
     ExceptionCloseRequest,
+    ExceptionCommentRequest,
     ExceptionCreateRequest,
     ExceptionEscalateRequest,
+    ExceptionRecommendRequest,
     ExceptionResolveRequest,
     ExceptionResponse,
     ExceptionStatusUpdateRequest,
@@ -43,25 +45,119 @@ logger = get_logger("control_tower.exceptions.service")
 # Permitted state machine transitions
 ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
     ExceptionStatus.OPEN.value: {
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.ACTION_RECOMMENDED.value,
+        ExceptionStatus.AWAITING_CARRIER_ACTION.value,
         ExceptionStatus.INVESTIGATING.value,
         ExceptionStatus.ESCALATED.value,
         ExceptionStatus.RESOLVING.value,
         ExceptionStatus.RESOLVED.value,
         ExceptionStatus.CLOSED.value,
     },
+    ExceptionStatus.UNDER_ANALYSIS.value: {
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.ACTION_RECOMMENDED.value,
+        ExceptionStatus.AWAITING_CARRIER_ACTION.value,
+        ExceptionStatus.ESCALATED.value,
+        ExceptionStatus.IN_PROGRESS.value,
+    },
+    ExceptionStatus.SOLUTION_PROPOSED.value: {
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.ACCEPTED.value,
+        ExceptionStatus.IN_PROGRESS.value,
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.ESCALATED.value,
+        ExceptionStatus.CLOSED.value,
+    },
+    ExceptionStatus.AWAITING_CARRIER_RESPONSE.value: {
+        ExceptionStatus.ACCEPTED.value,
+        ExceptionStatus.IN_PROGRESS.value,
+        ExceptionStatus.UNDER_VERIFICATION.value,
+        ExceptionStatus.RESOLUTION_SUBMITTED.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.ESCALATED.value,
+        ExceptionStatus.CLOSED.value,
+    },
+    ExceptionStatus.ACCEPTED.value: {
+        ExceptionStatus.IN_PROGRESS.value,
+        ExceptionStatus.UNDER_VERIFICATION.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.ESCALATED.value,
+        ExceptionStatus.CLOSED.value,
+    },
+    ExceptionStatus.ACTION_RECOMMENDED.value: {
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.AWAITING_CARRIER_ACTION.value,
+        ExceptionStatus.ACCEPTED.value,
+        ExceptionStatus.IN_PROGRESS.value,
+        ExceptionStatus.ESCALATED.value,
+        ExceptionStatus.CLOSED.value,
+    },
+    ExceptionStatus.AWAITING_CARRIER_ACTION.value: {
+        ExceptionStatus.ACCEPTED.value,
+        ExceptionStatus.IN_PROGRESS.value,
+        ExceptionStatus.UNDER_VERIFICATION.value,
+        ExceptionStatus.RESOLUTION_SUBMITTED.value,
+        ExceptionStatus.RESOLVED.value,
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.ESCALATED.value,
+        ExceptionStatus.CLOSED.value,
+    },
+    ExceptionStatus.IN_PROGRESS.value: {
+        ExceptionStatus.UNDER_VERIFICATION.value,
+        ExceptionStatus.RESOLUTION_SUBMITTED.value,
+        ExceptionStatus.RESOLVED.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.ESCALATED.value,
+    },
+    ExceptionStatus.UNDER_VERIFICATION.value: {
+        ExceptionStatus.RESOLVED.value,
+        ExceptionStatus.CLOSED.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.IN_PROGRESS.value,
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.ESCALATED.value,
+    },
+    ExceptionStatus.RESOLUTION_SUBMITTED.value: {
+        ExceptionStatus.UNDER_VERIFICATION.value,
+        ExceptionStatus.RESOLVED.value,
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.AWAITING_CARRIER_ACTION.value,
+        ExceptionStatus.UNDER_ANALYSIS.value,
+    },
     ExceptionStatus.INVESTIGATING.value: {
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.ACTION_RECOMMENDED.value,
+        ExceptionStatus.AWAITING_CARRIER_ACTION.value,
         ExceptionStatus.ESCALATED.value,
         ExceptionStatus.RESOLVING.value,
         ExceptionStatus.RESOLVED.value,
         ExceptionStatus.CLOSED.value,
     },
     ExceptionStatus.ESCALATED.value: {
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.ACTION_RECOMMENDED.value,
+        ExceptionStatus.AWAITING_CARRIER_ACTION.value,
         ExceptionStatus.INVESTIGATING.value,
+        ExceptionStatus.IN_PROGRESS.value,
         ExceptionStatus.RESOLVING.value,
         ExceptionStatus.RESOLVED.value,
         ExceptionStatus.CLOSED.value,
     },
     ExceptionStatus.RESOLVING.value: {
+        ExceptionStatus.IN_PROGRESS.value,
+        ExceptionStatus.UNDER_VERIFICATION.value,
+        ExceptionStatus.RESOLUTION_SUBMITTED.value,
         ExceptionStatus.INVESTIGATING.value,
         ExceptionStatus.ESCALATED.value,
         ExceptionStatus.RESOLVED.value,
@@ -69,6 +165,10 @@ ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
     },
     ExceptionStatus.RESOLVED.value: {
         ExceptionStatus.CLOSED.value,
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.AWAITING_CARRIER_ACTION.value,
         ExceptionStatus.INVESTIGATING.value,  # Reopening for investigation
     },
     ExceptionStatus.CLOSED.value: set(),  # Terminal state
@@ -244,6 +344,7 @@ class ExceptionService:
         assigned_to_user_id: Optional[uuid.UUID] = None,
         is_sla_breached: Optional[bool] = None,
         search: Optional[str] = None,
+        carrier_tokens: Optional[Set[str]] = None,
     ) -> PaginatedExceptionResponse:
         """Query paginated exceptions with multi-dimensional filtering."""
         # Check and update any newly breached SLAs
@@ -259,6 +360,7 @@ class ExceptionService:
             assigned_to_user_id=assigned_to_user_id,
             is_sla_breached=is_sla_breached,
             search=search,
+            carrier_tokens=carrier_tokens,
         )
 
         total_pages = math.ceil(total / page_size) if total > 0 else 1
@@ -436,6 +538,9 @@ class ExceptionService:
         exception_id: uuid.UUID,
         request: ExceptionResolveRequest,
         actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+        carrier_code: Optional[str] = None,
     ) -> ShipmentException:
         """Mark an exception RESOLVED and document root cause and resolution actions."""
         exception = await self.get_exception(exception_id)
@@ -448,6 +553,11 @@ class ExceptionService:
         exception.status = ExceptionStatus.RESOLVED.value
         exception.root_cause = request.root_cause
         exception.resolution_notes = request.resolution_notes
+        if getattr(request, "evidence_urls", None):
+            exception.resolution_evidence = list(dict.fromkeys([*(exception.resolution_evidence or []), *request.evidence_urls]))
+        exception.resolved_by_user_id = actor_id
+        exception.resolved_by_name = actor_name
+        exception.resolved_by_role = actor_role
         exception.resolved_at = now
 
         await self.repository.update(exception)
@@ -456,14 +566,20 @@ class ExceptionService:
             exception_id=exception.id,
             action=ExceptionAction.RESOLVED.value,
             actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            carrier_code=carrier_code or (exception.shipment.carrier_code if exception.shipment else None),
+            evidence_urls=getattr(request, "evidence_urls", []),
             previous_state={"status": old_status},
             new_state={
                 "status": exception.status,
                 "root_cause": exception.root_cause,
                 "resolution_notes": exception.resolution_notes,
+                "resolved_by_name": actor_name,
+                "resolved_by_role": actor_role,
                 "resolved_at": now.isoformat(),
             },
-            comment=f"Resolved with root cause: {request.root_cause}",
+            comment=f"Resolved by {actor_name or 'Carrier'} ({actor_role or 'Carrier'}): {request.resolution_notes}",
         )
 
         try:
@@ -503,11 +619,326 @@ class ExceptionService:
 
         return await self.repository.get_by_id(exception.id)
 
+    async def recommend_action(
+        self,
+        exception_id: uuid.UUID,
+        request: ExceptionRecommendRequest,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> ShipmentException:
+        """Control Tower Analyst records root cause & recommended corrective action for Carrier."""
+        exception = await self.get_exception(exception_id)
+        old_status = exception.status
+        target_status = (
+            ExceptionStatus.AWAITING_CARRIER_RESPONSE.value
+            if request.move_to_awaiting_carrier
+            else ExceptionStatus.SOLUTION_PROPOSED.value
+        )
+
+        exception.root_cause = request.root_cause.strip()
+        exception.recommended_action = request.recommended_action.strip()
+        exception.status = target_status
+        await self.repository.update(exception)
+
+        await self.repository.add_audit_log(
+            exception_id=exception.id,
+            action=ExceptionAction.SOLUTION_PROPOSED.value,
+            actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            carrier_code=exception.shipment.carrier_code if exception.shipment else None,
+            previous_state={"status": old_status},
+            new_state={
+                "status": target_status,
+                "root_cause": exception.root_cause,
+                "recommended_action": exception.recommended_action,
+            },
+            comment=request.notes or f"Recommended action: {exception.recommended_action}",
+        )
+
+        # Notify respective Carrier via Email & In-App Notification (WhatsApp skipped as not configured)
+        try:
+            from sqlalchemy import or_, select
+            from app.modules.notifications.email_service import EmailService
+            from app.modules.notifications.models import Notification
+            from app.modules.resources.models import FleetResource
+
+            shp = exception.shipment
+            carrier_code = getattr(shp, "carrier_code", None)
+            carrier_name = getattr(shp, "carrier_name", None)
+            tracking_ref = getattr(shp, "tracking_number", None) or getattr(shp, "external_reference", None) or str(exception.shipment_id)
+
+            carrier_email = None
+            conds = []
+            if carrier_code:
+                conds.append(FleetResource.resource_code == carrier_code)
+            if carrier_name:
+                conds.append(FleetResource.carrier_name.ilike(carrier_name))
+            if conds:
+                car_res = (
+                    await self.session.execute(
+                        select(FleetResource).where(FleetResource.type == "Carrier", or_(*conds))
+                    )
+                ).scalars().first()
+                if car_res and car_res.plate_number and "@" in car_res.plate_number:
+                    carrier_email = car_res.plate_number.strip().lower()
+
+            notif = Notification(
+                title=f"Action Recommended: {tracking_ref} ({exception.exception_type})",
+                message=(
+                    f"Root Cause: {exception.root_cause}\n"
+                    f"Recommended Solution: {exception.recommended_action}"
+                ),
+                priority=exception.severity or "MEDIUM",
+                channel="IN_APP",
+                recipient_role="Carrier",
+                shipment_id=exception.shipment_id,
+                exception_id=exception.id,
+                is_read=False,
+            )
+            self.session.add(notif)
+            await self.session.flush()
+
+            if carrier_email:
+                await EmailService(self.session).send_direct_email(
+                    to_email=carrier_email,
+                    subject=f"[TransitIQ Control Tower] Solution Proposed for {tracking_ref}",
+                    body=(
+                        f"Hello {carrier_name or 'Carrier Partner'},\n\n"
+                        f"Control Tower Analyst ({actor_name or 'CTA'}) has analyzed an exception on shipment {tracking_ref}.\n\n"
+                        f"Exception Type: {exception.exception_type} (Severity: {exception.severity})\n"
+                        f"Root Cause Analysis: {exception.root_cause}\n"
+                        f"Recommended Solution: {exception.recommended_action}\n\n"
+                        f"Please log in to your Carrier Portal to review the analysis, accept the solution, or request an alternative."
+                    ),
+                    event_code="EXCEPTION_SOLUTION_PROPOSED",
+                )
+        except Exception as notif_err:
+            logger.warning("Carrier notification on recommend_action skipped: %s", notif_err)
+
+        return await self.repository.get_by_id(exception.id)
+
+    async def add_comment_or_progress(
+        self,
+        exception_id: uuid.UUID,
+        request: ExceptionCommentRequest,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+        carrier_code: Optional[str] = None,
+    ) -> ShipmentException:
+        """Append immutable comment, evidence, or workflow progress update on the same exception."""
+        exception = await self.get_exception(exception_id)
+        old_status = exception.status
+
+        if request.evidence_urls:
+            exception.resolution_evidence = list(dict.fromkeys([*(exception.resolution_evidence or []), *request.evidence_urls]))
+
+        if request.target_status and request.target_status.value != old_status:
+            new_st = request.target_status.value
+            allowed = ALLOWED_TRANSITIONS.get(old_status, set())
+            if new_st not in allowed:
+                raise ValidationException(
+                    f"Illegal transition from '{old_status}' to '{new_st}'. Permitted: {sorted(list(allowed))}"
+                )
+            exception.status = new_st
+            if new_st == ExceptionStatus.RESOLVED.value:
+                exception.resolved_at = datetime.now(timezone.utc)
+                exception.resolved_by_user_id = actor_id
+                exception.resolved_by_name = actor_name
+                exception.resolved_by_role = actor_role
+
+        await self.repository.update(exception)
+
+        action_type = (
+            ExceptionAction.RESOLUTION_SUBMITTED.value
+            if request.target_status == ExceptionStatus.RESOLUTION_SUBMITTED
+            else ExceptionAction.EVIDENCE_UPLOADED.value
+            if request.evidence_urls
+            else ExceptionAction.COMMENT_ADDED.value
+        )
+        await self.repository.add_audit_log(
+            exception_id=exception.id,
+            action=action_type,
+            actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            carrier_code=carrier_code or (exception.shipment.carrier_code if exception.shipment else None),
+            evidence_urls=request.evidence_urls,
+            previous_state={"status": old_status},
+            new_state={"status": exception.status},
+            comment=request.comment.strip(),
+        )
+        return await self.repository.get_by_id(exception.id)
+
+    async def _restore_shipment_in_transit_if_clear(self, shipment_id: uuid.UUID) -> None:
+        """Restore shipment to IN_TRANSIT when all active exceptions on it are closed/resolved."""
+        try:
+            from sqlalchemy import select
+            from app.modules.shipments.models import Shipment
+            shp = (await self.session.execute(select(Shipment).where(Shipment.id == shipment_id))).scalar_one_or_none()
+            if not shp or (shp.status or "").upper() not in ("EXCEPTION", "DELAYED"):
+                return
+            active_other = (
+                await self.session.execute(
+                    select(ShipmentException.id).where(
+                        ShipmentException.shipment_id == shipment_id,
+                        ShipmentException.status.notin_([ExceptionStatus.CLOSED.value, ExceptionStatus.RESOLVED.value]),
+                    )
+                )
+            ).scalars().first()
+            if not active_other:
+                shp.status = "IN_TRANSIT"
+                await self.session.flush()
+        except Exception as err:
+            logger.debug("Restore IN_TRANSIT skipped: %s", err)
+
+    async def _notify_driver_and_customer_on_solution(
+        self,
+        exception: ShipmentException,
+        solution_text: str,
+        delay_hours: Optional[float] = None,
+    ) -> None:
+        """Notify assigned Driver (Issue + Solution via Email) and Customer (Issue + Delay Time ONLY via Email & In-App)."""
+        try:
+            from sqlalchemy import select
+            from app.modules.notifications.email_service import EmailService
+            from app.modules.notifications.models import Notification
+            from app.modules.resources.models import FleetResource
+
+            shp = exception.shipment
+            if not shp:
+                return
+            tracking_ref = getattr(shp, "tracking_number", None) or getattr(shp, "external_reference", None) or str(shp.id)
+            route_str = f"{getattr(shp, 'origin_city', 'Origin')} -> {getattr(shp, 'destination_city', 'Destination')}"
+            issue_str = f"{exception.exception_type}: {exception.description or exception.title}"
+
+            # Compute delay time for Customer notice
+            rpt = getattr(exception, "ai_analysis_report", None) or {}
+            delay_h = delay_hours or (rpt.get("shipment_parameters") or {}).get("delay_hours") or rpt.get("estimated_recovery_hours") or 2.0
+            eta_str = shp.estimated_delivery.strftime("%Y-%m-%d %H:%M UTC") if getattr(shp, "estimated_delivery", None) else "Updated shortly"
+
+            email_svc = EmailService(self.session)
+
+            # 1. Assigned Driver Notification via Email (Issue + Solution)
+            meta = dict(getattr(shp, "raw_metadata", None) or {})
+            drv_id = meta.get("assigned_driver_id")
+            driver_email = None
+            driver_name = meta.get("assigned_driver_label") or "Assigned Driver"
+            if drv_id:
+                try:
+                    drv = (await self.session.execute(select(FleetResource).where(FleetResource.id == uuid.UUID(str(drv_id))))).scalar_one_or_none()
+                    if drv:
+                        driver_name = drv.model or driver_name
+                        if drv.plate_number and "@" in drv.plate_number:
+                            driver_email = drv.plate_number.strip().lower()
+                except Exception:
+                    pass
+
+            if driver_email:
+                await email_svc.send_direct_email(
+                    to_email=driver_email,
+                    subject=f"[TransitIQ Dispatch] Action Required for {tracking_ref}",
+                    body=(
+                        f"Hello {driver_name},\n\n"
+                        f"Shipment: {tracking_ref} ({route_str})\n"
+                        f"Issue Reported: {issue_str}\n"
+                        f"Approved Solution / Instructions: {solution_text}\n\n"
+                        f"Please execute these instructions immediately and keep live GPS tracking active."
+                    ),
+                    event_code="DRIVER_SOLUTION_DISPATCH",
+                )
+
+            # 2. Customer Notification (Issue + Delay Time ONLY — no internal solution details)
+            cust_msg = (
+                f"Shipment {tracking_ref} ({route_str}) experienced a transit issue: "
+                f"{exception.title or exception.exception_type}. "
+                f"Estimated Delay: ~{float(delay_h):.1f} hour(s) (Current ETA: {eta_str})."
+            )
+            cust_notif = Notification(
+                title=f"Transit Delay Notice: {tracking_ref}",
+                message=cust_msg,
+                priority=exception.severity or "MEDIUM",
+                channel="IN_APP",
+                recipient_role="Customer",
+                shipment_id=shp.id,
+                exception_id=exception.id,
+                is_read=False,
+            )
+            self.session.add(cust_notif)
+            await self.session.flush()
+
+            cust_email = (getattr(shp, "customer_email", None) or "").strip().lower()
+            if cust_email and "@" in cust_email:
+                await email_svc.send_direct_email(
+                    to_email=cust_email,
+                    subject=f"[TransitIQ] Shipment Delay Update — {tracking_ref}",
+                    body=(
+                        f"Hello {getattr(shp, 'customer_name', None) or 'Valued Customer'},\n\n"
+                        f"We are writing to inform you about a transit update on your shipment {tracking_ref} ({route_str}).\n\n"
+                        f"Issue: {exception.title or exception.exception_type}\n"
+                        f"Estimated Delay Time: ~{float(delay_h):.1f} hour(s)\n"
+                        f"Current Estimated Delivery: {eta_str}\n\n"
+                        f"You can track live progress anytime in your TransitIQ Customer Portal."
+                    ),
+                    event_code="CUSTOMER_DELAY_NOTICE",
+                )
+        except Exception as notify_err:
+            logger.warning("Driver/Customer notification on solution skipped: %s", notify_err)
+
+    async def accept_solution(
+        self,
+        exception_id: uuid.UUID,
+        comment: Optional[str] = None,
+        solution_notes: Optional[str] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+        carrier_code: Optional[str] = None,
+    ) -> ShipmentException:
+        """Carrier accepts CTA's solution or provides their own solution, closing the exception and notifying Driver & Customer."""
+        exception = await self.get_exception(exception_id)
+        if exception.status == ExceptionStatus.CLOSED.value:
+            raise ValidationException("Exception is already closed.")
+
+        old_status = exception.status
+        now = datetime.now(timezone.utc)
+        final_solution = (solution_notes or "").strip() or exception.recommended_action or "Carrier accepted Control Tower proposed solution."
+        if solution_notes and solution_notes.strip():
+            exception.recommended_action = solution_notes.strip()
+
+        exception.status = ExceptionStatus.CLOSED.value
+        exception.resolved_at = now
+        exception.closed_at = now
+        exception.resolved_by_user_id = actor_id
+        exception.resolved_by_name = actor_name
+        exception.resolved_by_role = actor_role
+        exception.resolution_notes = final_solution
+        await self.repository.update(exception)
+
+        await self.repository.add_audit_log(
+            exception_id=exception.id,
+            action=ExceptionAction.CARRIER_ACCEPTED.value,
+            actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            carrier_code=carrier_code or (exception.shipment.carrier_code if exception.shipment else None),
+            previous_state={"status": old_status},
+            new_state={"accepted": True, "solution": final_solution, "status": exception.status},
+            comment=comment or f"Carrier confirmed solution & closed exception: {final_solution}",
+        )
+        await self._restore_shipment_in_transit_if_clear(exception.shipment_id)
+        await self._notify_driver_and_customer_on_solution(exception, solution_text=final_solution)
+        return await self.repository.get_by_id(exception.id)
+
     async def close_exception(
         self,
         exception_id: uuid.UUID,
         request: ExceptionCloseRequest,
         actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
     ) -> ShipmentException:
         """Formally close an exception."""
         exception = await self.get_exception(exception_id)
@@ -527,6 +958,9 @@ class ExceptionService:
             exception_id=exception.id,
             action=ExceptionAction.CLOSED.value,
             actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            carrier_code=exception.shipment.carrier_code if exception.shipment else None,
             previous_state={"status": old_status},
             new_state={"status": exception.status, "closed_at": now.isoformat()},
             comment=request.resolution_notes or "Exception closed permanently",

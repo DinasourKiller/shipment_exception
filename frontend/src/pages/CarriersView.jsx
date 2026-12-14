@@ -31,6 +31,8 @@ import {
   ExternalLink,
   Edit2,
   Trash2,
+  Eye,
+  Download,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
@@ -50,8 +52,16 @@ export default function CarriersView() {
   const [dispatchModalOpen, setDispatchModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [docsModalOpen, setDocsModalOpen] = useState(false);
+  const [carrierShipmentsModalOpen, setCarrierShipmentsModalOpen] = useState(false);
+  const [carrierShipmentsSearch, setCarrierShipmentsSearch] = useState('');
+  const [carrierShipmentsStatus, setCarrierShipmentsStatus] = useState('ALL');
   const [manualShipmentModalOpen, setManualShipmentModalOpen] = useState(false);
   const [selectedCarrier, setSelectedCarrier] = useState(null);
+  const [docsLoading, setDocsLoading] = useState(false);
+  const [docUploadType, setDocUploadType] = useState('SLA');
+  const [docUploadValidUntil, setDocUploadValidUntil] = useState('2028-12-31');
+  const [docUploading, setDocUploading] = useState(false);
+  const [docPreview, setDocPreview] = useState({ open: false, doc: null, url: '', text: '', contentType: '' });
 
   // Shipment filters
   const [shipmentStatusFilter, setShipmentStatusFilter] = useState('ALL');
@@ -86,6 +96,7 @@ export default function CarriersView() {
   const [deletedSlaRuleIds, setDeletedSlaRuleIds] = useState([]);
   const [loadingCarrierSla, setLoadingCarrierSla] = useState(false);
   const [slaDocName, setSlaDocName] = useState('');
+  const [slaDocId, setSlaDocId] = useState(null);
   const [creatingAccount, setCreatingAccount] = useState(false);
 
   const [accountForm, setAccountForm] = useState({
@@ -264,11 +275,12 @@ export default function CarriersView() {
   async function loadCarrierStats() {
     setLoading(true);
     try {
-      const [resRes, scoreRes, shipRes, usersRes] = await Promise.allSettled([
+      const [resRes, scoreRes, shipRes, usersRes, docsRes] = await Promise.allSettled([
         api.getResources(),
         api.getCarrierPerformance(),
         api.getShipments({ page_size: 100 }),
         api.getUsers({ page_size: 100 }),
+        api.getDocuments({ entity_type: 'carrier' }),
       ]);
 
       const existingUsers =
@@ -351,12 +363,19 @@ export default function CarriersView() {
       });
       setCarriers(items);
 
-      // Initialize empty compliance documents until uploaded
-      const initialDocs = {};
+      // Load persisted compliance & SLA documents grouped by carrier code
+      const groupedDocs = {};
       items.forEach((c) => {
-        initialDocs[c.id] = [];
+        groupedDocs[c.code || c.id] = [];
       });
-      setCarrierDocs(initialDocs);
+      if (docsRes.status === 'fulfilled' && docsRes.value?.ok && Array.isArray(docsRes.value.data?.data)) {
+        docsRes.value.data.data.forEach((d) => {
+          const key = d.entity_id;
+          if (!groupedDocs[key]) groupedDocs[key] = [];
+          groupedDocs[key].push(d);
+        });
+      }
+      setCarrierDocs(groupedDocs);
     } catch (e) {
       console.warn('Error loading carrier shipment stats:', e);
       setCarriers([]);
@@ -400,6 +419,7 @@ export default function CarriersView() {
       let saveRes;
       if (editingCarrier?.dbId) {
         saveRes = await api.updateResource(editingCarrier.dbId, {
+          model: name,
           carrier_name: name,
           category: onboardForm.carrier_types.join(', '),
           plate_number: onboardForm.email?.trim() || null,
@@ -545,6 +565,18 @@ export default function CarriersView() {
         }
       }
 
+      if (slaDocId) {
+        try {
+          await api.linkDocument(slaDocId, {
+            entity_type: 'carrier',
+            entity_id: code,
+            document_type: 'SLA',
+          });
+        } catch {
+          // Non-blocking
+        }
+      }
+
       await loadCarrierStats();
       setEditingCarrier(null);
       setCreateLoginOnOnboard(false);
@@ -552,6 +584,7 @@ export default function CarriersView() {
       setSlaDraftRules([]);
       setDeletedSlaRuleIds([]);
       setSlaDocName('');
+      setSlaDocId(null);
       setOnboardModalOpen(false);
       setOnboardForm(emptyOnboardForm);
     } catch (err) {
@@ -567,6 +600,7 @@ export default function CarriersView() {
     setSlaDraftRules([]);
     setDeletedSlaRuleIds([]);
     setSlaDocName('');
+    setSlaDocId(null);
     setOnboardForm({
       name: carrier.name || '',
       code: carrier.code || '',
@@ -640,7 +674,11 @@ export default function CarriersView() {
     if (!target) return;
     const newStatus = target.status === 'Active' ? 'Deactivated' : 'Active';
     if (target.dbId) {
-      await api.updateResource(target.dbId, { status: newStatus });
+      const res = await api.updateResource(target.dbId, { status: newStatus });
+      if (!res.ok) {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to update carrier status.', 'error');
+        return;
+      }
     }
     setCarriers((prev) =>
       prev.map((c) => {
@@ -746,27 +784,110 @@ export default function CarriersView() {
     }
   };
 
-  // Open Document Maintenance Modal
-  const handleOpenDocsModal = (carrier) => {
-    setSelectedCarrier(carrier);
-    setDocsModalOpen(true);
+  const refreshCarrierDocuments = async (carrierCode) => {
+    setDocsLoading(true);
+    try {
+      const res = await api.getDocuments({ entity_type: 'carrier', entity_id: carrierCode });
+      if (res.ok && Array.isArray(res.data?.data)) {
+        setCarrierDocs((prev) => ({ ...prev, [carrierCode]: res.data.data }));
+      }
+    } finally {
+      setDocsLoading(false);
+    }
   };
 
-  // Add/Renew Document in Modal
-  const handleRenewDoc = (carrierId, docIndex) => {
-    setCarrierDocs((prev) => {
-      const current = prev[carrierId] ? [...prev[carrierId]] : [];
-      if (current[docIndex]) {
-        current[docIndex] = {
-          ...current[docIndex],
-          status: 'Active',
-          expiry: '2028-12-31',
-          verified: true,
-        };
+  // Open Associated Shipments Modal for Carrier
+  const handleOpenShipmentsModal = async (carrier) => {
+    setSelectedCarrier(carrier);
+    setCarrierShipmentsSearch('');
+    setCarrierShipmentsStatus('ALL');
+    setCarrierShipmentsModalOpen(true);
+    if (shipments.length === 0) {
+      await loadShipments();
+    }
+  };
+
+  // Open Document Maintenance Modal
+  const handleOpenDocsModal = async (carrier) => {
+    setSelectedCarrier(carrier);
+    setDocsModalOpen(true);
+    await refreshCarrierDocuments(carrier.code || carrier.id);
+  };
+
+  // Upload Document for Carrier (reusable pattern for all entity documents)
+  const handleUploadCarrierDoc = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !selectedCarrier) return;
+    setDocUploading(true);
+    try {
+      const carrierKey = selectedCarrier.code || selectedCarrier.id;
+      const res = await api.uploadDocument(file, {
+        entity_type: 'carrier',
+        entity_id: carrierKey,
+        document_type: docUploadType,
+        valid_until: docUploadValidUntil,
+      });
+      if (res.ok) {
+        showToast(`Uploaded '${file.name}' (${docUploadType}) successfully.`, 'success');
+        await refreshCarrierDocuments(carrierKey);
+      } else {
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to upload document.', 'error');
       }
-      return { ...prev, [carrierId]: current };
-    });
-    showToast('Document verified and expiration date extended to 2028!', 'success');
+    } finally {
+      setDocUploading(false);
+    }
+  };
+
+  // Preview Document in Modal
+  const handlePreviewDoc = async (doc) => {
+    const res = await api.fetchDocumentBlob(doc.id, 'preview');
+    if (!res.ok) {
+      showToast('Failed to load document preview.', 'error');
+      return;
+    }
+    const ct = (res.contentType || doc.content_type || '').toLowerCase();
+    const isText = ct.startsWith('text/') || /\.(txt|md|csv)$/i.test(doc.original_filename || '');
+    if (isText) {
+      const text = await res.blob.text();
+      setDocPreview({ open: true, doc, url: '', text, contentType: ct });
+    } else {
+      const url = URL.createObjectURL(res.blob);
+      setDocPreview({ open: true, doc, url, text: '', contentType: ct });
+    }
+  };
+
+  const closeDocPreview = () => {
+    if (docPreview.url) URL.revokeObjectURL(docPreview.url);
+    setDocPreview({ open: false, doc: null, url: '', text: '', contentType: '' });
+  };
+
+  // Download Document
+  const handleDownloadDoc = async (doc) => {
+    const res = await api.fetchDocumentBlob(doc.id, 'download');
+    if (!res.ok) {
+      showToast('Failed to download document.', 'error');
+      return;
+    }
+    const url = URL.createObjectURL(res.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = doc.original_filename || 'document';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // Renew Document in Modal
+  const handleRenewDoc = async (carrierId, doc) => {
+    const res = await api.renewDocument(doc.id, '2028-12-31');
+    if (res.ok) {
+      showToast('Document verified and expiration date extended to 2028-12-31!', 'success');
+      await refreshCarrierDocuments(carrierId);
+    } else {
+      showToast('Failed to renew document.', 'error');
+    }
   };
 
   // Handle Manual Shipment Submission (TMS Offline Fallback)
@@ -921,6 +1042,7 @@ export default function CarriersView() {
                 setSlaDraftRules([]);
                 setDeletedSlaRuleIds([]);
                 setSlaDocName('');
+                setSlaDocId(null);
                 setOnboardModalOpen(true);
               }}
               style={{
@@ -1028,7 +1150,7 @@ export default function CarriersView() {
       {activeTab === 'carriers' && (
         <>
           {/* Overview Stat Counters */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 14 }}>
             <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Active Carrier Partners
@@ -1126,7 +1248,7 @@ export default function CarriersView() {
               <p style={{ fontSize: 12, color: '#64748B', margin: '4px 0 0' }}>Try refining your search keyword.</p>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))', gap: 16, alignItems: 'stretch' }}>
               {paginatedCarriers.map((c) => {
                 const isActive = c.status === 'Active';
                 return (
@@ -1141,8 +1263,8 @@ export default function CarriersView() {
                       boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
                       display: 'flex',
                       flexDirection: 'column',
-                      justifyContent: 'space-between',
                       opacity: isActive ? 1 : 0.85,
+                      minWidth: 0,
                     }}
                   >
                     <div>
@@ -1204,7 +1326,7 @@ export default function CarriersView() {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 10, borderTop: '1px solid #F1F5F9' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12, marginTop: 'auto', borderTop: '1px solid #F1F5F9' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: '#475569' }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                           <Phone size={13} color="#64748B" />
@@ -1263,6 +1385,28 @@ export default function CarriersView() {
                           )}
 
                           <button
+                            onClick={() => handleOpenShipmentsModal(c)}
+                            title="View Shipments Assigned to This Carrier"
+                            style={{
+                              height: 28,
+                              padding: '0 11px',
+                              borderRadius: 9999,
+                              background: '#EFF6FF',
+                              color: '#1D4ED8',
+                              border: '1px solid #BFDBFE',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                            }}
+                          >
+                            <Package size={12} color="#1D4ED8" />
+                            <span>Shipments ({c.active_shipments})</span>
+                          </button>
+
+                          <button
                             onClick={() => handleOpenDocsModal(c)}
                             title="Upload & Manage Carrier Compliance Documents (Agreements, SLA, Insurance, Licenses)"
                             style={{
@@ -1281,7 +1425,7 @@ export default function CarriersView() {
                             }}
                           >
                             <FileText size={12} color="#475569" />
-                            <span>Documents ({(carrierDocs[c.id] || []).length})</span>
+                            <span>Documents ({(carrierDocs[c.code || c.id] || []).length})</span>
                           </button>
                         </div>
 
@@ -1763,6 +1907,7 @@ export default function CarriersView() {
               onChangeRules={setSlaDraftRules}
               docName={slaDocName}
               onChangeDocName={setSlaDocName}
+              onChangeDocId={setSlaDocId}
               loading={loadingCarrierSla}
               onDeleteExistingId={(id) => setDeletedSlaRuleIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
             />
@@ -1934,67 +2079,176 @@ export default function CarriersView() {
         </Modal>
       )}
 
-      {/* MODAL 3: Carrier Document Maintenance */}
+      {/* MODAL 3: Carrier Document Maintenance (Persistent SLA & Compliance Docs) */}
       {docsModalOpen && selectedCarrier && (
         <Modal
           isOpen={docsModalOpen}
           onClose={() => setDocsModalOpen(false)}
           title={`Document Maintenance — ${selectedCarrier.name}`}
-          maxWidth={620}
+          maxWidth={720}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <p style={{ margin: 0, fontSize: 12.5, color: '#64748B' }}>
-              Maintenance and compliance verification for Master Agreements, SLA, Cargo Insurance, Business Registration, and DOT Transport Licenses.
+              Maintenance, preview, and download for SLA Agreements, Master Agreements, Cargo Insurance, Business Registration, and DOT Transport Licenses.
             </p>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {(carrierDocs[selectedCarrier.id] || []).map((doc, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '12px 14px',
-                    borderRadius: 8,
-                    background: '#F8FAFC',
-                    border: '1px solid #E2E8F0',
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 4, background: '#EEF2FF', color: '#0F172A' }}>
-                        {doc.type}
-                      </span>
-                      <strong style={{ fontSize: 13, color: '#0F172A' }}>{doc.name}</strong>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
-                      Valid through: <strong style={{ color: '#334155' }}>{doc.expiry}</strong> • Status:{' '}
-                      <span style={{ color: '#15803D', fontWeight: 700 }}>{doc.status}</span>
-                    </div>
-                  </div>
+            {/* Reusable Upload Bar */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 8, background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+              <select
+                value={docUploadType}
+                onChange={(e) => setDocUploadType(e.target.value)}
+                style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, fontWeight: 600, background: '#FFFFFF', color: '#0F172A' }}
+              >
+                <option value="SLA">SLA Agreement</option>
+                <option value="MASTER_AGREEMENT">Master Agreement</option>
+                <option value="INSURANCE">Cargo Insurance</option>
+                <option value="DOT_LICENSE">DOT Transport License</option>
+                <option value="OTHER">Other Compliance Doc</option>
+              </select>
+              <input
+                type="date"
+                value={docUploadValidUntil}
+                onChange={(e) => setDocUploadValidUntil(e.target.value)}
+                title="Valid Until Date"
+                style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, background: '#FFFFFF', color: '#0F172A' }}
+              />
+              <label
+                style={{
+                  marginLeft: 'auto',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  background: '#0F172A',
+                  color: '#FFFFFF',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: docUploading ? 'wait' : 'pointer',
+                  opacity: docUploading ? 0.7 : 1,
+                }}
+              >
+                <Upload size={13} />
+                <span>{docUploading ? 'Uploading...' : 'Upload Document'}</span>
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.xlsx,.txt,.md,.csv,.png,.jpg,.jpeg"
+                  disabled={docUploading}
+                  onChange={handleUploadCarrierDoc}
+                  style={{ display: 'none' }}
+                />
+              </label>
+            </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#15803D', fontWeight: 700 }}>
-                      <CheckCircle2 size={14} /> Verified
-                    </span>
-                    <button
-                      onClick={() => handleRenewDoc(selectedCarrier.id, idx)}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 360, overflowY: 'auto' }}>
+              {docsLoading ? (
+                <div style={{ padding: '24px 12px', textAlign: 'center', fontSize: 12.5, color: '#64748B' }}>
+                  Loading persisted documents...
+                </div>
+              ) : (carrierDocs[selectedCarrier.code || selectedCarrier.id] || []).length === 0 ? (
+                <div style={{ padding: '28px 14px', textAlign: 'center', borderRadius: 8, background: '#F8FAFC', border: '1px dashed #CBD5E1', fontSize: 12.5, color: '#64748B' }}>
+                  No documents uploaded yet for <strong>{selectedCarrier.name}</strong>. Upload an SLA during carrier onboarding/editing or upload one above.
+                </div>
+              ) : (
+                (carrierDocs[selectedCarrier.code || selectedCarrier.id] || []).map((doc) => {
+                  const sizeLabel = doc.file_size ? `${(doc.file_size / 1024).toFixed(1)} KB` : '';
+                  const uploadedLabel = doc.created_at ? new Date(doc.created_at).toLocaleDateString() : '—';
+                  return (
+                    <div
+                      key={doc.id}
                       style={{
-                        padding: '4px 8px',
-                        borderRadius: 6,
-                        border: '1px solid #CBD5E1',
-                        background: '#FFFFFF',
-                        fontSize: 11,
-                        cursor: 'pointer',
-                        color: '#334155',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        padding: '12px 14px',
+                        borderRadius: 8,
+                        background: '#F8FAFC',
+                        border: '1px solid #E2E8F0',
+                        flexWrap: 'wrap',
                       }}
                     >
-                      Renew
-                    </button>
-                  </div>
-                </div>
-              ))}
+                      <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 6px', borderRadius: 4, background: doc.document_type === 'SLA' ? '#DBEAFE' : '#EEF2FF', color: doc.document_type === 'SLA' ? '#1D4ED8' : '#0F172A' }}>
+                            {doc.document_type}
+                          </span>
+                          <strong style={{ fontSize: 13, color: '#0F172A', wordBreak: 'break-word' }}>{doc.original_filename}</strong>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
+                          {sizeLabel ? `${sizeLabel} • ` : ''}Uploaded: <strong style={{ color: '#334155' }}>{uploadedLabel}</strong>
+                          {doc.valid_until ? (
+                            <>
+                              {' '}• Valid through: <strong style={{ color: '#334155' }}>{doc.valid_until}</strong>
+                            </>
+                          ) : null}
+                          {' '}• Status: <span style={{ color: '#15803D', fontWeight: 700 }}>{doc.status || 'Active'}</span>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => handlePreviewDoc(doc)}
+                          title="Preview Document"
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: 6,
+                            border: '1px solid #BFDBFE',
+                            background: '#EFF6FF',
+                            color: '#1D4ED8',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                        >
+                          <Eye size={12} />
+                          <span>Preview</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadDoc(doc)}
+                          title="Download Document"
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: 6,
+                            border: '1px solid #CBD5E1',
+                            background: '#FFFFFF',
+                            color: '#0F172A',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                        >
+                          <Download size={12} />
+                          <span>Download</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRenewDoc(selectedCarrier.code || selectedCarrier.id, doc)}
+                          style={{
+                            padding: '5px 9px',
+                            borderRadius: 6,
+                            border: '1px solid #CBD5E1',
+                            background: '#FFFFFF',
+                            fontSize: 11,
+                            cursor: 'pointer',
+                            color: '#334155',
+                          }}
+                        >
+                          Renew
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
@@ -2007,6 +2261,168 @@ export default function CarriersView() {
               </button>
             </div>
           </div>
+        </Modal>
+      )}
+
+      {/* MODAL 3B: Document Preview Modal */}
+      {docPreview.open && docPreview.doc && (
+        <Modal
+          isOpen={docPreview.open}
+          onClose={closeDocPreview}
+          title={`Preview — ${docPreview.doc.original_filename}`}
+          maxWidth={860}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {docPreview.text ? (
+              <pre style={{ margin: 0, padding: 14, borderRadius: 8, background: '#0F172A', color: '#E2E8F0', fontSize: 12, maxHeight: 500, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                {docPreview.text}
+              </pre>
+            ) : docPreview.contentType.includes('pdf') ? (
+              <iframe
+                title={docPreview.doc.original_filename}
+                src={docPreview.url}
+                style={{ width: '100%', height: 520, border: '1px solid #E2E8F0', borderRadius: 8 }}
+              />
+            ) : docPreview.contentType.startsWith('image/') ? (
+              <div style={{ textAlign: 'center', maxHeight: 520, overflow: 'auto' }}>
+                <img src={docPreview.url} alt={docPreview.doc.original_filename} style={{ maxWidth: '100%', borderRadius: 8 }} />
+              </div>
+            ) : (
+              <div style={{ padding: '32px 16px', textAlign: 'center', background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 13, color: '#475569' }}>
+                Inline browser preview is not supported for <strong>{docPreview.doc.original_filename}</strong> ({docPreview.contentType || 'binary file'}). Please use Download to open it locally.
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => handleDownloadDoc(docPreview.doc)}
+                style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Download size={13} />
+                <span>Download</span>
+              </button>
+              <button
+                type="button"
+                onClick={closeDocPreview}
+                style={{ padding: '7px 14px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* MODAL 3C: Associated Shipments for Carrier */}
+      {carrierShipmentsModalOpen && selectedCarrier && (
+        <Modal
+          isOpen={carrierShipmentsModalOpen}
+          onClose={() => setCarrierShipmentsModalOpen(false)}
+          title={`Associated Shipments — ${selectedCarrier.name} (${selectedCarrier.code})`}
+          maxWidth={880}
+        >
+          {(() => {
+            const carrierCodeUpper = (selectedCarrier.code || '').trim().toUpperCase();
+            const carrierNameUpper = (selectedCarrier.name || '').trim().toUpperCase();
+            const matchedShipments = shipments.filter((s) => {
+              const sCode = (s.carrier_code || '').trim().toUpperCase();
+              const sName = (s.carrier_name || '').trim().toUpperCase();
+              const belongs = (carrierCodeUpper && sCode === carrierCodeUpper) || (carrierNameUpper && sName === carrierNameUpper);
+              if (!belongs) return false;
+              if (carrierShipmentsStatus !== 'ALL' && (s.status || '').toUpperCase() !== carrierShipmentsStatus) return false;
+              if (carrierShipmentsSearch.trim()) {
+                const q = carrierShipmentsSearch.trim().toLowerCase();
+                return (
+                  (s.tracking_number || '').toLowerCase().includes(q) ||
+                  (s.order_number || '').toLowerCase().includes(q) ||
+                  (s.origin_city || '').toLowerCase().includes(q) ||
+                  (s.destination_city || '').toLowerCase().includes(q)
+                );
+              }
+              return true;
+            });
+
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    placeholder="Search tracking #, order #, origin, destination..."
+                    value={carrierShipmentsSearch}
+                    onChange={(e) => setCarrierShipmentsSearch(e.target.value)}
+                    style={{ flex: '1 1 220px', padding: '7px 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+                  />
+                  <select
+                    value={carrierShipmentsStatus}
+                    onChange={(e) => setCarrierShipmentsStatus(e.target.value)}
+                    style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, background: '#FFFFFF' }}
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="CREATED">CREATED</option>
+                    <option value="ASSIGNED">ASSIGNED</option>
+                    <option value="IN_TRANSIT">IN_TRANSIT</option>
+                    <option value="EXCEPTION">EXCEPTION</option>
+                    <option value="DELIVERED">DELIVERED</option>
+                  </select>
+                </div>
+
+                {matchedShipments.length === 0 ? (
+                  <div style={{ padding: '32px 16px', textAlign: 'center', background: '#F8FAFC', borderRadius: 8, border: '1px dashed #CBD5E1', fontSize: 13, color: '#64748B' }}>
+                    No shipments found for <strong>{selectedCarrier.name}</strong>.
+                  </div>
+                ) : (
+                  <div style={{ maxHeight: 400, overflowY: 'auto', border: '1px solid #E2E8F0', borderRadius: 8 }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                      <thead>
+                        <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#475569' }}>
+                          <th style={{ padding: '10px 12px' }}>Tracking #</th>
+                          <th style={{ padding: '10px 12px' }}>Route</th>
+                          <th style={{ padding: '10px 12px' }}>Mode / Priority</th>
+                          <th style={{ padding: '10px 12px' }}>Driver / Vehicle</th>
+                          <th style={{ padding: '10px 12px' }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {matchedShipments.map((s) => (
+                          <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                            <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0F172A' }}>
+                              {s.tracking_number || s.order_number || s.id?.slice(0, 8)}
+                            </td>
+                            <td style={{ padding: '10px 12px', color: '#334155' }}>
+                              {(s.origin_city || '—')} → {(s.destination_city || '—')}
+                            </td>
+                            <td style={{ padding: '10px 12px', color: '#475569' }}>
+                              {s.transport_mode || 'Ground'} • {s.priority || 'MEDIUM'}
+                            </td>
+                            <td style={{ padding: '10px 12px', color: '#475569' }}>
+                              {s.assigned_driver || 'Unassigned'}
+                              {s.assigned_vehicle ? ` (${s.assigned_vehicle})` : ''}
+                            </td>
+                            <td style={{ padding: '10px 12px' }}>
+                              <StatusBadge status={(s.status || 'created').toLowerCase()} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                  <span style={{ fontSize: 12, color: '#64748B' }}>
+                    Showing {matchedShipments.length} shipment(s)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCarrierShipmentsModalOpen(false)}
+                    style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </Modal>
       )}
 

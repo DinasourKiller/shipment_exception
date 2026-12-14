@@ -7,7 +7,7 @@ and canonical model upserts for the Shipments module.
 import math
 import uuid
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import List, Optional, Set, Tuple
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -77,11 +77,21 @@ class ShipmentRepository:
         start_date: Optional[datetime] = None,
         end_date: Optional[datetime] = None,
         customer_email: Optional[str] = None,
+        carrier_tokens: Optional[Set[str]] = None,
     ) -> Tuple[List[Shipment], int]:
         """Retrieves paginated shipments matching filter criteria with total record count."""
         base_query = select(Shipment)
 
         # Filters
+        if carrier_tokens is not None:
+            if not carrier_tokens:
+                return [], 0
+            base_query = base_query.where(
+                or_(
+                    func.lower(Shipment.carrier_code).in_(carrier_tokens),
+                    func.lower(Shipment.carrier_name).in_(carrier_tokens),
+                )
+            )
         if customer_email:
             base_query = base_query.where(func.lower(Shipment.customer_email) == customer_email.strip().lower())
         if status:

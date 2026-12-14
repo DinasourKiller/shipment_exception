@@ -1,0 +1,1 @@
+var e=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;function t(t){return e.test((t||``).trim())}function n(e){let t=e||``;return t.length>=8&&/[A-Z]/.test(t)&&/[a-z]/.test(t)&&/\d/.test(t)&&/[^A-Za-z0-9]/.test(t)}function r(e,t){let n=Number(e),r=Number(t);return Number.isFinite(n)&&Number.isFinite(r)&&n>=-90&&n<=90&&r>=-180&&r<=180}export{t as n,r,n as t};

@@ -28,6 +28,7 @@ import {
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { isValidEmail, isStrongPassword } from '../utils/validators';
 
 export default function UsersView() {
   const { showToast } = useToast();
@@ -154,12 +155,12 @@ export default function UsersView() {
       const res = await api.updateUserStatus(id, nextActive);
       if (res.ok) {
         showToast(`User status updated to ${nextActive ? 'Active' : 'Inactive'} in PostgreSQL DB`, 'success');
+        setUserList((prev) =>
+          prev.map((u) => (u.id === id ? { ...u, status: nextActive ? 'active' : 'inactive' } : u))
+        );
       } else {
-        showToast(`User status updated locally`, 'info');
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to update user status', 'error');
       }
-      setUserList((prev) =>
-        prev.map((u) => (u.id === id ? { ...u, status: nextActive ? 'active' : 'inactive' } : u))
-      );
     } catch (e) {
       showToast('Error updating user status', 'error');
     }
@@ -230,13 +231,13 @@ export default function UsersView() {
   // Handle Enterprise User Form Submit
   const handleInviteSubmit = async (e) => {
     e.preventDefault();
-    if (!inviteForm.full_name.trim() || !inviteForm.email.trim()) {
-      showToast('Please provide full name and work email', 'warning');
+    if (inviteForm.full_name.trim().length < 2 || !isValidEmail(inviteForm.email)) {
+      showToast('Please provide a full name (min 2 chars) and valid work email', 'warning');
       return;
     }
 
-    if (inviteForm.password.length < 8) {
-      showToast('Password must be at least 8 characters', 'warning');
+    if (!isStrongPassword(inviteForm.password)) {
+      showToast('Password must be 8+ chars with uppercase, lowercase, digit, and special character', 'warning');
       return;
     }
 
@@ -305,8 +306,8 @@ export default function UsersView() {
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     if (!editingUser) return;
-    if (!editForm.full_name.trim() || !editForm.email.trim()) {
-      showToast('Please provide full name and email address', 'warning');
+    if (editForm.full_name.trim().length < 2 || !isValidEmail(editForm.email)) {
+      showToast('Please provide a full name (min 2 chars) and valid email address', 'warning');
       return;
     }
 

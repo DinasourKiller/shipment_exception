@@ -2,8 +2,8 @@
 
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
-from sqlalchemy import case, func, select
+from typing import Any, Dict, List, Optional, Set, Tuple
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -64,9 +64,20 @@ class ClaimRepository:
         status: Optional[str] = None,
         claim_type: Optional[str] = None,
         shipment_id: Optional[uuid.UUID] = None,
+        carrier_tokens: Optional[Set[str]] = None,
     ) -> Tuple[List[CarrierClaim], int]:
         """Retrieve paginated, filterable carrier claims."""
         stmt = select(CarrierClaim).options(selectinload(CarrierClaim.audit_events))
+
+        if carrier_tokens is not None:
+            if not carrier_tokens:
+                return [], 0
+            stmt = stmt.where(
+                or_(
+                    func.lower(CarrierClaim.carrier_code).in_(carrier_tokens),
+                    func.lower(CarrierClaim.carrier_name).in_(carrier_tokens),
+                )
+            )
 
         if carrier_code:
             stmt = stmt.where(CarrierClaim.carrier_code == carrier_code.upper())
@@ -91,7 +102,7 @@ class ClaimRepository:
 
         return items, total
 
-    async def get_summary_metrics(self) -> Dict[str, Any]:
+    async def get_summary_metrics(self, carrier_tokens: Optional[Set[str]] = None) -> Dict[str, Any]:
         """Aggregate high-level financial claims and settlement metrics."""
         stmt = select(
             func.count(CarrierClaim.id).label("total_count"),
@@ -116,6 +127,23 @@ class ClaimRepository:
                 case((CarrierClaim.status == "SETTLED", 1))
             ).label("settled_count"),
         )
+        if carrier_tokens is not None:
+            if not carrier_tokens:
+                return {
+                    "total_claims_count": 0,
+                    "open_claims_count": 0,
+                    "disputed_claims_count": 0,
+                    "settled_claims_count": 0,
+                    "total_claimed_usd": 0.0,
+                    "total_settled_usd": 0.0,
+                    "total_disputed_usd": 0.0,
+                }
+            stmt = stmt.where(
+                or_(
+                    func.lower(CarrierClaim.carrier_code).in_(carrier_tokens),
+                    func.lower(CarrierClaim.carrier_name).in_(carrier_tokens),
+                )
+            )
         result = await self.session.execute(stmt)
         row = result.one()
 

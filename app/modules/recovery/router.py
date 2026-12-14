@@ -11,7 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.logging import get_correlation_id
-from app.core.object_auth import assert_recovery_access
+from app.core.object_auth import (
+    assert_recovery_access,
+    assert_shipment_access,
+    get_carrier_identity_tokens,
+    get_user_roles_set,
+    is_global_operator,
+)
 from app.core.permissions import require_permissions
 from app.database.connection import get_db_session
 from app.modules.authentication.models import User
@@ -278,10 +284,23 @@ async def cancel_recovery_plan(
 )
 async def get_plans_by_exception(
     exception_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
     service: RecoveryService = Depends(get_recovery_service),
-    _: User = Depends(require_permissions("recovery:read")),
+    current_user: User = Depends(require_permissions("recovery:read")),
 ) -> ApiResponse[List[RecoveryPlanResponse]]:
+    from sqlalchemy import select
+    from app.modules.exceptions.models import ShipmentException
+    from app.modules.shipments.models import Shipment
+    exc = (await session.execute(select(ShipmentException).where(ShipmentException.id == exception_id))).scalar_one_or_none()
+    if exc:
+        shp = (await session.execute(select(Shipment).where(Shipment.id == exc.shipment_id))).scalar_one_or_none()
+        if shp:
+            await assert_shipment_access(session, current_user, shp)
     plans = await service.list_by_exception(exception_id)
+    roles = await get_user_roles_set(session, current_user.id)
+    if not is_global_operator(roles):
+        for p in plans:
+            await assert_recovery_access(session, current_user, p)
     return ApiResponse(
         success=True,
         data=[RecoveryPlanResponse.model_validate(p) for p in plans],
@@ -299,10 +318,12 @@ async def get_plans_by_exception(
 )
 async def get_recovery_plan(
     plan_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
     service: RecoveryService = Depends(get_recovery_service),
-    _: User = Depends(require_permissions("recovery:read")),
+    current_user: User = Depends(require_permissions("recovery:read")),
 ) -> ApiResponse[RecoveryPlanResponse]:
     plan = await service.get_plan(plan_id)
+    await assert_recovery_access(session, current_user, plan)
     return ApiResponse(
         success=True,
         data=RecoveryPlanResponse.model_validate(plan),
@@ -325,9 +346,14 @@ async def list_recovery_plans(
     carrier_code: Optional[str] = Query(default=None),
     plan_type: Optional[str] = Query(default=None),
     exception_id: Optional[uuid.UUID] = Query(default=None),
+    session: AsyncSession = Depends(get_db_session),
     service: RecoveryService = Depends(get_recovery_service),
-    _: User = Depends(require_permissions("recovery:read")),
+    current_user: User = Depends(require_permissions("recovery:read")),
 ) -> ApiResponse[PaginatedRecoveryResponse]:
+    roles = await get_user_roles_set(session, current_user.id)
+    carrier_tokens = None
+    if not is_global_operator(roles):
+        carrier_tokens = await get_carrier_identity_tokens(session, current_user)
     result = await service.list_plans(
         page=page,
         page_size=page_size,
@@ -335,6 +361,7 @@ async def list_recovery_plans(
         carrier_code=carrier_code,
         plan_type=plan_type,
         exception_id=exception_id,
+        carrier_tokens=carrier_tokens,
     )
     return ApiResponse(
         success=True,

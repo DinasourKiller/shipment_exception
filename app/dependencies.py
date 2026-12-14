@@ -70,6 +70,8 @@ async def get_current_user(
     if not user.is_active:
         raise UnauthorizedException("User account is inactive.")
 
+    user._token_roles = set(payload.get("roles") or [])
+    user._sso_scoped = bool(payload.get("sso_scoped", False))
     return user
 
 

@@ -1299,3 +1299,83 @@ html[data-theme="midnight"] .suggestions-footer {
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+/* ==========================================================================
+   GLOBAL RESPONSIVE ALIGNMENT (Desktop, Laptop, Tablet, Mobile)
+   ========================================================================== */
+.app-main-content {
+  overflow-x: hidden;
+}
+
+.app-main-content .panel {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+}
+
+.app-main-content table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+@media (max-width: 1024px) {
+  .app-sidebar {
+    width: 68px;
+    min-width: 68px;
+  }
+
+  .app-sidebar .sidebar-brand,
+  .app-sidebar .sidebar-nav-label,
+  .app-sidebar .sidebar-section-label,
+  .app-sidebar .sidebar-user-meta {
+    display: none;
+  }
+
+  .app-sidebar .sidebar-top {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app-topbar {
+    padding: 8px 14px;
+    height: auto;
+    min-height: 54px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .topbar-right {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .usecase-flow-steps-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .app-topbar {
+    padding: 8px 10px;
+  }
+
+  .topbar-page-title {
+    font-size: 15px;
+  }
+
+  .view-transition-wrap > div {
+    padding: 12px !important;
+  }
+
+  .usecase-flow-steps-row {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-content,
+  .modal-card {
+    width: 96vw !important;
+    max-width: 96vw !important;
+    margin: 8px auto !important;
+    padding: 14px !important;
+  }
+}

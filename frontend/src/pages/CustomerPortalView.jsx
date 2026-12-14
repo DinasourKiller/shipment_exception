@@ -91,6 +91,8 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
   const [shipmentDetailModal, setShipmentDetailModal] = useState(null);
   const [detailMilestones, setDetailMilestones] = useState([]);
   const [chatbotOpen, setChatbotOpen] = useState(false);
+  const [csReplyTicket, setCsReplyTicket] = useState(null);
+  const [csReplyNote, setCsReplyNote] = useState('');
 
   const openCustomerShipmentDetail = async (s) => {
     if (!s) return;
@@ -433,7 +435,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
       await api.broadcastAlert({
         title: `Customer Update: ${msg.consignment || msg.recipient}`,
         message: msg.draft,
-        severity: msg.urgency === 'High' ? 'HIGH' : 'LOW',
+        priority: msg.urgency === 'High' ? 'HIGH' : 'LOW',
         channel: msg.channel?.includes('Email') ? 'EMAIL' : 'IN_APP',
       });
     } catch (e) {
@@ -658,7 +660,10 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           ].map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                if (onNavigate) onNavigate(t.id);
+              }}
               style={{
                 padding: '6px 14px',
                 borderRadius: 6,
@@ -752,6 +757,12 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <StatusBadge status={t.status} />
+                      <button
+                        onClick={() => { setCsReplyTicket(t); setCsReplyNote(t.resolution || ''); }}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#1D4ED8', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Provide Info
+                      </button>
                       {t.status !== 'Resolved' ? (
                         <button
                           onClick={() => handleUpdateTicketStatus(t, 'Resolved')}
@@ -2158,6 +2169,81 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             </button>
           )}
         </div>
+      )}
+
+      {/* CS Customer-Scoped Ticket Response Modal */}
+      {csReplyTicket && (
+        <Modal
+          isOpen={!!csReplyTicket}
+          onClose={() => { setCsReplyTicket(null); setCsReplyNote(''); }}
+          title={`Customer Query Response — ${csReplyTicket.id}`}
+          maxWidth="560px"
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 12.5 }}>
+            <div style={{ background: '#F8FAFC', padding: 10, borderRadius: 8, border: '1px solid #E2E8F0' }}>
+              <div><strong>Customer:</strong> {csReplyTicket.customerName || 'Customer'} ({csReplyTicket.customerEmail || 'N/A'})</div>
+              <div style={{ marginTop: 3 }}><strong>Query:</strong> {csReplyTicket.topic}</div>
+            </div>
+            <div>
+              <strong style={{ fontSize: 12, color: '#0F172A' }}>Customer&apos;s Shipments Only:</strong>
+              {(() => {
+                const custEmail = (csReplyTicket.customerEmail || '').trim().toLowerCase();
+                const custShipments = shipments.filter((s) => custEmail && (s.customer_email || '').trim().toLowerCase() === custEmail);
+                if (custShipments.length === 0) {
+                  return <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 4 }}>No shipments linked to {csReplyTicket.customerEmail || 'this customer'}.</div>;
+                }
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6, maxHeight: 140, overflowY: 'auto' }}>
+                    {custShipments.map((cs) => (
+                      <div key={cs.id} style={{ padding: '6px 10px', background: '#EFF6FF', borderRadius: 6, border: '1px solid #BFDBFE', fontSize: 11.5 }}>
+                        <strong>{cs.tracking_number || cs.external_reference}</strong> &bull; {cs.status} &bull; {cs.origin_city} &rarr; {cs.destination_city} (ETA: {cs.estimated_delivery ? new Date(cs.estimated_delivery).toLocaleString() : 'Scheduled'})
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!csReplyNote.trim()) {
+                  showToast('Please enter response information for the customer.', 'warning');
+                  return;
+                }
+                try {
+                  const res = await api.updateSupportTicket(csReplyTicket.dbId, {
+                    status: 'Resolved',
+                    resolution_note: csReplyNote.trim(),
+                  });
+                  if (res.ok) {
+                    setTickets((prev) => prev.map((tk) => (tk.dbId === csReplyTicket.dbId ? { ...tk, status: 'Resolved', resolution: csReplyNote.trim() } : tk)));
+                    showToast('Customer inquiry updated with shipment-scoped info.', 'success');
+                    setCsReplyTicket(null);
+                    setCsReplyNote('');
+                  } else {
+                    showToast(res.data?.error?.message || res.data?.detail || 'Failed to update ticket.', 'error');
+                  }
+                } catch {
+                  showToast('Network error updating support ticket.', 'error');
+                }
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
+              <textarea
+                required
+                rows={3}
+                value={csReplyNote}
+                onChange={(e) => setCsReplyNote(e.target.value)}
+                placeholder="Provide shipment status, delay reason, and updated ETA for this customer..."
+                style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" onClick={() => { setCsReplyTicket(null); setCsReplyNote(''); }} style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
+                <button type="submit" style={{ padding: '7px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Send Info &amp; Resolve</button>
+              </div>
+            </form>
+          </div>
+        </Modal>
       )}
     </div>
   );

@@ -213,7 +213,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
       </div>
 
       {/* 2. 6 Dynamic KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: 12 }}>
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: '#991B1B', textTransform: 'uppercase' }}>Pending Requests</span>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#991B1B', marginTop: 4 }}>
@@ -411,7 +411,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
         </div>
       ) : (
         /* Execution Workspace */
-        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 20 }}>
           <div className="panel" style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
             <h3 style={{ margin: '0 0 4px 0', fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
               Driver Pre-Trip Inspection &amp; Gate Departure
@@ -484,7 +484,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
                   Shipment Execution Milestones
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 90px), 1fr))', gap: 6 }}>
                   {['Pickup', 'Departed', 'Arrived', 'Delivered'].map((ms) => (
                     <button
                       key={ms}

@@ -298,16 +298,20 @@ export default function ResourcesView({ onNavigate, currentView }) {
       if (editingId && formData.dbId) {
         const res = await api.updateResource(formData.dbId, {
           status: formData.status,
-          current_location: formData.currentLocation || null,
-          capacity: formData.capacity || null,
-          carrier_name: formData.carrierName || null,
+          category: formData.category,
+          model: formData.model.trim(),
+          plate_number: formData.plateNumber?.trim() || null,
+          current_location: formData.currentLocation?.trim() || null,
+          capacity: formData.capacity?.trim() || null,
+          carrier_id: formData.carrierId?.trim() || null,
+          carrier_name: formData.carrierName?.trim() || null,
         });
         if (res.ok) {
           await loadResources();
           showToast(`Fleet resource ${formData.id} updated in PostgreSQL.`, 'success');
           setModalOpen(false);
         } else {
-          showToast(res.data?.detail || 'Failed to update resource.', 'error');
+          showToast(res.data?.error?.message || res.data?.detail || 'Failed to update resource.', 'error');
         }
       } else {
         const res = await api.createResource({
@@ -384,7 +388,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
       </div>
 
       {/* 2. 4 Mini KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 14 }}>
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 18px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Registered Vehicles</span>

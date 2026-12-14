@@ -5,21 +5,31 @@ and resolving shipment disruptions with granular RBAC authorization.
 """
 
 import uuid
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
+from app.core.exceptions import ForbiddenException
 from app.core.logging import get_correlation_id
+from app.core.object_auth import (
+    assert_shipment_access,
+    get_carrier_identity_tokens,
+    get_user_roles_set,
+    is_global_operator,
+)
 from app.core.permissions import require_permissions
 from app.database.connection import get_db_session
+from app.dependencies import get_current_user
 from app.integrations.mendix.client import MendixClient
 from app.modules.authentication.models import User
 from app.modules.exceptions.schemas import (
     ExceptionAssignRequest,
     ExceptionCloseRequest,
+    ExceptionCommentRequest,
     ExceptionCreateRequest,
     ExceptionEscalateRequest,
+    ExceptionRecommendRequest,
     ExceptionResolveRequest,
     ExceptionResponse,
     ExceptionStatusUpdateRequest,
@@ -76,8 +86,15 @@ async def list_exceptions(
     assigned_to_user_id: Optional[uuid.UUID] = Query(None, description="Filter by assigned operator"),
     is_sla_breached: Optional[bool] = Query(None, description="Filter by SLA violation status"),
     search: Optional[str] = Query(None, description="Keyword search across title, description, and shipment"),
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
     service: ExceptionService = Depends(get_exception_service),
 ) -> ApiResponse[PaginatedExceptionResponse]:
+    roles = await get_user_roles_set(session, current_user.id)
+    carrier_tokens = None
+    if not is_global_operator(roles) and "Carrier" in roles:
+        carrier_tokens = await get_carrier_identity_tokens(session, current_user)
+
     data = await service.list_exceptions(
         page=page,
         page_size=page_size,
@@ -88,6 +105,7 @@ async def list_exceptions(
         assigned_to_user_id=assigned_to_user_id,
         is_sla_breached=is_sla_breached,
         search=search,
+        carrier_tokens=carrier_tokens,
     )
     return ApiResponse(
         success=True,
@@ -106,8 +124,14 @@ async def list_exceptions(
 )
 async def list_shipment_exceptions(
     shipment_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
     service: ExceptionService = Depends(get_exception_service),
 ) -> ApiResponse[List[ExceptionResponse]]:
+    from app.modules.shipments.repository import ShipmentRepository
+    shipment = await ShipmentRepository(session).get_by_id(shipment_id)
+    if shipment:
+        await assert_shipment_access(session, current_user, shipment)
     exceptions = await service.list_by_shipment(shipment_id)
     return ApiResponse(
         success=True,
@@ -126,9 +150,13 @@ async def list_shipment_exceptions(
 )
 async def get_exception_detail(
     exception_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
     service: ExceptionService = Depends(get_exception_service),
 ) -> ApiResponse[ExceptionResponse]:
     exception = await service.get_exception(exception_id)
+    if exception.shipment:
+        await assert_shipment_access(session, current_user, exception.shipment)
     return ApiResponse(
         success=True,
         data=ExceptionResponse.model_validate(exception),
@@ -215,22 +243,136 @@ async def escalate_exception(
 
 
 @router.post(
+    "/{exception_id}/recommend",
+    response_model=ApiResponse[ExceptionResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Analyst recommends corrective action",
+    description="Control Tower Analyst records root cause and recommended corrective action for Carrier.",
+)
+async def recommend_exception_action(
+    exception_id: uuid.UUID,
+    payload: ExceptionRecommendRequest,
+    session: AsyncSession = Depends(get_db_session),
+    service: ExceptionService = Depends(get_exception_service),
+    current_user: User = Depends(require_permissions("exceptions:recommend")),
+) -> ApiResponse[ExceptionResponse]:
+    roles = await get_user_roles_set(session, current_user.id)
+    updated = await service.recommend_action(
+        exception_id=exception_id,
+        request=payload,
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Control Tower Analyst",
+    )
+    return ApiResponse(
+        success=True,
+        data=ExceptionResponse.model_validate(updated),
+        message="Corrective action recommended to Carrier.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{exception_id}/comments",
+    response_model=ApiResponse[ExceptionResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Add comment, evidence, or carrier progress update",
+)
+async def add_exception_comment(
+    exception_id: uuid.UUID,
+    payload: ExceptionCommentRequest,
+    session: AsyncSession = Depends(get_db_session),
+    service: ExceptionService = Depends(get_exception_service),
+    current_user: User = Depends(require_permissions("exceptions:comment")),
+) -> ApiResponse[ExceptionResponse]:
+    exc = await service.get_exception(exception_id)
+    if exc.shipment:
+        await assert_shipment_access(session, current_user, exc.shipment)
+    roles = await get_user_roles_set(session, current_user.id)
+    if "Control Tower Analyst" in roles and "System Administrator" not in roles:
+        if payload.target_status and payload.target_status.value in ("RESOLVED", "CLOSED"):
+            raise ForbiddenException("Control Tower Analysts cannot resolve or close exceptions on behalf of the Carrier.")
+    updated = await service.add_comment_or_progress(
+        exception_id=exception_id,
+        request=payload,
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "User",
+        carrier_code=exc.shipment.carrier_code if exc.shipment else None,
+    )
+    return ApiResponse(
+        success=True,
+        data=ExceptionResponse.model_validate(updated),
+        message="Activity recorded in exception audit history.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{exception_id}/accept",
+    response_model=ApiResponse[ExceptionResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Carrier accepts proposed solution or provides own solution",
+    description="Carrier accepts CTA's proposed solution or submits their own solution, closing the exception and notifying Driver & Customer.",
+)
+async def accept_exception_solution(
+    exception_id: uuid.UUID,
+    payload: Optional[Dict[str, Any]] = None,
+    session: AsyncSession = Depends(get_db_session),
+    service: ExceptionService = Depends(get_exception_service),
+    current_user: User = Depends(require_permissions("exceptions:comment")),
+) -> ApiResponse[ExceptionResponse]:
+    exc = await service.get_exception(exception_id)
+    if exc.shipment:
+        await assert_shipment_access(session, current_user, exc.shipment)
+    roles = await get_user_roles_set(session, current_user.id)
+    sol_notes = (payload or {}).get("solution_notes") if isinstance(payload, dict) else None
+    updated = await service.accept_solution(
+        exception_id=exception_id,
+        solution_notes=sol_notes,
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Carrier",
+        carrier_code=exc.shipment.carrier_code if exc.shipment else None,
+    )
+    return ApiResponse(
+        success=True,
+        data=ExceptionResponse.model_validate(updated),
+        message="Solution confirmed and exception closed. Driver & Customer notified.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
     "/{exception_id}/resolve",
     response_model=ApiResponse[ExceptionResponse],
     status_code=status.HTTP_200_OK,
     summary="Resolve an exception",
-    description="Marks exception as RESOLVED with mandatory root cause classification and recovery action notes.",
+    description="Marks exception as RESOLVED with mandatory root cause classification and recovery action notes. Only the associated Carrier (or System Admin) can confirm resolution.",
 )
 async def resolve_exception(
     exception_id: uuid.UUID,
     payload: ExceptionResolveRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: ExceptionService = Depends(get_exception_service),
-    current_user: User = Depends(require_permissions("exceptions:manage")),
+    current_user: User = Depends(require_permissions("exceptions:resolve")),
 ) -> ApiResponse[ExceptionResponse]:
+    exc = await service.get_exception(exception_id)
+    roles = await get_user_roles_set(session, current_user.id)
+    if "Control Tower Analyst" in roles and "Carrier" not in roles and "System Administrator" not in roles:
+        if exc.status not in ("UNDER_VERIFICATION", "RESOLUTION_SUBMITTED", "IN_PROGRESS"):
+            raise ForbiddenException(
+                "Control Tower Analysts cannot resolve exceptions before Carrier execution & verification."
+            )
+    if exc.shipment:
+        await assert_shipment_access(session, current_user, exc.shipment)
     updated = await service.resolve_exception(
         exception_id=exception_id,
         request=payload,
         actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Carrier",
+        carrier_code=exc.shipment.carrier_code if exc.shipment else None,
     )
     return ApiResponse(
         success=True,
@@ -250,13 +392,20 @@ async def resolve_exception(
 async def close_exception(
     exception_id: uuid.UUID,
     payload: ExceptionCloseRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: ExceptionService = Depends(get_exception_service),
     current_user: User = Depends(require_permissions("exceptions:close")),
 ) -> ApiResponse[ExceptionResponse]:
+    exc = await service.get_exception(exception_id)
+    roles = await get_user_roles_set(session, current_user.id)
+    if "System Administrator" not in roles and exc.status != "RESOLVED":
+        raise ForbiddenException("Exceptions must be RESOLVED before closure by Control Tower Analyst.")
     updated = await service.close_exception(
         exception_id=exception_id,
         request=payload,
         actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Control Tower Analyst",
     )
     return ApiResponse(
         success=True,

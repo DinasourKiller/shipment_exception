@@ -10,7 +10,8 @@ Implements versioned authentication endpoints:
 """
 
 from typing import List, Optional
-from fastapi import APIRouter, Cookie, Depends, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, func, delete, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -139,19 +140,19 @@ async def initialize_admin(
     settings: Settings = Depends(get_app_settings),
 ) -> ApiResponse[TokenResponse]:
     """Bootstrap master System Administrator profile when no system administrator exists."""
-    # Check if a System Administrator already exists
+    # Check if ANY System Administrator account/role assignment already exists (active or inactive)
     count_stmt = (
         select(func.count(User.id))
         .select_from(User)
         .join(user_roles, User.id == user_roles.c.user_id)
         .join(Role, user_roles.c.role_id == Role.id)
-        .where(Role.name == "System Administrator", User.is_active == True)
+        .where(Role.name == "System Administrator")
     )
     res = await session.execute(count_stmt)
     existing_admin_count = res.scalar() or 0
     if existing_admin_count > 0:
         raise ConflictException(
-            "System is already initialized with an active System Administrator. Initial setup is locked."
+            "System is already initialized with a System Administrator. Initial setup is locked."
         )
 
     clean_email = payload.email.lower().strip()
@@ -179,10 +180,7 @@ async def initialize_admin(
     user = user_res.scalar_one_or_none()
 
     if user:
-        user.full_name = clean_name
-        user.hashed_password = hashed_pwd
-        user.is_active = True
-        user.is_verified = True
+        raise ConflictException("An account with this email already exists; initial admin bootstrap cannot overwrite existing users.")
     else:
         user = User(
             email=clean_email,
@@ -295,6 +293,14 @@ async def logout(
     settings: Settings = Depends(get_app_settings),
 ) -> ApiResponse[MessageResponse]:
     validate_same_origin_request(request, settings.ALLOWED_ORIGINS)
+    auth_header = request.headers.get("authorization") or ""
+    if auth_header.startswith("Bearer "):
+        try:
+            from app.core.jwt import decode_access_token, revoke_access_token_jti
+            payload = decode_access_token(auth_header.split(" ", 1)[1].strip())
+            revoke_access_token_jti(payload.get("jti"), payload.get("exp"))
+        except Exception:
+            pass
     await service.logout(refresh_token)
     _clear_refresh_token_cookie(response, settings)
 
@@ -472,6 +478,181 @@ async def update_my_design_theme(
     )
 
 
+class RecoveryEmailRequest(BaseModel):
+    recovery_email: EmailStr
+
+
+class RecoveryEmailVerifyRequest(BaseModel):
+    otp: str = Field(..., min_length=6, max_length=6)
+
+
+@router.get("/account-security", summary="Get primary & verified recovery email status")
+async def get_account_security(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[dict]:
+    db_user = (await session.execute(select(User).where(User.id == current_user.id))).scalar_one()
+    return ApiResponse(
+        success=True,
+        data={
+            "primary_email": db_user.email,
+            "recovery_email": db_user.recovery_email,
+            "recovery_email_verified": bool(db_user.recovery_email_verified),
+        },
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post("/recovery-email/request-otp", summary="Add/update recovery email and send verification OTP")
+async def request_recovery_email_otp(
+    payload: RecoveryEmailRequest,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
+) -> ApiResponse[dict]:
+    import hashlib
+    import secrets
+    from datetime import datetime, timedelta, timezone
+
+    target_email = str(payload.recovery_email).strip().lower()
+    db_user = (await session.execute(select(User).where(User.id == current_user.id))).scalar_one()
+    if target_email == db_user.email.strip().lower():
+        raise HTTPException(status_code=400, detail="Recovery email must differ from your primary login email.")
+
+    conflict = (await session.execute(select(User).where(User.email == target_email, User.id != db_user.id))).scalar_one_or_none()
+    if conflict:
+        raise HTTPException(status_code=409, detail="This email is already used as a primary login for another account.")
+
+    otp = f"{secrets.randbelow(1000000):06d}"
+    db_user.recovery_email = target_email
+    db_user.recovery_email_verified = False
+    db_user.recovery_email_otp_hash = f"0:{hashlib.sha256(otp.encode('utf-8')).hexdigest()}"
+    db_user.recovery_email_otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    await session.flush()
+
+    email_sent = False
+    try:
+        from app.modules.notifications.email_service import EmailService
+        res = await EmailService(session).send_direct_email(
+            to_email=target_email,
+            subject="[BRIDGES Security] Verify Your Recovery Email",
+            body=f"Your verification code for setting {target_email} as your recovery email is: {otp}\n\nThis code expires in 10 minutes.",
+            event_code="RECOVERY_EMAIL_OTP",
+        )
+        email_sent = bool(res.get("success"))
+    except Exception:
+        pass
+
+    try:
+        from app.modules.audit.service import AuditService
+        await AuditService(session).record_event(
+            action="RECOVERY_EMAIL_OTP_REQUESTED",
+            resource_type="USER",
+            resource_id=str(db_user.id),
+            actor_id=db_user.id,
+            state_after={"recovery_email": target_email, "verified": False},
+        )
+    except Exception:
+        pass
+
+    await session.commit()
+    show_preview = (not email_sent) and (not settings.is_production)
+    return ApiResponse(
+        success=True,
+        data={"recovery_email": target_email, "email_sent": email_sent, "otp_preview": otp if show_preview else None},
+        message=f"Verification OTP sent to {target_email}." if email_sent else (f"OTP generated (SMTP offline; dev preview: {otp})." if show_preview else "Verification OTP dispatched."),
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post("/recovery-email/verify", summary="Verify recovery email ownership via OTP")
+async def verify_recovery_email(
+    payload: RecoveryEmailVerifyRequest,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[dict]:
+    import hashlib
+    import hmac
+    from datetime import datetime, timezone
+
+    db_user = (await session.execute(select(User).where(User.id == current_user.id))).scalar_one()
+    if not db_user.recovery_email or not db_user.recovery_email_otp_hash:
+        raise HTTPException(status_code=400, detail="No pending recovery email verification found.")
+    if not db_user.recovery_email_otp_expires_at or datetime.now(timezone.utc) > db_user.recovery_email_otp_expires_at:
+        db_user.recovery_email_otp_hash = None
+        db_user.recovery_email_otp_expires_at = None
+        await session.commit()
+        raise HTTPException(status_code=400, detail="Verification OTP expired. Please request a new code.")
+
+    stored = db_user.recovery_email_otp_hash
+    if ":" in stored:
+        attempts_str, expected_hash = stored.split(":", 1)
+        attempts = int(attempts_str) if attempts_str.isdigit() else 0
+    else:
+        attempts, expected_hash = 0, stored
+
+    otp_hash = hashlib.sha256(payload.otp.strip().encode("utf-8")).hexdigest()
+    if not hmac.compare_digest(otp_hash, expected_hash):
+        attempts += 1
+        if attempts >= 5:
+            db_user.recovery_email_otp_hash = None
+            db_user.recovery_email_otp_expires_at = None
+            await session.commit()
+            raise HTTPException(status_code=429, detail="Too many failed OTP attempts. Please request a new verification code.")
+        db_user.recovery_email_otp_hash = f"{attempts}:{expected_hash}"
+        await session.commit()
+        raise HTTPException(status_code=400, detail="Invalid verification OTP.")
+
+    db_user.recovery_email_verified = True
+    db_user.recovery_email_otp_hash = None
+    db_user.recovery_email_otp_expires_at = None
+    try:
+        from app.modules.audit.service import AuditService
+        await AuditService(session).record_event(
+            action="RECOVERY_EMAIL_VERIFIED",
+            resource_type="USER",
+            resource_id=str(db_user.id),
+            actor_id=db_user.id,
+            state_after={"recovery_email": db_user.recovery_email, "verified": True},
+        )
+    except Exception:
+        pass
+
+    await session.commit()
+    return ApiResponse(
+        success=True,
+        data={"recovery_email": db_user.recovery_email, "recovery_email_verified": True},
+        message=f"Recovery email {db_user.recovery_email} verified successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.delete("/recovery-email", summary="Remove verified recovery email")
+async def remove_recovery_email(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[dict]:
+    db_user = (await session.execute(select(User).where(User.id == current_user.id))).scalar_one()
+    old = db_user.recovery_email
+    db_user.recovery_email = None
+    db_user.recovery_email_verified = False
+    db_user.recovery_email_otp_hash = None
+    db_user.recovery_email_otp_expires_at = None
+    try:
+        from app.modules.audit.service import AuditService
+        await AuditService(session).record_event(
+            action="RECOVERY_EMAIL_REMOVED",
+            resource_type="USER",
+            resource_id=str(db_user.id),
+            actor_id=db_user.id,
+            state_before={"recovery_email": old},
+        )
+    except Exception:
+        pass
+    await session.commit()
+    return ApiResponse(success=True, data={"removed": True}, message="Recovery email removed.", correlation_id=get_correlation_id())
+
+
 @router.get(
     "/captcha",
     response_model=ApiResponse[dict],
@@ -506,6 +687,8 @@ async def change_password(
         current_password=payload.current_password,
         new_password=payload.new_password,
     )
+    from app.core.jwt import revoke_user_tokens_before
+    revoke_user_tokens_before(current_user.id)
     _clear_refresh_token_cookie(response, settings)
 
     return ApiResponse(

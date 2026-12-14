@@ -34,6 +34,10 @@ class SlidingWindowRateLimiter:
         """Return None if allowed, or retry-after seconds if limit exceeded."""
         now = time.monotonic()
         cutoff = now - window_seconds
+        if len(self._buckets) > 2000:
+            stale = [k for k, q in self._buckets.items() if not q or q[-1] <= cutoff]
+            for k in stale:
+                self._buckets.pop(k, None)
         bucket = self._buckets[key]
         while bucket and bucket[0] <= cutoff:
             bucket.popleft()
@@ -54,6 +58,11 @@ class RequestProtectionMiddleware(BaseHTTPMiddleware):
         "/api/v1/auth/login",
         "/api/v1/auth/register",
         "/api/v1/auth/forgot-password",
+        "/api/v1/auth/reset-password",
+        "/api/v1/auth/initialize-admin",
+        "/api/v1/auth/sso/authorize",
+        "/api/v1/auth/sso/callback",
+        "/api/v1/auth/recovery-email/verify",
         "/api/v1/auth/refresh",
     )
 
@@ -85,6 +94,19 @@ class RequestProtectionMiddleware(BaseHTTPMiddleware):
                     content={
                         "success": False,
                         "error": {"code": "INVALID_CONTENT_LENGTH", "message": "Invalid Content-Length header."},
+                    },
+                )
+        elif request.method in ("POST", "PUT", "PATCH") and "chunked" in (request.headers.get("transfer-encoding") or "").lower():
+            body = await request.body()
+            if len(body) > settings.MAX_REQUEST_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "success": False,
+                        "error": {
+                            "code": "PAYLOAD_TOO_LARGE",
+                            "message": f"Request body exceeds maximum permitted size ({settings.MAX_REQUEST_BODY_BYTES} bytes).",
+                        },
                     },
                 )
 

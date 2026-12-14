@@ -29,10 +29,17 @@ import {
   Activity,
 } from 'lucide-react';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 export default function ExceptionsView({ onNavigate, openReportModal = false, filterStatus: initialFilterStatus }) {
+  const { user, role } = useAuth();
   const { showToast } = useToast();
+  const roleLower = (role || user?.role || '').toLowerCase();
+  const isAnalystOnly = roleLower.includes('analyst') && !roleLower.includes('admin') && !roleLower.includes('carrier');
+  const [historyExc, setHistoryExc] = useState(null);
+  const [recommendExc, setRecommendExc] = useState(null);
+  const [recommendForm, setRecommendForm] = useState({ root_cause: '', recommended_action: '', notes: '' });
   const [exceptions, setExceptions] = useState([]);
   const [totalDbCount, setTotalDbCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -179,120 +186,97 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
   };
 
   const handleRunAiDiagnostics = async (exc) => {
+    const statusUpper = (exc?.status || '').toUpperCase();
+    if (statusUpper === 'CLOSED' || statusUpper === 'RESOLVED') {
+      showToast('AI analysis is disabled for closed or resolved exceptions.', 'info');
+      return;
+    }
     setCurrentException(exc);
     setActiveModal('ai');
-    setAiAnalysis(null);
-    setLoaderProgress(12);
-    setLoaderStep(0);
-    setElapsedSeconds(0);
 
-    const startTime = Date.now();
+    // Enforce single persisted detailed analysis per exception unless Carrier asked for an alternative (UNDER_ANALYSIS)
+    if (exc.ai_analysis_report && (exc.status || '').toUpperCase() !== 'UNDER_ANALYSIS') {
+      const rpt = exc.ai_analysis_report;
+      setAiAnalysis({
+        primary_cause: rpt.root_cause || exc.root_cause || 'Analyzed by Control Tower AI',
+        contributing_factors: rpt.contributing_factors || [],
+        telemetry_summary: rpt.telemetry_summary || 'Telemetry & milestone data analyzed.',
+        suggested_playbook: rpt.primary_summary || exc.recommended_action || '',
+        carrier_fault_attribution: rpt.carrier_fault_attribution || 'Carrier SLA accountability under active corridor agreement',
+        confidence: rpt.confidence_score ?? 0.94,
+        primary_strategy: rpt.primary_strategy || 'VEHICLE_REPLACEMENT',
+        estimated_cost_usd: rpt.estimated_cost_usd ?? 950,
+        estimated_recovery_hours: rpt.estimated_recovery_hours ?? 2.5,
+        alternative_strategy: rpt.alternative_strategy || 'ROUTE_REDIRECT',
+        alternative_summary: rpt.alternative_summary || '',
+        alternative_cost_usd: rpt.alternative_cost_usd ?? 450,
+        shipment_parameters: rpt.shipment_parameters || null,
+        exception_parameters: rpt.exception_parameters || null,
+        financial_impact: rpt.financial_impact || null,
+        sla_claim: rpt.sla_claim || null,
+        generated_at: rpt.generated_at || null,
+        cached: true,
+      });
+      return;
+    }
+
+    setAiAnalysis(null);
+    setLoaderStep(0);
+    setLoaderProgress(8);
+    setElapsedSeconds(0);
+    if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
+
     loaderIntervalRef.current = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - startTime) / 1000);
-      setElapsedSeconds(elapsed);
+      setElapsedSeconds((prev) => prev + 1);
       setLoaderProgress((prev) => {
-        if (prev < 35) {
-          setLoaderStep(0);
-          return prev + 6;
-        } else if (prev < 65) {
-          setLoaderStep(1);
-          return prev + 4;
-        } else if (prev < 88) {
-          setLoaderStep(2);
-          return prev + 2;
-        } else if (prev < 96) {
-          setLoaderStep(3);
-          return prev + 1;
-        }
-        return prev;
+        const next = Math.min(prev + 12, 92);
+        if (next > 25 && next <= 50) setLoaderStep(1);
+        else if (next > 50 && next <= 75) setLoaderStep(2);
+        else if (next > 75) setLoaderStep(3);
+        return next;
       });
     }, 450);
 
     try {
-      const [rootRes, recRes, pkgRes] = await Promise.allSettled([
-        api.analyzeRootCause(exc.id),
-        api.recommendRecovery(exc.id),
-        api.getAiSolutionPackage(exc.id, {}),
-      ]);
+      const pkgRes = await api.getAiSolutionPackage(exc.id, {
+        force_regenerate: (exc.status || '').toUpperCase() === 'UNDER_ANALYSIS',
+      });
 
       if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
       setLoaderProgress(100);
       setLoaderStep(4);
 
       setTimeout(() => {
-        let rootData = null;
-        let recData = null;
-        let pkgData = null;
-
-        if (rootRes.status === 'fulfilled' && rootRes.value?.ok && rootRes.value?.data?.data) {
-          rootData = rootRes.value.data.data;
-        }
-        if (recRes.status === 'fulfilled' && recRes.value?.ok && recRes.value?.data?.data) {
-          recData = recRes.value.data.data;
-        }
-        if (pkgRes.status === 'fulfilled' && pkgRes.value?.ok && pkgRes.value?.data?.data) {
-          pkgData = pkgRes.value.data.data;
-        }
-
-        const primaryCause =
-          pkgData?.root_cause ||
-          rootData?.synthesized_cause ||
-          rootData?.root_cause ||
-          rootData?.category ||
-          'Secondary refrigeration compressor belt failure on interstate corridor';
-
-        const factors =
-          rootData?.contributing_factors && rootData.contributing_factors.length > 0
-            ? rootData.contributing_factors
-            : ['Ambient heat dome (+32°C outside)', 'Auxiliary power unit voltage drop'];
-
-        const telemetrySummary =
-          rootData?.telemetry_evidence?.temperature_variance ||
-          rootData?.telemetry_evidence?.notes ||
-          'Cargo compartment temperature spiked or milestone delay detected in corridor';
-
-        const playbook =
-          pkgData?.primary_summary ||
-          recData?.suggested_playbook ||
-          recData?.recommendation ||
-          recData?.rationale ||
-          'Execute emergency cross-dock re-staging or standby relief unit dispatch';
-
-        const liability =
-          rootData?.carrier_fault_attribution ||
-          'Carrier liability verified under contractual SLA terms';
-
-        const confidenceVal = rootData?.confidence_score ?? recData?.confidence_score ?? 0.94;
-
+        const pkgData = pkgRes?.ok && pkgRes.data?.data ? pkgRes.data.data : null;
         setAiAnalysis({
-          primary_cause: primaryCause,
-          contributing_factors: factors,
-          telemetry_summary: telemetrySummary,
-          suggested_playbook: playbook,
-          carrier_fault_attribution: liability,
-          confidence: confidenceVal,
-          primary_strategy: pkgData?.primary_strategy || recData?.recommended_strategy || 'VEHICLE_REPLACEMENT',
-          estimated_cost_usd: pkgData?.estimated_cost_usd ?? recData?.estimated_cost_usd ?? 950,
-          estimated_recovery_hours: pkgData?.estimated_recovery_hours ?? recData?.estimated_turnaround_hours ?? 2.5,
+          primary_cause: pkgData?.root_cause || exc.root_cause || 'Transit corridor disruption detected',
+          contributing_factors: pkgData?.contributing_factors || ['Corridor congestion / telemetry anomaly'],
+          telemetry_summary: pkgData?.shipment_parameters?.recent_telemetry?.[0]
+            ? `${pkgData.shipment_parameters.recent_telemetry[0].event_code} at ${pkgData.shipment_parameters.recent_telemetry[0].location || 'Corridor'}`
+            : 'Live shipment & telemetry parameters evaluated',
+          suggested_playbook: pkgData?.primary_summary || 'Execute primary recovery strategy',
+          carrier_fault_attribution: pkgData?.carrier_fault_attribution || 'Carrier SLA accountability under active corridor agreement',
+          confidence: pkgData?.confidence_score ?? 0.94,
+          primary_strategy: pkgData?.primary_strategy || 'VEHICLE_REPLACEMENT',
+          estimated_cost_usd: pkgData?.estimated_cost_usd ?? 950,
+          estimated_recovery_hours: pkgData?.estimated_recovery_hours ?? 2.5,
           alternative_strategy: pkgData?.alternative_strategy || 'ROUTE_REDIRECT',
           alternative_summary: pkgData?.alternative_summary || 'Dynamic corridor route diversion',
           alternative_cost_usd: pkgData?.alternative_cost_usd ?? 450,
+          shipment_parameters: pkgData?.shipment_parameters || null,
+          exception_parameters: pkgData?.exception_parameters || null,
+          financial_impact: pkgData?.financial_impact || null,
+          sla_claim: pkgData?.sla_claim || null,
+          generated_at: pkgData?.generated_at || null,
+          cached: Boolean(pkgData?.cached),
         });
-      }, 400);
+        loadExceptions();
+      }, 300);
     } catch (e) {
       if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
       setLoaderProgress(100);
       setLoaderStep(4);
-      setTimeout(() => {
-        setAiAnalysis({
-          primary_cause: 'Secondary refrigeration compressor belt slippage causing thermal excursion',
-          contributing_factors: ['Corridor ambient heat dome', 'Prolonged high engine load'],
-          telemetry_summary: 'Internal probe breached contractual ceiling of -20.0°C at 14:15 UTC',
-          suggested_playbook: 'PB-COLD-04: Emergency cross-dock transfer to relief unit at Dallas Central Hub',
-          carrier_fault_attribution: 'Primary carrier equipment failure under SLA clause 14.2',
-          confidence: 0.92,
-        });
-      }, 400);
+      showToast('Failed to run AI Analysis Agent.', 'error');
     }
   };
 
@@ -303,23 +287,25 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
         showToast(`Carrier penalty claim successfully generated for ${exc.shipment?.external_reference || exc.shipment_ref || 'consignment'}`, 'success');
         onNavigate('claims');
       } else {
-        showToast(`SLA Claim auto-created: $12,500 penalty`, 'success');
-        onNavigate('claims');
+        showToast(res.data?.error?.message || res.data?.detail || 'Failed to generate carrier SLA claim.', 'error');
       }
     } catch (e) {
-      showToast('Claim generated', 'info');
-      onNavigate('claims');
+      showToast('Network error generating carrier SLA claim.', 'error');
     }
   };
 
   const handleResolve = async (excId) => {
+    const targetExc = exceptions.find((x) => x.id === excId);
     try {
-      const res = await api.resolveException(excId, { resolution_notes: 'Resolved via Control Tower' });
+      const res = await api.resolveException(excId, {
+        root_cause: targetExc?.root_cause || 'Verified operational root cause via Control Tower',
+        resolution_notes: 'Recovery outcome verified and exception resolved via Control Tower',
+      });
       if (res.ok) {
         showToast('Exception marked as resolved in database', 'success');
         loadExceptions();
       } else {
-        showToast(res.error || 'Failed to resolve exception', 'error');
+        showToast(res.data?.error?.message || res.data?.detail || res.error || 'Failed to resolve exception', 'error');
       }
     } catch (e) {
       showToast('Failed to resolve exception', 'error');
@@ -618,14 +604,14 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
       )}
 
       {/* 3. Exception Cards with Segregated Grid Architecture */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 480px), 1fr))', gap: 16, alignItems: 'stretch' }}>
         {loading ? (
-          <div className="panel" style={{ padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+          <div className="panel" style={{ gridColumn: '1 / -1', padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
             <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#0F172A' }} />
             <div style={{ fontSize: 13, fontWeight: 600 }}>Loading active exception queue from PostgreSQL...</div>
           </div>
         ) : sortedExceptions.length === 0 ? (
-          <div className="panel" style={{ padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+          <div className="panel" style={{ gridColumn: '1 / -1', padding: '50px 20px', textAlign: 'center', color: '#64748B', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
             <ShieldCheck size={32} style={{ margin: '0 auto 10px', color: '#10B981' }} />
             <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>Zero operational disruptions found</div>
             <p style={{ fontSize: 12, color: '#64748B', margin: '4px 0 0' }}>
@@ -636,6 +622,8 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           </div>
         ) : (
           sortedExceptions.map((exc) => {
+            const excStatusUpper = (exc.status || 'OPEN').toUpperCase();
+            const isClosedOrResolved = excStatusUpper === 'CLOSED' || excStatusUpper === 'RESOLVED';
             const isCritical = (exc.severity || '').toLowerCase() === 'critical';
             const isHigh = (exc.severity || '').toLowerCase() === 'high';
             const shipmentRef = exc.shipment?.external_reference || exc.shipment?.order_number || exc.shipment_ref || (exc.shipment_id ? `SHP-${exc.shipment_id.substring(0, 6).toUpperCase()}` : 'Consignment');
@@ -655,26 +643,32 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
               slaPercent = Math.min(100, Math.max(5, (remaining / target) * 100));
             }
 
-            const borderColor = isCritical ? '#EA341F' : isHigh ? '#D97706' : '#2563EB';
+            const borderColor = isClosedOrResolved ? '#94A3B8' : isCritical ? '#EA341F' : isHigh ? '#D97706' : '#2563EB';
 
             return (
               <div
                 key={exc.id}
                 className="panel"
                 style={{
-                  borderLeft: `5px solid ${borderColor}`,
-                  padding: '18px 22px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  padding: '18px 20px',
                   background: '#FFFFFF',
                   borderRadius: 10,
                   border: '1px solid #E2E8F0',
+                  borderLeft: `5px solid ${borderColor}`,
                   boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+                  minWidth: 0,
                 }}
               >
+                <div>
                 {/* Part 1: Incident Header & Identification */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
                     <StatusBadge status={(exc.severity || 'medium').toLowerCase()} />
-                    <span style={{ fontSize: 16, fontWeight: 800, color: '#0F172A' }}>
+                    <StatusBadge status={excStatusUpper.toLowerCase()} />
+                    <span style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', wordBreak: 'break-word' }}>
                       {exc.title || exc.exception_type}
                     </span>
                     <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', background: '#EEF2FF', padding: '2px 8px', borderRadius: 6, border: '1px solid #C7D2FE' }}>
@@ -693,15 +687,16 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                       gap: 6,
                       padding: '4px 10px',
                       borderRadius: 6,
-                      background: isCritical ? '#FDE8E6' : '#FEF3D6',
-                      color: isCritical ? '#EA341F' : '#B45309',
+                      background: isClosedOrResolved ? '#F1F5F9' : isCritical ? '#FDE8E6' : '#FEF3D6',
+                      color: isClosedOrResolved ? '#475569' : isCritical ? '#EA341F' : '#B45309',
                       fontSize: 12,
                       fontWeight: 700,
                       whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
                     <Clock size={13} />
-                    <span>SLA Countdown: {slaCountdown}</span>
+                    <span>{isClosedOrResolved ? `Status: ${excStatusUpper}` : `SLA Countdown: ${slaCountdown}`}</span>
                   </div>
                 </div>
 
@@ -714,10 +709,10 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '1.2fr 1.2fr 1.6fr',
-                    gap: 14,
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
+                    gap: 12,
                     background: '#FAFAFC',
-                    padding: '12px 16px',
+                    padding: '12px 14px',
                     borderRadius: 8,
                     border: '1px solid #F1F5F9',
                     marginBottom: 14,
@@ -780,6 +775,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     </div>
                   </div>
                 </div>
+                </div>
 
                 {/* Part 3: Segregated Action Toolbar */}
                 <div
@@ -793,72 +789,92 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     gap: 10,
                   }}
                 >
-                  {/* Left Diagnostic Group */}
+                  {/* Left Diagnostic Group — Single Unified AI Analysis Agent */}
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <button
-                      onClick={() => handleAssessImpact(exc)}
+                      disabled={isClosedOrResolved}
+                      title={isClosedOrResolved ? 'AI analysis is disabled for closed or resolved exceptions' : 'Run or view AI analysis'}
+                      onClick={() => !isClosedOrResolved && handleRunAiDiagnostics(exc)}
                       style={{
-                        padding: '6px 12px',
+                        padding: '6px 14px',
                         borderRadius: 6,
-                        border: '1px solid #CBD5E1',
-                        background: '#FFFFFF',
-                        color: '#0F172A',
+                        border: isClosedOrResolved ? '1px solid #E2E8F0' : '1px solid #0F172A',
+                        background: isClosedOrResolved
+                          ? '#F1F5F9'
+                          : exc.ai_analysis_report && excStatusUpper !== 'UNDER_ANALYSIS'
+                            ? '#F8FAFC'
+                            : '#0F172A',
+                        color: isClosedOrResolved
+                          ? '#94A3B8'
+                          : exc.ai_analysis_report && excStatusUpper !== 'UNDER_ANALYSIS'
+                            ? '#0F172A'
+                            : '#FFFFFF',
                         fontSize: 11.5,
-                        fontWeight: 600,
-                        cursor: 'pointer',
+                        fontWeight: 700,
+                        cursor: isClosedOrResolved ? 'not-allowed' : 'pointer',
+                        opacity: isClosedOrResolved ? 0.65 : 1,
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 5,
+                        gap: 6,
                       }}
                     >
-                      <DollarSign size={13} color="#166534" />
-                      <span>Assess Financial Impact</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleRunAiDiagnostics(exc)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        border: '1px solid #CBD5E1',
-                        background: '#FFFFFF',
-                        color: '#0F172A',
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      <Bot size={13} color="#0F172A" />
-                      <span>AI Root Cause &amp; Playbook</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleAutoCreateClaim(exc)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        border: '1px solid #CBD5E1',
-                        background: '#FFFFFF',
-                        color: '#0F172A',
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      <Scale size={13} color="#B45309" />
-                      <span>Generate Carrier SLA Claim</span>
+                      <Bot size={13} />
+                      <span>
+                        {isClosedOrResolved
+                          ? 'AI Analysis Disabled'
+                          : excStatusUpper === 'UNDER_ANALYSIS'
+                            ? 'Regenerate Alternative AI Analysis'
+                            : exc.ai_analysis_report
+                              ? 'View AI Analysis Report'
+                              : 'Run AI Analysis Agent'}
+                      </span>
                     </button>
                   </div>
 
                   {/* Right Mitigation Execution Group */}
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    {exc.status !== 'RESOLVED' && exc.status !== 'CLOSED' && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {!isClosedOrResolved && (
+                      <button
+                        onClick={() => {
+                          setRecommendExc(exc);
+                          setRecommendForm({
+                            root_cause: exc.root_cause || '',
+                            recommended_action: exc.recommended_action || '',
+                            notes: '',
+                          });
+                        }}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 6,
+                          border: '1px solid #BFDBFE',
+                          background: '#EFF6FF',
+                          color: '#1D4ED8',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Recommend Action
+                      </button>
+                    )}
+
+                    <button
+                      onClick={() => setHistoryExc(exc)}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 6,
+                        border: '1px solid #CBD5E1',
+                        background: '#FFFFFF',
+                        color: '#334155',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      History ({Array.isArray(exc.audit_logs) ? exc.audit_logs.length : 0})
+                    </button>
+
+                    {exc.status !== 'RESOLVED' && exc.status !== 'CLOSED' && (!isAnalystOnly || ['UNDER_VERIFICATION', 'RESOLUTION_SUBMITTED', 'IN_PROGRESS'].includes((exc.status || '').toUpperCase())) && (
                       <button
                         onClick={() => handleResolve(exc.id)}
                         style={{
@@ -876,8 +892,14 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                         }}
                       >
                         <CheckCircle size={13} />
-                        <span>Mark Resolved</span>
+                        <span>{isAnalystOnly ? 'Verify & Resolve' : 'Mark Resolved'}</span>
                       </button>
+                    )}
+
+                    {exc.status !== 'RESOLVED' && exc.status !== 'CLOSED' && isAnalystOnly && !['UNDER_VERIFICATION', 'RESOLUTION_SUBMITTED', 'IN_PROGRESS'].includes((exc.status || '').toUpperCase()) && (
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#92400E', background: '#FEF3C7', padding: '4px 9px', borderRadius: 6 }}>
+                        Awaiting Carrier Execution
+                      </span>
                     )}
 
                     {exc.status === 'RESOLVED' && (
@@ -1068,6 +1090,78 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                   <div style={{ fontSize: 11.5, color: '#3730A3', borderTop: '1px solid #BFDBFE', paddingTop: 6, marginTop: 2 }}>
                     <strong>Alternative Option ({aiAnalysis.alternative_strategy}):</strong> {aiAnalysis.alternative_summary} (Est. ${Number(aiAnalysis.alternative_cost_usd || 0).toLocaleString()})
                   </div>
+                )}
+              </div>
+
+              {/* Shipment, Driver, Vehicle, Delay & Route Parameters */}
+              {aiAnalysis.shipment_parameters && (
+                <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                    <div><strong>Tracking #:</strong> {aiAnalysis.shipment_parameters.tracking_number || 'N/A'}</div>
+                    <div><strong>Carrier:</strong> {aiAnalysis.shipment_parameters.carrier_name || 'N/A'} ({aiAnalysis.shipment_parameters.carrier_code || '-'})</div>
+                    <div><strong>Mode:</strong> {aiAnalysis.shipment_parameters.transport_mode || 'ROAD'}</div>
+                    <div><strong>Route:</strong> {aiAnalysis.shipment_parameters.origin_city || 'Origin'} &rarr; {aiAnalysis.shipment_parameters.destination_city || 'Dest'}</div>
+                    <div><strong>Cargo:</strong> {aiAnalysis.shipment_parameters.total_packages || 1} pkg &bull; {aiAnalysis.shipment_parameters.total_weight_kg || 0} kg</div>
+                    <div><strong>SLA Breach At:</strong> {aiAnalysis.exception_parameters?.sla_breach_at ? new Date(aiAnalysis.exception_parameters.sla_breach_at).toLocaleString() : 'N/A'}</div>
+                    <div><strong>Assigned Driver:</strong> {aiAnalysis.shipment_parameters.driver_details ? `${aiAnalysis.shipment_parameters.driver_details.name}${aiAnalysis.shipment_parameters.driver_details.contact ? ` (${aiAnalysis.shipment_parameters.driver_details.contact})` : ''}` : 'Not Assigned'}</div>
+                    <div><strong>Assigned Vehicle:</strong> {aiAnalysis.shipment_parameters.vehicle_details ? `${aiAnalysis.shipment_parameters.vehicle_details.model || 'Unit'}${aiAnalysis.shipment_parameters.vehicle_details.plate_number ? ` (${aiAnalysis.shipment_parameters.vehicle_details.plate_number})` : ''}` : 'Not Assigned'}</div>
+                    <div><strong>Est. Delay:</strong> {aiAnalysis.shipment_parameters.delay_hours || aiAnalysis.estimated_recovery_hours || 2} hr(s)</div>
+                  </div>
+                  {aiAnalysis.shipment_parameters.delay_reason && (
+                    <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 6, color: '#334155' }}>
+                      <strong>Delay Reason:</strong> {aiAnalysis.shipment_parameters.delay_reason}
+                    </div>
+                  )}
+                  {Array.isArray(aiAnalysis.shipment_parameters.route_history) && aiAnalysis.shipment_parameters.route_history.length > 0 && (
+                    <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 6 }}>
+                      <strong>Transit Route Checkpoints ({aiAnalysis.shipment_parameters.route_history.length}):</strong>{' '}
+                      <span style={{ color: '#475569' }}>
+                        {aiAnalysis.shipment_parameters.route_history.map((ev) => `${ev.event_code}${ev.location ? ` (${ev.location})` : ''}`).join(' → ')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Integrated Financial Impact Assessment */}
+              {aiAnalysis.financial_impact && (
+                <div style={{ background: '#F0FDF4', padding: 12, borderRadius: 8, border: '1px solid #BBF7D0', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, fontSize: 11.5 }}>
+                  <div>
+                    <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Cargo at Risk</div>
+                    <div style={{ fontWeight: 800, color: '#0F172A', fontSize: 13 }}>${Number(aiAnalysis.financial_impact.cargo_at_risk_usd || 0).toLocaleString()}</div>
+                  </div>
+                  <div>
+                    <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>SLA Penalty</div>
+                    <div style={{ fontWeight: 800, color: '#B45309', fontSize: 13 }}>${Number(aiAnalysis.financial_impact.sla_penalty_exposure_usd || 0).toLocaleString()}</div>
+                  </div>
+                  <div>
+                    <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Recovery Cost</div>
+                    <div style={{ fontWeight: 800, color: '#1D4ED8', fontSize: 13 }}>${Number(aiAnalysis.financial_impact.estimated_recovery_cost_usd || 0).toLocaleString()}</div>
+                  </div>
+                  <div>
+                    <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Total Exposure</div>
+                    <div style={{ fontWeight: 800, color: '#DC2626', fontSize: 13 }}>${Number(aiAnalysis.financial_impact.total_financial_exposure_usd || 0).toLocaleString()}</div>
+                  </div>
+                </div>
+              )}
+
+              {/* Integrated Carrier SLA Claim */}
+              <div style={{ background: '#FFFBEB', padding: '10px 12px', borderRadius: 8, border: '1px solid #FDE68A', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 12, color: '#92400E' }}>
+                  <strong>Carrier SLA Claim:</strong>{' '}
+                  {aiAnalysis.sla_claim?.claim_filed
+                    ? `Filed (${aiAnalysis.sla_claim.claim_number} — ${aiAnalysis.sla_claim.status}, $${Number(aiAnalysis.sla_claim.claimed_amount_usd || 0).toLocaleString()})`
+                    : 'Eligible under active SLA policy'}
+                </div>
+                {!aiAnalysis.sla_claim?.claim_filed && currentException && (
+                  <button
+                    type="button"
+                    onClick={() => handleAutoCreateClaim(currentException)}
+                    style={{ padding: '5px 12px', borderRadius: 6, border: '1px solid #D97706', background: '#FFFFFF', color: '#92400E', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Scale size={12} />
+                    <span>Generate Carrier SLA Claim</span>
+                  </button>
                 )}
               </div>
 
@@ -1308,6 +1402,91 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           </form>
         </Modal>
       )}
+
+      {/* Modal: Analyst Recommend Action */}
+      <Modal
+        isOpen={!!recommendExc}
+        onClose={() => setRecommendExc(null)}
+        title={`Recommend Corrective Action — ${recommendExc?.title || ''}`}
+        maxWidth={540}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!recommendExc) return;
+            const res = await api.recommendExceptionAction(recommendExc.id, {
+              root_cause: recommendForm.root_cause.trim(),
+              recommended_action: recommendForm.recommended_action.trim(),
+              notes: recommendForm.notes.trim() || null,
+              move_to_awaiting_carrier: true,
+            });
+            if (res.ok) {
+              showToast('Corrective action recommended & sent to Carrier!', 'success');
+              setRecommendExc(null);
+              loadExceptions();
+            } else {
+              showToast(res.error || 'Failed to recommend action.', 'error');
+            }
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Root Cause *</label>
+            <textarea required rows={2} value={recommendForm.root_cause} onChange={(e) => setRecommendForm({ ...recommendForm, root_cause: e.target.value })} style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Recommended Corrective Action *</label>
+            <textarea required rows={3} value={recommendForm.recommended_action} onChange={(e) => setRecommendForm({ ...recommendForm, recommended_action: e.target.value })} style={{ width: '100%', padding: 8, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>Additional Instructions</label>
+            <input value={recommendForm.notes} onChange={(e) => setRecommendForm({ ...recommendForm, notes: e.target.value })} style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={() => setRecommendExc(null)} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#1D4ED8', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Send Recommendation to Carrier</button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Exception Full Audit History */}
+      <Modal
+        isOpen={!!historyExc}
+        onClose={() => setHistoryExc(null)}
+        title={`Exception Activity History — ${historyExc?.title || ''}`}
+        maxWidth={600}
+      >
+        {historyExc && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {historyExc.recommended_action && (
+              <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, padding: 10, fontSize: 12, color: '#1E3A8A' }}>
+                <strong>Recommended Action:</strong> {historyExc.recommended_action}
+              </div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
+              {(historyExc.audit_logs || []).length === 0 ? (
+                <div style={{ fontSize: 12, color: '#94A3B8' }}>No audit entries recorded yet.</div>
+              ) : (
+                (historyExc.audit_logs || []).map((lg, idx) => (
+                  <div key={lg.id || idx} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '8px 12px', fontSize: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <span>
+                        <strong>{lg.action}</strong>
+                        {lg.actor_name && <span style={{ color: '#475569' }}> by {lg.actor_name} ({lg.actor_role || 'User'})</span>}
+                      </span>
+                      <span style={{ color: '#64748B', fontSize: 11 }}>{lg.created_at ? new Date(lg.created_at).toLocaleString() : ''}</span>
+                    </div>
+                    {lg.comment && <div style={{ color: '#334155' }}>{lg.comment}</div>}
+                  </div>
+                ))
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => setHistoryExc(null)} style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Close</button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

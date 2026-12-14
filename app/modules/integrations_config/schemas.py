@@ -15,7 +15,7 @@ _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,78}[a-z0-9]$")
 
 
 def validate_safe_external_url(url: Optional[str]) -> Optional[str]:
-    """Validate URL scheme and guard against SSRF to metadata or forbidden private targets."""
+    """Validate URL scheme and guard against SSRF using central SSRF validator."""
     if url is None or url == "":
         return None
     cleaned = url.strip()
@@ -23,22 +23,16 @@ def validate_safe_external_url(url: Optional[str]) -> Optional[str]:
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError("URL must be a valid http:// or https:// address.")
 
-    host = (parsed.hostname or "").lower()
-    if host in ("169.254.169.254", "metadata.google.internal"):
-        raise ValueError("Cloud metadata endpoints are forbidden.")
-
     settings = get_settings()
-    if settings.is_production:
-        if parsed.scheme != "https":
-            raise ValueError("Production connectors must use https://.")
-        try:
-            ip = ipaddress.ip_address(host)
-            if ip.is_private or ip.is_loopback or ip.is_link_local:
-                raise ValueError("Private or loopback IP addresses are forbidden in production.")
-        except ValueError as exc:
-            if "forbidden" in str(exc):
-                raise
-    return cleaned.rstrip("/")
+    if settings.is_production and parsed.scheme != "https":
+        raise ValueError("Production connectors must use https://.")
+
+    from app.core.ssrf import validate_outbound_url
+    try:
+        validated = validate_outbound_url(cleaned, allow_private_dev=not settings.is_production)
+    except Exception as exc:
+        raise ValueError(getattr(exc, "message", str(exc))) from exc
+    return validated.rstrip("/")
 
 
 class FieldMappingPayload(BaseModel):

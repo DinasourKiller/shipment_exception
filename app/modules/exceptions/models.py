@@ -51,6 +51,15 @@ class ExceptionStatus(str, enum.Enum):
     """Lifecycle state machine for shipment exceptions."""
 
     OPEN = "OPEN"
+    UNDER_ANALYSIS = "UNDER_ANALYSIS"
+    SOLUTION_PROPOSED = "SOLUTION_PROPOSED"
+    AWAITING_CARRIER_RESPONSE = "AWAITING_CARRIER_RESPONSE"
+    ACCEPTED = "ACCEPTED"
+    ACTION_RECOMMENDED = "ACTION_RECOMMENDED"
+    AWAITING_CARRIER_ACTION = "AWAITING_CARRIER_ACTION"
+    IN_PROGRESS = "IN_PROGRESS"
+    UNDER_VERIFICATION = "UNDER_VERIFICATION"
+    RESOLUTION_SUBMITTED = "RESOLUTION_SUBMITTED"
     INVESTIGATING = "INVESTIGATING"
     ESCALATED = "ESCALATED"
     RESOLVING = "RESOLVING"
@@ -64,6 +73,12 @@ class ExceptionAction(str, enum.Enum):
     CREATED = "CREATED"
     STATUS_CHANGED = "STATUS_CHANGED"
     ASSIGNED = "ASSIGNED"
+    SOLUTION_PROPOSED = "SOLUTION_PROPOSED"
+    CARRIER_ACCEPTED = "CARRIER_ACCEPTED"
+    VERIFICATION_STARTED = "VERIFICATION_STARTED"
+    ACTION_RECOMMENDED = "ACTION_RECOMMENDED"
+    EVIDENCE_UPLOADED = "EVIDENCE_UPLOADED"
+    RESOLUTION_SUBMITTED = "RESOLUTION_SUBMITTED"
     ESCALATED = "ESCALATED"
     RESOLVED = "RESOLVED"
     CLOSED = "CLOSED"
@@ -96,11 +111,11 @@ class ShipmentException(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         comment="Impact level (LOW, MEDIUM, HIGH, CRITICAL)",
     )
     status: Mapped[str] = mapped_column(
-        String(20),
+        String(40),
         nullable=False,
         default=ExceptionStatus.OPEN.value,
         index=True,
-        comment="Lifecycle status (OPEN, INVESTIGATING, ESCALATED, RESOLVING, RESOLVED, CLOSED)",
+        comment="Lifecycle status (OPEN, SOLUTION_PROPOSED, AWAITING_CARRIER_RESPONSE, ACCEPTED, IN_PROGRESS, UNDER_VERIFICATION, RESOLVED, CLOSED)",
     )
     title: Mapped[str] = mapped_column(
         String(255),
@@ -148,6 +163,11 @@ class ShipmentException(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
         comment="Telemetry, sensor readings, anomaly rule triggers, and context",
     )
+    ai_analysis_report: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="Persisted detailed AI analysis report (one per exception until carrier requests alternative)",
+    )
     resolved_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
@@ -158,6 +178,24 @@ class ShipmentException(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=True,
         comment="Timestamp when exception was marked CLOSED",
     )
+    recommended_action: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Corrective action recommended by Control Tower Analyst",
+    )
+    resolution_evidence: Mapped[List[str]] = mapped_column(
+        JSONB,
+        default=list,
+        nullable=False,
+        comment="Supporting evidence references/URLs submitted by Carrier",
+    )
+    resolved_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    resolved_by_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    resolved_by_role: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
     # Relationships
     shipment: Mapped["Shipment"] = relationship(
@@ -224,6 +262,10 @@ class ExceptionAuditLog(Base, UUIDPrimaryKeyMixin):
         nullable=True,
         comment="Explanatory note or justification",
     )
+    actor_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    actor_role: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    carrier_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    evidence_urls: Mapped[List[str]] = mapped_column(JSONB, default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

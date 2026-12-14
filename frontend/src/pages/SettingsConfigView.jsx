@@ -35,6 +35,7 @@ import {
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { isValidEmail } from '../utils/validators';
 
 const SMTP_PRESETS = [
   {
@@ -96,6 +97,8 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     if (initialTab) {
       if (initialTab.includes('sla')) setTab('sla_rules');
       else if (initialTab.includes('notif') || initialTab.includes('email')) setTab('notifications');
+      else if (initialTab.includes('integration') && isSystemAdmin) setTab('integrations');
+      else if ((initialTab.includes('dynamic_rules') || initialTab.includes('operational')) && isSystemAdmin) setTab('dynamic_rules');
       else if (initialTab.includes('ai') && isSystemAdmin) setTab('ai');
       else if ((initialTab.includes('db') || initialTab.includes('database')) && isSystemAdmin) setTab('database');
     }
@@ -272,6 +275,15 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
   // Save Email Configuration
   const handleSaveEmailConfig = async (e) => {
     e.preventDefault();
+    const portNum = parseInt(emailConfig.smtp_port, 10);
+    if (!emailConfig.smtp_host?.trim() || !Number.isFinite(portNum) || portNum < 1 || portNum > 65535) {
+      showToast('Please enter a valid SMTP host and port (1 - 65535).', 'warning');
+      return;
+    }
+    if (!isValidEmail(emailConfig.sender_email) || (emailConfig.reply_to_email?.trim() && !isValidEmail(emailConfig.reply_to_email))) {
+      showToast('Please enter valid sender and reply-to email addresses.', 'warning');
+      return;
+    }
     setSavingEmailConfig(true);
     try {
       const payload = {
@@ -470,8 +482,19 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
 
   const handleSlaRuleSubmit = async (e) => {
     e.preventDefault();
-    if (!ruleFormData.name.trim()) {
-      showToast('Please enter an SLA rule name.', 'error');
+    if (!ruleFormData.id.trim() || !ruleFormData.name.trim()) {
+      showToast('Please enter both an SLA rule code and name.', 'warning');
+      return;
+    }
+    const pickupH = Number(ruleFormData.pickupDeadlineHours);
+    const deliveryH = Number(ruleFormData.deliveryDeadlineHours);
+    const compPct = Number(ruleFormData.targetCompliancePct);
+    if (!Number.isFinite(pickupH) || pickupH <= 0 || !Number.isFinite(deliveryH) || deliveryH < pickupH) {
+      showToast('Delivery deadline must be greater than or equal to pickup deadline (> 0 hrs).', 'warning');
+      return;
+    }
+    if (!Number.isFinite(compPct) || compPct < 0 || compPct > 100) {
+      showToast('Target compliance percentage must be between 0 and 100.', 'warning');
       return;
     }
     const payload = {
@@ -536,44 +559,6 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             Configure contractual breach penalties, enterprise SMTP email gateways, automated action triggers, and neural AI approval gates.
           </p>
         </div>
-      </div>
-
-      {/* 2. Sub-Tabs */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', background: '#FFFFFF', padding: '6px 10px', borderRadius: 16, border: '1px solid #E2E8F0' }}>
-        {[
-          { id: 'sla_rules', label: 'SLA Rules & Breach Tariffs', icon: <Clock size={14} /> },
-          { id: 'notifications', label: 'Email Gateway & Action Triggers', icon: <Mail size={14} /> },
-          ...(isSystemAdmin
-            ? [
-                { id: 'integrations', label: 'Integrations & Connectors', icon: <Plug size={14} /> },
-                { id: 'dynamic_rules', label: 'Operational Rules & Thresholds', icon: <Sliders size={14} /> },
-                { id: 'ai', label: 'AI Engine & Human Approval Gates', icon: <Bot size={14} /> },
-                { id: 'database', label: 'Database Configuration', icon: <Database size={14} /> },
-              ]
-            : []),
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 6,
-              border: 'none',
-              fontSize: 12.5,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 7,
-              background: tab === t.id ? '#0F172A' : 'transparent',
-              color: tab === t.id ? '#FFFFFF' : '#64748B',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            {t.icon}
-            <span>{t.label}</span>
-          </button>
-        ))}
       </div>
 
       {/* 3. TAB: SLA RULES */}
@@ -1639,7 +1624,10 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               <input placeholder="e.g. 30"
                 type="number"
                 value={ruleFormData.gracePeriodMinutes}
-                onChange={(e) => setRuleFormData({ ...ruleFormData, gracePeriodMinutes: parseInt(e.target.value) || 15 })}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  setRuleFormData({ ...ruleFormData, gracePeriodMinutes: Number.isNaN(val) ? 0 : Math.max(0, val) });
+                }}
                 style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
               />
             </div>

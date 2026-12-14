@@ -79,6 +79,14 @@ async def websocket_stream_endpoint(
 
     try:
         token_payload = decode_access_token(auth_token)
+        from app.database.connection import AsyncSessionLocal
+        from app.modules.authentication.repository import AuthenticationRepository
+
+        async with AsyncSessionLocal() as session:
+            ws_user = await AuthenticationRepository(session).get_user_by_id(uuid.UUID(str(token_payload.get("sub"))))
+            if not ws_user or not ws_user.is_active:
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Account inactive or missing")
+                return
     except UnauthorizedException as exc:
         logger.warning("WebSocket authentication failed: %s", exc.message)
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Unauthorized")
@@ -164,7 +172,7 @@ async def websocket_stream_endpoint(
                             async with AsyncSessionLocal() as session:
                                 user_obj = await AuthenticationRepository(session).get_user_by_id(uuid.UUID(str(token_payload.get("sub"))))
                                 shipment_obj = await ShipmentRepository(session).get_by_id(target_uuid)
-                                if user_obj and shipment_obj:
+                                if user_obj and user_obj.is_active and shipment_obj:
                                     await assert_shipment_access(session, user_obj, shipment_obj)
                                     ok = await connection_manager.subscribe(websocket, channel)
                         except Exception:
@@ -251,8 +259,8 @@ async def websocket_stream_endpoint(
                         )
                         shipment_repo = ShipmentRepository(session)
                         shipment_obj = await shipment_repo.get_by_id(shp_uuid)
-                        if not user_obj or not shipment_obj:
-                            raise ValueError("Shipment or authenticated user not found.")
+                        if not user_obj or not user_obj.is_active or not shipment_obj:
+                            raise ValueError("Shipment or active authenticated user not found.")
                         await assert_shipment_access(session, user_obj, shipment_obj)
                         svc = TrackingService(
                             tracking_repo=TrackingRepository(session),
@@ -295,7 +303,7 @@ async def websocket_stream_endpoint(
                     await websocket.send_json({
                         "event_type": "GPS_PING_ERROR",
                         "channel": "system",
-                        "payload": {"message": str(exc)},
+                        "payload": {"message": "Unable to record GPS ping. Verify coordinates and permissions."},
                         "timestamp": datetime.now(timezone.utc).isoformat(),
                         "correlation_id": data.get("correlation_id"),
                     })

@@ -318,7 +318,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
       {/* TAB 1: DASHBOARD (Facility capacity, dock doors, inbound/outbound) */}
       {tab === 'overview' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 14 }}>
             <div className="panel" style={{ padding: '14px 18px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Facility Capacity</span>
               <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>

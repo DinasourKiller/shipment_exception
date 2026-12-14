@@ -64,11 +64,33 @@ def _get_active_algorithm() -> str:
     return "HS256"
 
 
+_revoked_jtis: Dict[str, int] = {}
+_user_min_iat: Dict[str, int] = {}
+
+
+def revoke_access_token_jti(jti: Optional[str], exp_ts: Optional[int] = None) -> None:
+    """Revoke a specific access token JTI until its natural expiration."""
+    if not jti:
+        return
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    # Prune expired entries
+    expired = [k for k, v in _revoked_jtis.items() if v < now_ts]
+    for k in expired:
+        _revoked_jtis.pop(k, None)
+    _revoked_jtis[jti] = int(exp_ts or (now_ts + 86400))
+
+
+def revoke_user_tokens_before(user_id: str | uuid.UUID) -> None:
+    """Invalidate all access tokens for a user issued prior to now (e.g., on password change/reset/logout)."""
+    _user_min_iat[str(user_id)] = int(datetime.now(timezone.utc).timestamp())
+
+
 def create_access_token(
     user_id: str | uuid.UUID,
     email: str,
     roles: Optional[List[str]] = None,
     expires_delta: Optional[timedelta] = None,
+    extra_claims: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Generate a short-lived, signed JWT access token."""
     now = datetime.now(timezone.utc)
@@ -89,6 +111,8 @@ def create_access_token(
         "exp": int(expire.timestamp()),
         "type": "access",
     }
+    if extra_claims:
+        payload.update(extra_claims)
 
     signing_key = _load_private_key()
     algorithm = _get_active_algorithm()
@@ -117,6 +141,15 @@ def decode_access_token(token: str) -> Dict[str, Any]:
 
         if payload.get("type") != "access":
             raise UnauthorizedException("Invalid token type. Access token required.")
+
+        jti = payload.get("jti")
+        if jti and jti in _revoked_jtis:
+            raise UnauthorizedException("Access token has been revoked. Please sign in again.")
+
+        sub = str(payload.get("sub") or "")
+        min_iat = _user_min_iat.get(sub)
+        if min_iat is not None and int(payload.get("iat") or 0) < min_iat:
+            raise UnauthorizedException("Session invalidated due to security change. Please sign in again.")
 
         return payload
 

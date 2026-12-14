@@ -655,7 +655,7 @@ export default function AnalyticsView({ onNavigate }) {
       {activeTab === 'overview' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Executive KPI Ribbon */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 14 }}>
             <div className="panel" style={{ padding: '14px 18px', position: 'relative', overflow: 'hidden' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>Total Financial Exposure</span>
@@ -710,7 +710,7 @@ export default function AnalyticsView({ onNavigate }) {
           </div>
 
           {/* Top Charts Row: Trend Area Chart & Financial Exposure Donut */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.7fr 1.3fr', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 16 }}>
             {/* Chart 1: Dynamic Disruption Volume & SLA Breach Trend Area Chart */}
             <div className="panel" style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -940,7 +940,7 @@ export default function AnalyticsView({ onNavigate }) {
           </div>
 
           {/* Bottom Charts Row: Carrier Reliability & Diurnal Hourly Curve */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1.5fr', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 16 }}>
             {/* Chart 3: Dynamic Carrier Benchmark Comparison */}
             <div className="panel" style={{ padding: '14px 18px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -1207,7 +1207,7 @@ export default function AnalyticsView({ onNavigate }) {
 
       {/* 5. TAB 3: ROOT CAUSE PARETO & MITIGATION */}
       {activeTab === 'pareto' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1.6fr', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 16 }}>
           <div className="panel" style={{ padding: '16px 20px' }}>
             <div style={{ marginBottom: 14 }}>
               <span className="panel-title">Root Cause Pareto Distribution (80/20 Rule)</span>
@@ -1672,7 +1672,7 @@ export default function AnalyticsView({ onNavigate }) {
               <strong>Applied Filters:</strong> Time Horizon: <strong>{timeHorizon.toUpperCase()}</strong> | Carrier: <strong>{selectedCarrier}</strong> | Severity: <strong>{selectedSeverity}</strong> | SLA: <strong>{selectedSlaStatus}</strong>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 12 }}>
               <div style={{ border: '1px solid #E2E8F0', padding: '10px 12px', borderRadius: 8 }}>
                 <div style={{ fontSize: 10, color: '#64748B' }}>Total Exposure</div>
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#EA341F' }}>{totalExposureFormatted}</div>

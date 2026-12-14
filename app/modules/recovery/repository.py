@@ -4,8 +4,8 @@ Provides data access methods for recovery plans and their audit trail.
 """
 
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
-from sqlalchemy import func, select
+from typing import Any, Dict, List, Optional, Set, Tuple
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.recovery.models import RecoveryAuditLog, RecoveryPlan
@@ -54,9 +54,20 @@ class RecoveryRepository:
         carrier_code: Optional[str] = None,
         plan_type: Optional[str] = None,
         exception_id: Optional[uuid.UUID] = None,
+        carrier_tokens: Optional[Set[str]] = None,
     ) -> Tuple[List[RecoveryPlan], int]:
         """List recovery plans with filtering and pagination."""
         stmt = select(RecoveryPlan)
+
+        if carrier_tokens is not None:
+            if not carrier_tokens:
+                return [], 0
+            stmt = stmt.where(
+                or_(
+                    func.lower(RecoveryPlan.carrier_code).in_(carrier_tokens),
+                    func.lower(RecoveryPlan.carrier_name).in_(carrier_tokens),
+                )
+            )
 
         if status:
             stmt = stmt.where(RecoveryPlan.status == status)

@@ -79,8 +79,10 @@ class MendixClient(BaseIntegrationAdapter):
 
     async def fetch_shipment(self, external_reference: str) -> CanonicalShipment:
         """Fetches single shipment from Mendix and transforms to Canonical format."""
+        from urllib.parse import quote
+        safe_ref = quote(str(external_reference).strip(), safe="")
         logger.info(f"Fetching shipment '{external_reference}' from Mendix")
-        resp = await self._http.get(f"/shipments/{external_reference}")
+        resp = await self._http.get(f"/shipments/{safe_ref}")
         data = resp.json()
         return MendixDataTransformer.to_canonical_shipment(data)
 
@@ -131,8 +133,10 @@ class MendixClient(BaseIntegrationAdapter):
             recommendedAction=exception_data.get("recommended_action"),
         )
 
+        from urllib.parse import quote
+        safe_ref = quote(str(external_reference).strip(), safe="")
         resp = await self._http.post(
-            f"/shipments/{external_reference}/exceptions",
+            f"/shipments/{safe_ref}/exceptions",
             json_data=sync_payload.model_dump(),
         )
         return resp.status_code in (200, 201, 202)

@@ -470,10 +470,13 @@ class DynamicConfigService:
             return False, 0.0, "Base URL is not configured (push-only webhook connector)."
 
         url = f"{conn.base_url.rstrip('/')}/{(conn.health_endpoint or 'health').lstrip('/')}"
+        from app.config import get_settings
+        from app.core.ssrf import validate_outbound_url
+        validate_outbound_url(url, allow_private_dev=not get_settings().is_production)
         headers = self._build_auth_headers(conn)
         t0 = time.perf_counter()
         try:
-            async with httpx.AsyncClient(timeout=float(conn.timeout_seconds)) as client:
+            async with httpx.AsyncClient(timeout=float(conn.timeout_seconds), follow_redirects=False) as client:
                 resp = await client.get(url, headers=headers)
             latency_ms = round((time.perf_counter() - t0) * 1000, 1)
             ok = 200 <= resp.status_code < 300
@@ -489,7 +492,7 @@ class DynamicConfigService:
             return False, latency_ms, str(exc)
 
     @staticmethod
-    def _build_auth_headers(conn: IntegrationConnector) -> Dict[str, str]:
+    def _build_auth_headers(conn: IntegrationConnector, body_bytes: bytes = b"") -> Dict[str, str]:
         headers = {"Accept": "application/json", "Content-Type": "application/json"}
         secret = decrypt_secret(conn.encrypted_credentials)
         if not secret or conn.auth_type == "NONE":
@@ -498,6 +501,15 @@ class DynamicConfigService:
             headers["Authorization"] = f"Bearer {secret}" if not secret.startswith("Bearer ") else secret
         elif conn.auth_type == "API_KEY":
             headers[conn.auth_header_name or "X-API-Key"] = secret
+        elif conn.auth_type == "BASIC_AUTH":
+            import base64
+            encoded = base64.b64encode(secret.encode("utf-8")).decode("ascii")
+            headers["Authorization"] = f"Basic {encoded}"
+        elif conn.auth_type == "HMAC_SHA256":
+            import hashlib
+            import hmac
+            sig = hmac.new(secret.encode("utf-8"), body_bytes, hashlib.sha256).hexdigest()
+            headers[conn.auth_header_name or "X-Webhook-Signature"] = f"sha256={sig}"
         return headers
 
     async def dispatch_outbound_event(self, event_type: str, payload: Dict[str, Any]) -> int:
@@ -514,12 +526,18 @@ class DynamicConfigService:
             subscribed = conn.outbound_events or []
             if subscribed and event_type not in subscribed:
                 continue
-            headers = self._build_auth_headers(conn)
+            import json
+            from app.config import get_settings
+            from app.core.ssrf import validate_outbound_url
             try:
-                async with httpx.AsyncClient(timeout=float(conn.timeout_seconds)) as client:
+                validate_outbound_url(conn.outbound_url, allow_private_dev=not get_settings().is_production)
+                body_obj = {"event_type": event_type, "connector": conn.slug, "data": payload}
+                body_bytes = json.dumps(body_obj, default=str).encode("utf-8")
+                headers = self._build_auth_headers(conn, body_bytes=body_bytes)
+                async with httpx.AsyncClient(timeout=float(conn.timeout_seconds), follow_redirects=False) as client:
                     resp = await client.post(
                         conn.outbound_url,
-                        json={"event_type": event_type, "connector": conn.slug, "data": payload},
+                        content=body_bytes,
                         headers=headers,
                     )
                     if 200 <= resp.status_code < 300:

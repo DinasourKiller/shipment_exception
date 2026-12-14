@@ -18,6 +18,8 @@ METADATA_HOSTS: Set[str] = {
 
 def _is_blocked_ip(ip_obj: ipaddress._BaseAddress, allow_private_dev: bool = False) -> bool:
     """Return True if IP is a cloud metadata address or (unless opted-in) private/loopback/link-local."""
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
     if str(ip_obj) in METADATA_HOSTS or ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_unspecified:
         return True
     if not allow_private_dev and (ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_reserved):
@@ -59,7 +61,7 @@ def validate_outbound_url(url: str, allow_private_dev: bool = False) -> str:
             if _is_blocked_ip(ip_obj, allow_private_dev=allow_private_dev):
                 raise ValidationException("Outbound URL resolves to a restricted internal or metadata IP.")
     except socket.gaierror:
-        # Unresolvable hostnames fail at connection time; metadata/private literals are already blocked
-        pass
+        if not allow_private_dev:
+            raise ValidationException("Outbound URL hostname could not be resolved safely.")
 
     return url.strip()

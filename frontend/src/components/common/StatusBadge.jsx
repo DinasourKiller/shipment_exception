@@ -11,7 +11,7 @@ export default function StatusBadge({ status }) {
     bg = '#FDE8E6';
     color = '#EA341F';
     dot = '#EA341F';
-  } else if (s === 'high' || s === 'delayed' || s === 'at risk' || s === 'investigating' || s === 'disputed' || s === 'requested') {
+  } else if (s === 'high' || s === 'delayed' || s === 'at risk' || s === 'investigating' || s === 'disputed' || s === 'requested' || s === 'awaiting_carrier_response' || s === 'awaiting_carrier_action' || s === 'under_verification') {
     bg = '#FEF3D6';
     color = '#B45309';
     dot = '#F59E0B';
@@ -19,7 +19,7 @@ export default function StatusBadge({ status }) {
     bg = '#EAF7EE';
     color = '#1E8E3E';
     dot = '#10B981';
-  } else if (s === 'in transit' || s === 'dispatched' || s === 'in progress' || s === 'approved') {
+  } else if (s === 'in transit' || s === 'in_transit' || s === 'dispatched' || s === 'in progress' || s === 'in_progress' || s === 'approved' || s === 'solution_proposed' || s === 'action_recommended') {
     bg = '#EBF3FC';
     color = '#1967D2';
     dot = '#2563EB';
@@ -48,7 +48,7 @@ export default function StatusBadge({ status }) {
       }}
     >
       <span style={{ width: 6, height: 6, borderRadius: '50%', background: dot }} />
-      {status}
+      {status?.toString().replace(/_/g, ' ')}
     </span>
   );
 }

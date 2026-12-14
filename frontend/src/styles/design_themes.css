@@ -1,97 +1,129 @@
 /* ==========================================================================
    Per-User Workspace Design Themes
    1. default      -> Executive Minimal SaaS (untouched baseline)
-   2. manga        -> Paper Manga Studio (archival paper + ink borders + halftone)
-   3. liquid_glass -> Frosted Liquid Glass (translucent blur + specular edges)
+   2. manga        -> Editorial Paper Manga Studio (refined archival ink)
+   3. liquid_glass -> Frosted Liquid Glass (luminous depth + specular glass)
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
-   THEME 2: PAPER MANGA STYLE ([data-design="manga"])
+   THEME 2: EDITORIAL PAPER MANGA ([data-design="manga"])
+   Refined archival paper, crisp 1.5px ink borders, clean hierarchy, zero clutter
    -------------------------------------------------------------------------- */
 :root[data-design="manga"] body,
 :root[data-design="manga"] #root,
 :root[data-design="manga"] .app-layout,
 :root[data-design="manga"] .app-main-content {
-  background-color: #FAF7F0 !important;
-  background-image: radial-gradient(rgba(24, 24, 27, 0.085) 1px, transparent 1px) !important;
-  background-size: 14px 14px !important;
+  background-color: #F7F4EC !important;
+  background-image: radial-gradient(rgba(24, 24, 27, 0.045) 1px, transparent 1px) !important;
+  background-size: 16px 16px !important;
   color: #18181B !important;
 }
 
 :root[data-design="manga"] .sidebar,
 :root[data-design="manga"] aside.app-sidebar,
 :root[data-design="manga"] aside {
-  background-color: #FFFDF7 !important;
+  background-color: #FCFBF7 !important;
   background-image: none !important;
-  border-right: 2px solid #18181B !important;
-  box-shadow: 3px 0 0 rgba(24, 24, 27, 0.08) !important;
+  border-right: 1.5px solid #18181B !important;
+  box-shadow: none !important;
 }
 
 :root[data-design="manga"] .header,
 :root[data-design="manga"] header {
-  background-color: #FFFDF7 !important;
+  background-color: #FCFBF7 !important;
   background-image: none !important;
-  border-bottom: 2px solid #18181B !important;
+  border-bottom: 1.5px solid #18181B !important;
+  box-shadow: none !important;
 }
 
 :root[data-design="manga"] .nav-item,
 :root[data-design="manga"] .nav-link,
 :root[data-design="manga"] .sidebar-nav-item {
   border-radius: 6px !important;
-  border: 1.5px solid transparent !important;
+  border: 1px solid transparent !important;
+  transition: background-color 0.15s ease, transform 0.12s ease !important;
+}
+
+:root[data-design="manga"] .nav-item:hover:not(.active),
+:root[data-design="manga"] .nav-link:hover:not(.active),
+:root[data-design="manga"] .sidebar-nav-item:hover:not(.active) {
+  background-color: #EFECE3 !important;
+  border-color: #D4CFC2 !important;
 }
 
 :root[data-design="manga"] .nav-item.active,
 :root[data-design="manga"] .nav-link.active,
 :root[data-design="manga"] .sidebar-nav-item.active {
   background-color: #18181B !important;
-  color: #FAF7F0 !important;
+  color: #FCFBF7 !important;
   border: 1.5px solid #18181B !important;
-  box-shadow: 3px 3px 0 #FACC15 !important;
+  box-shadow: 2px 2px 0 #94A3B8 !important;
 }
 
+/* Top-level cards & panels get signature editorial ink framing */
 :root[data-design="manga"] .panel,
 :root[data-design="manga"] .kpi-card,
 :root[data-design="manga"] .app-main-content > .view-transition-wrap > div > div[style*="background: #FFFFFF"],
-:root[data-design="manga"] .app-main-content > .view-transition-wrap > div > div[style*="background: rgb(255, 255, 255)"],
-:root[data-design="manga"] .app-main-content div[style*="border: 1px solid rgb(226, 232, 240)"],
-:root[data-design="manga"] .app-main-content div[style*="border: 1px solid #E2E8F0"] {
-  background-color: #FFFDF7 !important;
-  border: 2px solid #18181B !important;
+:root[data-design="manga"] .app-main-content > .view-transition-wrap > div > div[style*="background: rgb(255, 255, 255)"] {
+  background-color: #FCFBF7 !important;
+  border: 1.5px solid #18181B !important;
   border-radius: 8px !important;
-  box-shadow: 4px 4px 0 #18181B !important;
+  box-shadow: 3px 3px 0 rgba(24, 24, 27, 0.88) !important;
+}
+
+/* Nested cards inside panels use clean hairline borders so they never double-shadow */
+:root[data-design="manga"] .panel div[style*="border: 1px solid"],
+:root[data-design="manga"] .app-main-content > .view-transition-wrap > div > div div[style*="border: 1px solid #E2E8F0"],
+:root[data-design="manga"] .app-main-content > .view-transition-wrap > div > div div[style*="border: 1px solid rgb(226, 232, 240)"] {
+  background-color: #FFFFFF !important;
+  border: 1px solid #27272A !important;
+  border-radius: 6px !important;
+  box-shadow: 1.5px 1.5px 0 rgba(24, 24, 27, 0.16) !important;
 }
 
 :root[data-design="manga"] .modal-content,
 :root[data-design="manga"] [role="dialog"] {
-  background-color: #FFFDF7 !important;
-  border: 2.5px solid #18181B !important;
+  background-color: #FCFBF7 !important;
+  border: 2px solid #18181B !important;
   border-radius: 10px !important;
-  box-shadow: 7px 7px 0 #18181B !important;
+  box-shadow: 6px 6px 0 #18181B !important;
 }
 
 :root[data-design="manga"] table {
   border: 1.5px solid #18181B !important;
-  background-color: #FFFDF7 !important;
+  border-radius: 6px !important;
+  background-color: #FCFBF7 !important;
 }
 
 :root[data-design="manga"] thead tr {
-  background-color: #F4EFE2 !important;
-  border-bottom: 2px solid #18181B !important;
+  background-color: #EFECE3 !important;
+  border-bottom: 1.5px solid #18181B !important;
   color: #18181B !important;
 }
 
 :root[data-design="manga"] tbody tr {
-  border-bottom: 1px solid #D4CFC2 !important;
+  border-bottom: 1px solid #E2DDD0 !important;
+}
+
+:root[data-design="manga"] tbody tr:hover {
+  background-color: #F5F2E9 !important;
 }
 
 :root[data-design="manga"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 :root[data-design="manga"] select,
 :root[data-design="manga"] textarea {
   background-color: #FFFFFF !important;
-  border: 1.5px solid #18181B !important;
+  border: 1.5px solid #27272A !important;
   border-radius: 6px !important;
   color: #18181B !important;
+}
+
+:root[data-design="manga"] input:focus:not([type="checkbox"]):not([type="radio"]),
+:root[data-design="manga"] select:focus,
+:root[data-design="manga"] textarea:focus {
+  outline: none !important;
+  border-color: #18181B !important;
+  box-shadow: 2px 2px 0 #18181B !important;
 }
 
 :root[data-design="manga"] button:not([style*="background: none"]):not([style*="background: transparent"]) {
@@ -100,22 +132,30 @@
 }
 
 :root[data-design="manga"] button:hover:not(:disabled):not([style*="background: none"]):not([style*="background: transparent"]) {
+  transform: translate(-1px, -1px) !important;
   box-shadow: 2px 2px 0 #18181B !important;
+}
+
+:root[data-design="manga"] button:active:not(:disabled):not([style*="background: none"]):not([style*="background: transparent"]) {
+  transform: translate(1px, 1px) !important;
+  box-shadow: none !important;
 }
 
 /* --------------------------------------------------------------------------
    THEME 3: FROSTED LIQUID GLASS ([data-design="liquid_glass"])
+   Luminous atmospheric backdrop + translucent frosted panels + specular rim
    -------------------------------------------------------------------------- */
 :root[data-design="liquid_glass"] body,
 :root[data-design="liquid_glass"] #root,
 :root[data-design="liquid_glass"] .app-layout,
 :root[data-design="liquid_glass"] .app-main-content {
-  background-color: #EDF3FF !important;
+  background-color: #DDE8FA !important;
   background-image:
-    radial-gradient(at 12% 18%, rgba(147, 197, 253, 0.55) 0px, transparent 50%),
-    radial-gradient(at 88% 15%, rgba(196, 181, 253, 0.45) 0px, transparent 48%),
-    radial-gradient(at 55% 88%, rgba(153, 246, 228, 0.48) 0px, transparent 52%),
-    linear-gradient(135deg, #EEF4FF 0%, #F7FAFF 52%, #ECFEFF 100%) !important;
+    radial-gradient(at 8% 12%, rgba(96, 165, 250, 0.42) 0px, transparent 48%),
+    radial-gradient(at 92% 14%, rgba(167, 139, 250, 0.36) 0px, transparent 46%),
+    radial-gradient(at 78% 88%, rgba(45, 212, 191, 0.32) 0px, transparent 50%),
+    radial-gradient(at 18% 85%, rgba(147, 197, 253, 0.36) 0px, transparent 50%),
+    linear-gradient(135deg, #DCE7FA 0%, #EBF2FF 48%, #DFF7F6 100%) !important;
   background-attachment: fixed !important;
   color: #0F172A !important;
 }
@@ -123,61 +163,116 @@
 :root[data-design="liquid_glass"] .sidebar,
 :root[data-design="liquid_glass"] aside.app-sidebar,
 :root[data-design="liquid_glass"] aside {
-  background: rgba(255, 255, 255, 0.56) !important;
-  backdrop-filter: blur(22px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+  background: rgba(255, 255, 255, 0.52) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.78) !important;
-  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.05) !important;
+  box-shadow: 4px 0 28px rgba(15, 23, 42, 0.06), inset -1px 0 0 rgba(255, 255, 255, 0.5) !important;
 }
 
 :root[data-design="liquid_glass"] .header,
 :root[data-design="liquid_glass"] header {
-  background: rgba(255, 255, 255, 0.58) !important;
-  backdrop-filter: blur(22px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.8) !important;
+  background: rgba(255, 255, 255, 0.54) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.82) !important;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04) !important;
+}
+
+:root[data-design="liquid_glass"] .nav-item,
+:root[data-design="liquid_glass"] .nav-link,
+:root[data-design="liquid_glass"] .sidebar-nav-item {
+  border-radius: 10px !important;
+  transition: background 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+:root[data-design="liquid_glass"] .nav-item:hover:not(.active),
+:root[data-design="liquid_glass"] .nav-link:hover:not(.active),
+:root[data-design="liquid_glass"] .sidebar-nav-item:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.55) !important;
 }
 
 :root[data-design="liquid_glass"] .nav-item.active,
 :root[data-design="liquid_glass"] .nav-link.active,
 :root[data-design="liquid_glass"] .sidebar-nav-item.active {
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.85)) !important;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.88), rgba(30, 58, 138, 0.86)) !important;
   color: #FFFFFF !important;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  box-shadow: 0 8px 20px rgba(30, 58, 138, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
 }
 
+/* Primary glass panels with specular top rim */
 :root[data-design="liquid_glass"] .panel,
 :root[data-design="liquid_glass"] .kpi-card,
 :root[data-design="liquid_glass"] .app-main-content > .view-transition-wrap > div > div[style*="background: #FFFFFF"],
-:root[data-design="liquid_glass"] .app-main-content > .view-transition-wrap > div > div[style*="background: rgb(255, 255, 255)"],
-:root[data-design="liquid_glass"] .app-main-content div[style*="border: 1px solid rgb(226, 232, 240)"],
-:root[data-design="liquid_glass"] .app-main-content div[style*="border: 1px solid #E2E8F0"] {
-  background: rgba(255, 255, 255, 0.62) !important;
-  backdrop-filter: blur(20px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+:root[data-design="liquid_glass"] .app-main-content > .view-transition-wrap > div > div[style*="background: rgb(255, 255, 255)"] {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0.46)) !important;
+  backdrop-filter: blur(22px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(175%) !important;
   border: 1px solid rgba(255, 255, 255, 0.82) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 10px 30px rgba(15, 23, 42, 0.07),
+    inset 0 1px 1px rgba(255, 255, 255, 0.92) !important;
+}
+
+/* Nested cards inside glass panels: subtle translucent tint without heavy bubble shadows */
+:root[data-design="liquid_glass"] .panel div[style*="border: 1px solid"],
+:root[data-design="liquid_glass"] .app-main-content > .view-transition-wrap > div > div div[style*="border: 1px solid #E2E8F0"],
+:root[data-design="liquid_glass"] .app-main-content > .view-transition-wrap > div > div div[style*="border: 1px solid rgb(226, 232, 240)"] {
+  background: rgba(255, 255, 255, 0.56) !important;
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
 }
 
 :root[data-design="liquid_glass"] .modal-content,
 :root[data-design="liquid_glass"] [role="dialog"] {
-  background: rgba(255, 255, 255, 0.78) !important;
-  backdrop-filter: blur(26px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(175%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.9) !important;
-  border-radius: 22px !important;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.84), rgba(248, 250, 252, 0.74)) !important;
+  backdrop-filter: blur(28px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.96) !important;
+}
+
+:root[data-design="liquid_glass"] table {
+  background: rgba(255, 255, 255, 0.42) !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
 }
 
 :root[data-design="liquid_glass"] thead tr {
-  background: rgba(255, 255, 255, 0.55) !important;
+  background: rgba(255, 255, 255, 0.65) !important;
+  border-bottom: 1px solid rgba(203, 213, 225, 0.65) !important;
+}
+
+:root[data-design="liquid_glass"] tbody tr:hover {
+  background: rgba(255, 255, 255, 0.52) !important;
 }
 
 :root[data-design="liquid_glass"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 :root[data-design="liquid_glass"] select,
 :root[data-design="liquid_glass"] textarea {
-  background: rgba(255, 255, 255, 0.72) !important;
-  border: 1px solid rgba(203, 213, 225, 0.8) !important;
+  background: rgba(255, 255, 255, 0.76) !important;
+  border: 1px solid rgba(203, 213, 225, 0.85) !important;
+  border-radius: 10px !important;
   backdrop-filter: blur(10px) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+:root[data-design="liquid_glass"] input:focus:not([type="checkbox"]):not([type="radio"]),
+:root[data-design="liquid_glass"] select:focus,
+:root[data-design="liquid_glass"] textarea:focus {
+  outline: none !important;
+  border-color: rgba(37, 99, 235, 0.65) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
+}
+
+:root[data-design="liquid_glass"] button:not([style*="background: none"]):not([style*="background: transparent"]) {
+  border-radius: 10px !important;
+  transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+:root[data-design="liquid_glass"] button:hover:not(:disabled):not([style*="background: none"]):not([style*="background: transparent"]) {
+  transform: translateY(-1px) !important;
 }

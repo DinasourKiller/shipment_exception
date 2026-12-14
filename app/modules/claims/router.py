@@ -96,11 +96,15 @@ async def auto_create_claim_from_exception(
     summary="Get executive claims and recovery KPI totals",
 )
 async def get_claims_summary(
+    session: AsyncSession = Depends(get_db_session),
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier")),
 ) -> ApiResponse[ClaimsSummaryResponse]:
     """Retrieve financial aggregations of total claims filed, disputed amounts, and settled recoveries."""
-    data = await service.get_summary()
+    from app.core.object_auth import get_carrier_identity_tokens, get_user_roles_set, is_global_operator
+    roles = await get_user_roles_set(session, current_user.id, current_user)
+    tokens = None if is_global_operator(roles) else await get_carrier_identity_tokens(session, current_user)
+    data = await service.get_summary(carrier_tokens=tokens)
     return ApiResponse(
         success=True,
         data=data,
@@ -119,16 +123,21 @@ async def list_claims(
     carrier_code: Optional[str] = Query(default=None),
     status: Optional[str] = Query(default=None),
     claim_type: Optional[str] = Query(default=None),
+    session: AsyncSession = Depends(get_db_session),
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier")),
 ) -> ApiResponse[PaginatedClaimsResponse]:
     """Search and filter claims by carrier, status, and classification."""
+    from app.core.object_auth import get_carrier_identity_tokens, get_user_roles_set, is_global_operator
+    roles = await get_user_roles_set(session, current_user.id, current_user)
+    tokens = None if is_global_operator(roles) else await get_carrier_identity_tokens(session, current_user)
     data = await service.list_claims(
         page=page,
         page_size=page_size,
         carrier_code=carrier_code,
         status=status,
         claim_type=claim_type,
+        carrier_tokens=tokens,
     )
     return ApiResponse(
         success=True,
@@ -190,12 +199,16 @@ async def get_claim(
 async def dispute_claim(
     claim_id: uuid.UUID,
     request: ClaimDisputeRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(
         require_roles("System Administrator", "Operations Manager", "Carrier")
     ),
 ) -> ApiResponse[CarrierClaimResponse]:
     """Allow a carrier to challenge claim justification and submit an optional counter-offer amount."""
+    from app.core.object_auth import assert_claim_access
+    existing_claim = await service.get_claim(claim_id)
+    await assert_claim_access(session, current_user, existing_claim)
     user_role = current_user.roles[0].name if current_user.roles else "Carrier"
     data = await service.submit_dispute(
         claim_id=claim_id,

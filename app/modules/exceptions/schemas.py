@@ -88,6 +88,24 @@ class ExceptionResolveRequest(BaseModel):
 
     root_cause: str = Field(..., min_length=3, description="Identified root cause")
     resolution_notes: str = Field(..., min_length=5, description="Steps taken to recover or resolve")
+    evidence_urls: List[str] = Field(default_factory=list, description="Supporting evidence references")
+
+
+class ExceptionRecommendRequest(BaseModel):
+    """Analyst payload to record root cause and recommend corrective action to Carrier."""
+
+    root_cause: str = Field(..., min_length=3, max_length=2000)
+    recommended_action: str = Field(..., min_length=3, max_length=2000)
+    notes: Optional[str] = Field(None, max_length=1000)
+    move_to_awaiting_carrier: bool = True
+
+
+class ExceptionCommentRequest(BaseModel):
+    """Payload to append an investigation note, carrier progress update, or evidence."""
+
+    comment: str = Field(..., min_length=2, max_length=2000)
+    evidence_urls: List[str] = Field(default_factory=list)
+    target_status: Optional[ExceptionStatus] = None
 
 
 class ExceptionCloseRequest(BaseModel):
@@ -104,11 +122,15 @@ class ExceptionAuditLogResponse(BaseModel):
     id: uuid.UUID
     exception_id: uuid.UUID
     actor_id: Optional[uuid.UUID] = None
+    actor_name: Optional[str] = None
+    actor_role: Optional[str] = None
+    carrier_code: Optional[str] = None
     actor: Optional[UserSummarySchema] = None
     action: str
     previous_state: Optional[Dict[str, Any]] = None
     new_state: Optional[Dict[str, Any]] = None
     comment: Optional[str] = None
+    evidence_urls: List[str] = Field(default_factory=list)
     created_at: datetime
 
 
@@ -125,7 +147,13 @@ class ExceptionResponse(BaseModel):
     title: str
     description: str
     root_cause: Optional[str] = None
+    recommended_action: Optional[str] = None
+    ai_analysis_report: Optional[Dict[str, Any]] = None
     resolution_notes: Optional[str] = None
+    resolution_evidence: List[str] = Field(default_factory=list)
+    resolved_by_user_id: Optional[uuid.UUID] = None
+    resolved_by_name: Optional[str] = None
+    resolved_by_role: Optional[str] = None
     assigned_to_user_id: Optional[uuid.UUID] = None
     assigned_to: Optional[UserSummarySchema] = None
     sla_breach_at: Optional[datetime] = None

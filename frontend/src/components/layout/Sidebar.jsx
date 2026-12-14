@@ -3,6 +3,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import Modal from '../common/Modal';
 import api from '../../services/api';
+import transitIqLogo from '../../assets/transitiq-logo.png';
+import transitIqIcon from '../../assets/transitiq-icon.png';
 import {
   LayoutDashboard,
   Package,
@@ -33,6 +35,8 @@ import {
   Bell,
   Settings,
   Database,
+  Plug,
+  Sliders,
   ChevronDown,
   KeyRound,
   Eye,
@@ -285,11 +289,13 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
 
   const configNavItems = isAdminRole
     ? [
-        { id: 'sla_rules', label: 'SLA & Rules', icon: ShieldCheck },
-        { id: 'notifications_config', label: 'Email & Notifications', icon: Mail },
-        { id: 'ai_config', label: 'AI & Approvals', icon: Bot },
-        { id: 'database_config', label: 'Database Config', icon: Database },
-      ]
+      { id: 'sla_rules', label: 'SLA & Rules', icon: ShieldCheck },
+      { id: 'notifications_config', label: 'Email & Notifications', icon: Mail },
+      { id: 'integrations_config', label: 'Integrations & Connectors', icon: Plug },
+      { id: 'operational_rules_config', label: 'Operational Rules', icon: Sliders },
+      { id: 'ai_config', label: 'AI & Approvals', icon: Bot },
+      { id: 'database_config', label: 'Database Config', icon: Database },
+    ]
     : [];
 
   const navItems = getNavItems();
@@ -297,12 +303,19 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
   return (
     <aside className="app-sidebar" style={{ width: isCollapsed ? 68 : 236, minWidth: isCollapsed ? 68 : 236 }}>
       {/* Brand Top Header */}
-      <div className="sidebar-top">
-        <div className="sidebar-brand" onClick={() => onNavigate(user?.defaultRoute || 'dashboard')}>
-          <div className="brand-logo-icon">
-            <Layers size={18} color="#FFFFFF" />
-          </div>
-          {!isCollapsed && <span className="brand-name">BRIDGES</span>}
+      <div className="sidebar-top" style={{ minHeight: isCollapsed ? 64 : 74, padding: isCollapsed ? '10px 8px' : '12px 14px' }}>
+        <div className="sidebar-brand" onClick={() => onNavigate(user?.defaultRoute || 'dashboard')} style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+          <img
+            src={isCollapsed ? transitIqIcon : transitIqLogo}
+            alt="TransitIQ"
+            style={{
+              height: isCollapsed ? 34 : 52,
+              width: 'auto',
+              maxWidth: isCollapsed ? 42 : 178,
+              objectFit: 'contain',
+              display: 'block',
+            }}
+          />
         </div>
         <button className="sidebar-collapse-btn" onClick={onToggleCollapse} title="Toggle Sidebar">
           {isCollapsed ? '→' : '←'}

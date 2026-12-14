@@ -395,7 +395,7 @@ export default function WarRoomView({ onNavigate }) {
       </div>
 
       {/* Main Grid: Live Incident Stream & Consensus Quorum Panel */}
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 20 }}>
         {/* Chat / Multi-Stakeholder Stream */}
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', height: '520px' }}>
           <div className="panel-header">

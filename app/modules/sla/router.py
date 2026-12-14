@@ -7,10 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
+from app.core.file_security import save_isolated_upload, validate_uploaded_file
 from app.core.logging import get_correlation_id
 from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.modules.authentication.models import User
+from app.modules.documents.models import EntityDocument
 from app.modules.sla.models import SLARule
 from app.modules.sla.rag_service import SLARagService, normalize_selected_modes
 from app.modules.sla.schemas import (
@@ -131,9 +133,37 @@ async def extract_sla_via_rag(
         selected_modes=modes,
         carrier_code=carrier_code,
     )
+
+    doc_id_str: Optional[str] = None
+    try:
+        safe_name, ext = validate_uploaded_file(
+            file.filename or "sla_agreement.pdf",
+            content,
+            allowed_extensions=(".pdf", ".docx", ".txt", ".md", ".csv"),
+        )
+        stored_path = save_isolated_upload(content, ext)
+        doc = EntityDocument(
+            entity_type="carrier",
+            entity_id=(carrier_code or "PENDING").strip(),
+            document_type="SLA",
+            original_filename=safe_name,
+            content_type=file.content_type or "application/octet-stream",
+            file_size=len(content),
+            storage_path=str(stored_path),
+            status="Active",
+            uploaded_by_user_id=str(current_user.id),
+            uploaded_by_name=current_user.full_name or current_user.email,
+        )
+        session.add(doc)
+        await session.flush()
+        await session.refresh(doc)
+        doc_id_str = str(doc.id)
+    except Exception:
+        doc_id_str = None
+
     return ApiResponse(
         success=True,
-        data=SLARagExtractResponse(**result),
+        data=SLARagExtractResponse(**result, document_id=doc_id_str),
         message=f"Extracted {len(result['rules'])} SLA condition(s) scoped to {', '.join(modes)}.",
         correlation_id=get_correlation_id(),
     )
@@ -222,7 +252,7 @@ async def batch_create_sla_rules(
     "",
     response_model=ApiResponse[SLARuleResponse],
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permissions("exceptions:manage"))],
+    dependencies=[Depends(require_roles("System Administrator"))],
     summary="Create a new SLA policy rule",
     description="Creates a new SLA threshold and penalty configuration record in PostgreSQL.",
 )
@@ -276,7 +306,7 @@ async def create_sla_rule(
     "/{rule_id}",
     response_model=ApiResponse[SLARuleResponse],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_permissions("exceptions:manage"))],
+    dependencies=[Depends(require_roles("System Administrator"))],
     summary="Update an existing SLA policy rule",
 )
 async def update_sla_rule(
@@ -305,7 +335,7 @@ async def update_sla_rule(
     "/{rule_id}",
     response_model=ApiResponse[dict],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_permissions("exceptions:manage"))],
+    dependencies=[Depends(require_roles("System Administrator"))],
     summary="Delete an SLA policy rule",
 )
 async def delete_sla_rule(

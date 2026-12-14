@@ -14,6 +14,7 @@ export default function CarrierSlaRagBuilder({
   onChangeRules,
   docName = '',
   onChangeDocName,
+  onChangeDocId,
   loading = false,
   onDeleteExistingId,
 }) {
@@ -32,6 +33,9 @@ export default function CarrierSlaRagBuilder({
       if (res.ok && res.data?.data) {
         const d = res.data.data;
         onChangeDocName(d.document_name || file.name);
+        if (onChangeDocId && d.document_id) {
+          onChangeDocId(d.document_id);
+        }
         onChangeRules(Array.isArray(d.rules) ? d.rules : []);
         setRagMeta({
           provider: d.provider,
