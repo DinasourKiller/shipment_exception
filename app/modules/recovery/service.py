@@ -341,6 +341,22 @@ class RecoveryService:
             except Exception as email_err:
                 logger.debug("Counter-proposal email skipped: %s", email_err)
 
+        # Close parent exception & notify Driver (issue + solution) and Customer (issue + delay time)
+        if request.target_recipient in ("DRIVER", "BOTH"):
+            try:
+                exc = await self.exception_repo.get_by_id(plan.exception_id)
+                if exc and exc.status != ExceptionStatus.CLOSED.value:
+                    await self.exception_service.accept_solution(
+                        exception_id=exc.id,
+                        comment=f"Carrier solution dispatched to Driver: {request.solution_notes}",
+                        solution_notes=request.solution_notes,
+                        actor_id=actor_id,
+                        actor_name=plan.carrier_name,
+                        actor_role="Carrier",
+                    )
+            except Exception as close_err:
+                logger.warning("Failed to close exception after dispatching solution to driver: %s", close_err)
+
         try:
             from app.modules.audit.service import AuditService
             await AuditService(self.session).record_event(
@@ -621,6 +637,61 @@ class RecoveryService:
             new_state={"status": plan.status, "preferred_strategy": request.preferred_strategy},
             comment=plan.carrier_notes,
         )
+
+        # Transition parent exception to UNDER_ANALYSIS, archive previous AI analysis, and notify Control Tower Analyst
+        try:
+            from app.modules.exceptions.models import ExceptionAction, ExceptionStatus
+            from app.modules.notifications.models import Notification
+            exc = await self.exception_repo.get_by_id(plan.exception_id)
+            if exc and exc.status not in {ExceptionStatus.RESOLVED.value, ExceptionStatus.CLOSED.value}:
+                prev_exc_status = exc.status
+                ex_meta = dict(exc.metadata_payload or {})
+                prev_list = list(ex_meta.get("previous_analyses") or [])
+                if exc.ai_analysis_report and not any(
+                    p.get("generated_at") == exc.ai_analysis_report.get("generated_at") for p in prev_list
+                ):
+                    prev_list.append(
+                        {
+                            "generated_at": exc.ai_analysis_report.get("generated_at"),
+                            "primary_strategy": exc.ai_analysis_report.get("primary_strategy"),
+                            "primary_summary": exc.ai_analysis_report.get("primary_summary"),
+                            "root_cause": exc.ai_analysis_report.get("root_cause"),
+                            "estimated_cost_usd": exc.ai_analysis_report.get("estimated_cost_usd"),
+                            "carrier_expectation": request.reason,
+                        }
+                    )
+                    ex_meta["previous_analyses"] = prev_list[-10:]
+                ex_meta["carrier_alternative_reason"] = request.reason
+                ex_meta["carrier_reopen_expectation"] = request.reason
+                exc.metadata_payload = ex_meta
+                exc.status = ExceptionStatus.UNDER_ANALYSIS.value
+                await self.exception_repo.update(exc)
+                await self.exception_repo.add_audit_log(
+                    exception_id=exc.id,
+                    action=ExceptionAction.STATUS_CHANGED.value,
+                    actor_id=actor_id,
+                    previous_state={"status": prev_exc_status},
+                    new_state={"status": exc.status, "carrier_alternative_reason": request.reason},
+                    comment=f"Carrier requested alternative solution: {request.reason}",
+                )
+                shp_ref = (
+                    getattr(exc.shipment, "tracking_number", None)
+                    or getattr(exc.shipment, "external_reference", None)
+                    or str(exc.shipment_id)[:8]
+                )
+                self.session.add(
+                    Notification(
+                        title=f"Alternative Solution Requested — {shp_ref}",
+                        message=f"Carrier ({plan.carrier_name}) requested re-analysis: {request.reason}",
+                        priority="HIGH",
+                        channel="IN_APP",
+                        entity_type="EXCEPTION",
+                        entity_id=exc.id,
+                        status="SENT",
+                    )
+                )
+        except Exception as alt_err:
+            logger.warning("Failed to notify CTA on carrier alternative request: %s", alt_err)
 
         try:
             from app.modules.audit.service import AuditService
@@ -1035,6 +1106,59 @@ class RecoveryService:
             new_state={"status": plan.status},
             comment=reason or "Recovery plan cancelled by operator.",
         )
+        return plan
+
+    async def fail_plan(
+        self,
+        plan_id: uuid.UUID,
+        reason: str,
+        actual_cost_usd: Optional[float] = None,
+        actor_id: Optional[uuid.UUID] = None,
+    ) -> RecoveryPlan:
+        """Record a failed recovery attempt, preserving history and returning exception to UNDER_ANALYSIS."""
+        if not reason or not reason.strip():
+            raise ValidationException("A failure reason is required.")
+        plan = await self.get_plan(plan_id)
+        old_status = plan.status
+        plan.status = RecoveryStatus.FAILED.value
+        plan.failure_reason = reason.strip()
+        if actual_cost_usd is not None:
+            plan.actual_cost_usd = float(actual_cost_usd)
+        plan.completed_at = datetime.now(timezone.utc)
+
+        await self.recovery_repo.update(plan)
+        await self.recovery_repo.add_audit_log(
+            recovery_plan_id=plan.id,
+            action="FAILED",
+            actor_id=actor_id,
+            previous_state={"status": old_status},
+            new_state={
+                "status": plan.status,
+                "failure_reason": plan.failure_reason,
+                "actual_cost_usd": plan.actual_cost_usd,
+            },
+            comment=f"Recovery attempt failed: {reason.strip()}",
+        )
+
+        # Return parent exception to UNDER_ANALYSIS so an alternate plan can be created on the same exception
+        try:
+            from app.modules.exceptions.models import ExceptionAction, ExceptionStatus
+            exc = await self.exception_repo.get_by_id(plan.exception_id)
+            if exc and exc.status not in {ExceptionStatus.RESOLVED.value, ExceptionStatus.CLOSED.value}:
+                prev_exc_status = exc.status
+                exc.status = ExceptionStatus.UNDER_ANALYSIS.value
+                await self.exception_repo.update(exc)
+                await self.exception_repo.add_audit_log(
+                    exception_id=exc.id,
+                    action=ExceptionAction.STATUS_CHANGED.value,
+                    actor_id=actor_id,
+                    previous_state={"status": prev_exc_status},
+                    new_state={"status": exc.status, "failed_plan_id": str(plan.id)},
+                    comment=f"Recovery plan {plan.id} failed ({reason.strip()}); exception returned to UNDER_ANALYSIS.",
+                )
+        except Exception as exc_err:
+            logger.warning("Failed to return exception to UNDER_ANALYSIS after plan failure: %s", exc_err)
+
         return plan
 
     async def get_plan(self, plan_id: uuid.UUID) -> RecoveryPlan:

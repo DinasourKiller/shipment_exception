@@ -97,7 +97,7 @@ function getAllowedViewsForRole(roleName) {
   if (r.includes('analyst') || r.includes('control tower')) {
     return new Set([
       'analyst_dashboard', 'analyst_shipments', 'analyst_queue',
-      'analyst_recoveries', 'analyst_history', 'analyst_planning',
+      'analyst_history', 'analyst_planning',
       'analyst_tracking', 'analyst_carriers', 'analyst_investigation',
       'analyst_war_room', 'analyst_onboarding', 'analyst_events',
       'investigation', 'war_room', 'delivery',

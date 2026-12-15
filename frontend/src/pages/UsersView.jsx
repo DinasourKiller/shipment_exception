@@ -75,10 +75,20 @@ export default function UsersView() {
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const res = await api.getUsers({ page_size: 100 });
-      if (res.ok && res.data) {
-        const rawItems = res.data.items || res.data.data?.items || res.data.data || [];
-        const nonCarrierUsers = rawItems.filter((u) => {
+      let allItems = [];
+      let page = 1;
+      let totalPages = 1;
+      do {
+        const res = await api.getUsers({ page, page_size: 100 });
+        if (!res.ok || !res.data) break;
+        const pageItems = res.data.items || res.data.data?.items || res.data.data || [];
+        allItems = allItems.concat(pageItems);
+        totalPages = res.data.total_pages || res.data.data?.total_pages || 1;
+        page += 1;
+      } while (page <= totalPages && page <= 10);
+
+      if (allItems.length > 0) {
+        const nonCarrierUsers = allItems.filter((u) => {
           const roleNames = Array.isArray(u.roles)
             ? u.roles.map((r) => String(typeof r === 'object' ? r.name : r).toLowerCase())
             : [String(u.role || '').toLowerCase()];
@@ -90,9 +100,9 @@ export default function UsersView() {
               id: u.id,
               name: u.full_name || `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email?.split('@')[0] || 'User',
               email: u.email,
-              role: Array.isArray(u.roles)
+              role: (Array.isArray(u.roles) && u.roles.length > 0
                 ? u.roles.map((r) => (typeof r === 'object' ? r.name : r)).join(', ')
-                : u.role || 'Enterprise User',
+                : u.role) || 'Unassigned',
               status: u.is_active ? 'active' : 'inactive',
               createdAt: createdDate,
               createdAtTimestamp: createdDate.getTime(),
@@ -105,7 +115,7 @@ export default function UsersView() {
                     minute: '2-digit',
                     hour12: true,
                   })
-                : 'Initial Seed',
+                : '—',
               raw: u,
             };
           });

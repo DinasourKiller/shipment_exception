@@ -212,6 +212,7 @@ async def batch_create_sla_rules(
         ).scalar_one_or_none()
         if existing:
             code = f"{code[:55]}-{uuid.uuid4().hex[:6].upper()}"
+        is_rag_draft = bool(item.rag_extracted) and (item.approval_status or "").upper() != "APPROVED"
         rule = SLARule(
             rule_code=code,
             name=item.name,
@@ -233,7 +234,11 @@ async def batch_create_sla_rules(
             description=item.description,
             source_document=item.source_document,
             rag_extracted=item.rag_extracted,
-            is_active=item.is_active,
+            contractual_currency=(item.contractual_currency or "USD").upper(),
+            applicable_countries=item.applicable_countries or [],
+            version=item.version or 1,
+            approval_status="DRAFT" if is_rag_draft else (item.approval_status or "APPROVED").upper(),
+            is_active=False if is_rag_draft else item.is_active,
         )
         session.add(rule)
         created.append(rule)
@@ -244,6 +249,41 @@ async def batch_create_sla_rules(
         success=True,
         data=[SLARuleResponse.model_validate(r) for r in created],
         message=f"Saved {len(created)} SLA rule(s) successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{rule_id}/approve",
+    response_model=ApiResponse[SLARuleResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Approve a draft SLA rule (UC-05 human review gate)",
+)
+async def approve_sla_rule(
+    rule_id: uuid.UUID,
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[SLARuleResponse]:
+    from datetime import datetime, timezone
+
+    rule = (
+        await session.execute(select(SLARule).where(SLARule.id == rule_id))
+    ).scalar_one_or_none()
+    if not rule:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"SLA rule '{rule_id}' not found.",
+        )
+    rule.approval_status = "APPROVED"
+    rule.is_active = True
+    rule.approved_by = str(current_user.id)
+    rule.approved_at = datetime.now(timezone.utc)
+    await session.commit()
+    await session.refresh(rule)
+    return ApiResponse(
+        success=True,
+        data=SLARuleResponse.model_validate(rule),
+        message=f"SLA rule '{rule.rule_code}' approved and activated.",
         correlation_id=get_correlation_id(),
     )
 

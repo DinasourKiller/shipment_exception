@@ -6,8 +6,8 @@ and status transitions, protected by granular RBAC permissions.
 
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
-from fastapi import APIRouter, Depends, Query, status
+from typing import Any, Dict, Optional
+from fastapi import APIRouter, Body, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
@@ -324,5 +324,161 @@ async def start_shipment_transit(
         success=True,
         data=ShipmentDetailResponse.model_validate(updated),
         message=f"Shipment '{updated.tracking_number or shipment_id}' is now IN_TRANSIT.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{shipment_id}/assignment-response",
+    response_model=ApiResponse[ShipmentDetailResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Carrier accepts or rejects a shipment assignment",
+)
+async def respond_to_shipment_assignment(
+    shipment_id: uuid.UUID,
+    payload: Dict[str, Any] = Body(...),
+    session: AsyncSession = Depends(get_db_session),
+    service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("Carrier", "System Administrator")),
+) -> ApiResponse[ShipmentDetailResponse]:
+    existing = await service.get_shipment_by_id(shipment_id)
+    await assert_shipment_access(session, current_user, existing)
+    roles = await get_user_roles_set(session, current_user.id)
+    updated = await service.respond_to_assignment(
+        shipment_id=shipment_id,
+        accept=bool(payload.get("accept", True)),
+        reason=payload.get("reason"),
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Carrier",
+    )
+    return ApiResponse(
+        success=True,
+        data=ShipmentDetailResponse.model_validate(updated),
+        message=f"Assignment {'accepted' if payload.get('accept', True) else 'rejected'}.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{shipment_id}/warehouse-prepare",
+    response_model=ApiResponse[ShipmentDetailResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Warehouse Supervisor confirms cargo readiness or flags discrepancy",
+)
+async def confirm_warehouse_prep(
+    shipment_id: uuid.UUID,
+    payload: Dict[str, Any] = Body(default_factory=dict),
+    session: AsyncSession = Depends(get_db_session),
+    service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("Warehouse Supervisor", "System Administrator", "Control Tower Analyst")),
+) -> ApiResponse[ShipmentDetailResponse]:
+    roles = await get_user_roles_set(session, current_user.id)
+    updated = await service.confirm_warehouse_preparation(
+        shipment_id=shipment_id,
+        cargo_available=bool(payload.get("cargo_available", True)),
+        quantity_verified=bool(payload.get("quantity_verified", True)),
+        condition_verified=bool(payload.get("condition_verified", True)),
+        packaging_verified=bool(payload.get("packaging_verified", True)),
+        notes=payload.get("notes"),
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Warehouse Supervisor",
+    )
+    return ApiResponse(
+        success=True,
+        data=ShipmentDetailResponse.model_validate(updated),
+        message=f"Warehouse preparation recorded (status: {updated.status}).",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{shipment_id}/confirm-pickup",
+    response_model=ApiResponse[ShipmentDetailResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Carrier confirms physical pickup completion",
+)
+async def confirm_shipment_pickup(
+    shipment_id: uuid.UUID,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    session: AsyncSession = Depends(get_db_session),
+    service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("Carrier", "System Administrator")),
+) -> ApiResponse[ShipmentDetailResponse]:
+    existing = await service.get_shipment_by_id(shipment_id)
+    await assert_shipment_access(session, current_user, existing)
+    roles = await get_user_roles_set(session, current_user.id)
+    updated = await service.confirm_pickup(
+        shipment_id=shipment_id,
+        notes=(payload or {}).get("notes"),
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Carrier",
+    )
+    return ApiResponse(
+        success=True,
+        data=ShipmentDetailResponse.model_validate(updated),
+        message="Pickup confirmed.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{shipment_id}/confirm-arrival",
+    response_model=ApiResponse[ShipmentDetailResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Carrier confirms destination arrival",
+)
+async def confirm_shipment_arrival(
+    shipment_id: uuid.UUID,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    session: AsyncSession = Depends(get_db_session),
+    service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("Carrier", "System Administrator")),
+) -> ApiResponse[ShipmentDetailResponse]:
+    existing = await service.get_shipment_by_id(shipment_id)
+    await assert_shipment_access(session, current_user, existing)
+    roles = await get_user_roles_set(session, current_user.id)
+    updated = await service.confirm_arrival(
+        shipment_id=shipment_id,
+        notes=(payload or {}).get("notes"),
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Carrier",
+    )
+    return ApiResponse(
+        success=True,
+        data=ShipmentDetailResponse.model_validate(updated),
+        message="Destination arrival confirmed.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{shipment_id}/close",
+    response_model=ApiResponse[ShipmentDetailResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Close a delivered shipment after verifying no open exceptions remain",
+)
+async def close_delivered_shipment(
+    shipment_id: uuid.UUID,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    session: AsyncSession = Depends(get_db_session),
+    service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
+) -> ApiResponse[ShipmentDetailResponse]:
+    roles = await get_user_roles_set(session, current_user.id)
+    updated = await service.close_shipment(
+        shipment_id=shipment_id,
+        notes=(payload or {}).get("notes"),
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Control Tower Analyst",
+    )
+    return ApiResponse(
+        success=True,
+        data=ShipmentDetailResponse.model_validate(updated),
+        message="Shipment formally closed.",
         correlation_id=get_correlation_id(),
     )

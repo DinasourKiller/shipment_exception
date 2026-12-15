@@ -51,7 +51,71 @@ class RecoveryStatus(str, enum.Enum):
     ALTERNATIVE_REQUESTED = "ALTERNATIVE_REQUESTED"
     DISPATCHED = "DISPATCHED"
     COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
     CANCELLED = "CANCELLED"
+
+
+class RecoveryActionItemStatus(str, enum.Enum):
+    """Lifecycle states for individual recovery action tasks."""
+
+    PROPOSED = "PROPOSED"
+    APPROVED = "APPROVED"
+    ASSIGNED = "ASSIGNED"
+    ACCEPTED = "ACCEPTED"
+    IN_PROGRESS = "IN_PROGRESS"
+    COMPLETED = "COMPLETED"
+    VERIFIED = "VERIFIED"
+    FAILED = "FAILED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
+
+
+class RecoveryActionItem(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Independent operational recovery action task under a RecoveryPlan."""
+
+    __tablename__ = "recovery_action_items"
+
+    recovery_plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("recovery_plans.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    exception_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("shipment_exceptions.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    action_description: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(32),
+        default=RecoveryActionItemStatus.PROPOSED.value,
+        index=True,
+        nullable=False,
+    )
+    proposed_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    approved_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    assigned_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    assigned_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    assigned_role: Mapped[str] = mapped_column(String(80), nullable=False, default="Carrier")
+    assigned_organization: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    actual_cost: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
+    supporting_evidence: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    failure_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    execution_outcome: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    verification_status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
 
 
 class RecoveryAction(str, enum.Enum):
@@ -69,6 +133,7 @@ class RecoveryAction(str, enum.Enum):
     LOW_SEVERITY_AUTO_DISPATCHED = "LOW_SEVERITY_AUTO_DISPATCHED"
     DISPATCHED = "DISPATCHED"
     COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
     CANCELLED = "CANCELLED"
     COMMENT_ADDED = "COMMENT_ADDED"
 
@@ -164,6 +229,16 @@ class RecoveryPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         String(500),
         nullable=True,
         comment="Reason recorded if carrier rejected the recovery request",
+    )
+    actual_cost_usd: Mapped[Optional[float]] = mapped_column(
+        Float,
+        nullable=True,
+        comment="Actual incurred cost recorded after execution or failed attempt",
+    )
+    failure_reason: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Recorded failure reason if recovery execution failed",
     )
 
     # User Tracking
@@ -283,3 +358,19 @@ class RecoveryAuditLog(Base, UUIDPrimaryKeyMixin):
         foreign_keys=[actor_id],
         lazy="selectin",
     )
+
+
+async def ensure_recovery_schema(engine: Any) -> None:
+    """Idempotently ensure actual_cost_usd and failure_reason exist on recovery_plans."""
+    from sqlalchemy import text
+    stmts = [
+        "ALTER TABLE recovery_plans ADD COLUMN IF NOT EXISTS actual_cost_usd DOUBLE PRECISION",
+        "ALTER TABLE recovery_plans ADD COLUMN IF NOT EXISTS failure_reason TEXT",
+    ]
+    async with engine.begin() as conn:
+        await conn.run_sync(lambda sync_conn: RecoveryActionItem.__table__.create(sync_conn, checkfirst=True))
+        for sql in stmts:
+            try:
+                await conn.execute(text(sql))
+            except Exception:
+                pass

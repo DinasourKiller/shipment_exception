@@ -45,6 +45,11 @@ class UserResponse(BaseModel):
     created_at: datetime = Field(..., description="Account creation timestamp")
     roles: List[str] = Field(default_factory=list, description="Assigned role names")
     ui_design_theme: str = Field(default="default", description="Per-user UI design preference")
+    preferred_country: Optional[str] = Field(default="US", description="ISO 3166-1 alpha-2 country code")
+    preferred_currency: Optional[str] = Field(default="USD", description="ISO 4217 display currency code")
+    preferred_timezone: Optional[str] = Field(default="UTC", description="IANA timezone string")
+    preferred_locale: Optional[str] = Field(default="en-US", description="BCP 47 locale tag")
+    unit_system: Optional[str] = Field(default="METRIC", description="METRIC or IMPERIAL")
 
 
 class UpdateDesignThemeRequest(BaseModel):
@@ -53,6 +58,18 @@ class UpdateDesignThemeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ui_design_theme: Literal["default", "manga", "liquid_glass"]
+
+
+class UpdateRegionalPreferencesRequest(BaseModel):
+    """Per-user regional display preferences (never modifies authorization permissions)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    preferred_country: Optional[str] = Field(default=None, min_length=2, max_length=2)
+    preferred_currency: Optional[str] = Field(default=None, min_length=3, max_length=3)
+    preferred_timezone: Optional[str] = Field(default=None, min_length=2, max_length=64)
+    preferred_locale: Optional[str] = Field(default=None, min_length=2, max_length=20)
+    unit_system: Optional[Literal["METRIC", "IMPERIAL"]] = None
 
 
 class ChangePasswordRequest(BaseModel):

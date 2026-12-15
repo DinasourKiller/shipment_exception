@@ -58,19 +58,16 @@ def test_websocket_invalid_token_rejected(client):
     assert exc_info.value.code == 1008
 
 
-def test_websocket_connection_and_handshake(client):
+def test_websocket_connection_and_handshake(client, realtime_test_user):
     """Authenticated client receives initial CONNECTED frame and can ping/pong."""
-    token = create_access_token(
-        user_id=uuid.uuid4(),
-        email="operator@test.local",
-        roles=["Control Tower Analyst"],
-    )
+    token = realtime_test_user["token"]
+    expected_email = realtime_test_user["user"].email
 
     with client.websocket_connect(f"/api/v1/ws/stream?token={token}") as websocket:
         # 1. Receive initial welcome frame
         connected_frame = websocket.receive_json()
         assert connected_frame["event_type"] == "CONNECTED"
-        assert connected_frame["payload"]["user"] == "operator@test.local"
+        assert connected_frame["payload"]["user"] == expected_email
         assert "alerts:all" in connected_frame["payload"]["subscribed_channels"]
 
         # 2. Ping-pong handshake
@@ -80,24 +77,25 @@ def test_websocket_connection_and_handshake(client):
         assert pong_frame["payload"]["client_timestamp"] == "2026-11-20T12:00:00Z"
 
 
-def test_websocket_channel_subscription(client):
+def test_websocket_channel_subscription(client, realtime_test_user):
     """Client can subscribe to topic-specific channels and receive confirmation."""
-    token = create_access_token(
-        user_id=uuid.uuid4(),
-        email="auditor@test.local",
-        roles=["Compliance Auditor"],
-    )
+    token = realtime_test_user["token"]
 
     with client.websocket_connect(f"/api/v1/ws/stream?token={token}") as websocket:
         # Drain initial welcome
         _ = websocket.receive_json()
 
-        # Subscribe to custom shipment room
-        custom_topic = "telemetry:SHP-9999"
+        # Subscribe to authorized global telemetry channel
+        custom_topic = "telemetry:all"
         websocket.send_json({"action": "subscribe", "channel": custom_topic})
         sub_frame = websocket.receive_json()
         assert sub_frame["event_type"] == "SUBSCRIPTION_CONFIRMED"
         assert sub_frame["channel"] == custom_topic
+
+        # Unverified non-UUID shipment channel must be denied
+        websocket.send_json({"action": "subscribe", "channel": "telemetry:SHP-9999"})
+        denied_frame = websocket.receive_json()
+        assert denied_frame["event_type"] == "SUBSCRIPTION_DENIED"
 
 
 @pytest.mark.asyncio

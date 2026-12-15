@@ -207,14 +207,42 @@ async def test_exception_status_transition_state_machine(exceptions_test_setup):
         assert patch_res.status_code == 200
         assert patch_res.json()["data"]["status"] == "RESOLVING"
 
-        # 3. Resolve via resolve endpoint
-        res_resp = await client.post(
+        # 3. Analyst and Admin cannot resolve directly before Carrier execution
+        analyst_res_resp = await client.post(
             f"/api/v1/exceptions/{exc_id}/resolve",
             json={
                 "root_cause": "Weather conditions - dense morning fog",
                 "resolution_notes": "Weather cleared; estimated arrival updated.",
             },
             headers=env["analyst_headers"],
+        )
+        assert analyst_res_resp.status_code == 403
+
+        admin_blocked_resp = await client.post(
+            f"/api/v1/exceptions/{exc_id}/resolve",
+            json={
+                "root_cause": "Weather conditions - dense morning fog",
+                "resolution_notes": "Weather cleared; estimated arrival updated.",
+            },
+            headers=env["admin_headers"],
+        )
+        assert admin_blocked_resp.status_code == 403
+
+        # Move to IN_PROGRESS (Carrier execution) before resolution
+        prog_res = await client.patch(
+            f"/api/v1/exceptions/{exc_id}/status",
+            json={"status": "IN_PROGRESS", "comment": "Carrier executing weather detour"},
+            headers=env["admin_headers"],
+        )
+        assert prog_res.status_code == 200
+
+        res_resp = await client.post(
+            f"/api/v1/exceptions/{exc_id}/resolve",
+            json={
+                "root_cause": "Weather conditions - dense morning fog",
+                "resolution_notes": "Weather cleared; estimated arrival updated.",
+            },
+            headers=env["admin_headers"],
         )
         assert res_resp.status_code == 200
         assert res_resp.json()["data"]["status"] == "RESOLVED"
@@ -367,12 +395,12 @@ async def test_exceptions_rbac_permissions(exceptions_test_setup):
         )
         assert carrier_create.status_code == 403
 
-        # Carrier lacks exceptions:read (must return 403)
+        # Carrier has scoped exceptions:read (returns 200 with own-carrier filtering)
         carrier_list = await client.get(
             "/api/v1/exceptions",
             headers=env["carrier_headers"],
         )
-        assert carrier_list.status_code == 403
+        assert carrier_list.status_code == 200
 
         # Customer Service has exceptions:read but lacks exceptions:close (must return 403)
         cs_close = await client.post(

@@ -1320,20 +1320,29 @@ html[data-theme="midnight"] .suggestions-footer {
 
 @media (max-width: 1024px) {
   .app-sidebar {
-    width: 68px;
-    min-width: 68px;
+    width: 64px !important;
+    min-width: 64px !important;
   }
 
   .app-sidebar .sidebar-brand,
   .app-sidebar .sidebar-nav-label,
   .app-sidebar .sidebar-section-label,
-  .app-sidebar .sidebar-user-meta {
-    display: none;
+  .app-sidebar .sidebar-user-meta,
+  .app-sidebar .nav-group-label,
+  .app-sidebar .nav-item-text,
+  .app-sidebar .nav-badge,
+  .app-sidebar .sidebar-footer-text {
+    display: none !important;
   }
 
   .app-sidebar .sidebar-top {
-    justify-content: center;
-    padding: 0;
+    justify-content: center !important;
+    padding: 0 !important;
+  }
+
+  .app-sidebar .nav-item {
+    justify-content: center !important;
+    padding: 10px 0 !important;
   }
 
   .app-topbar {
@@ -1363,7 +1372,7 @@ html[data-theme="midnight"] .suggestions-footer {
     font-size: 15px;
   }
 
-  .view-transition-wrap > div {
+  .view-transition-wrap>div {
     padding: 12px !important;
   }
 

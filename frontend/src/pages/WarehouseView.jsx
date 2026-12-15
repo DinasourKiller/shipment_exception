@@ -208,8 +208,22 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
     setVerifyModalOpen(true);
   };
 
-  const handleConfirmReadiness = () => {
+  const handleConfirmReadiness = async () => {
     if (!verifyingItem) return;
+
+    if (verifyingItem.id && String(verifyingItem.id).includes('-')) {
+      try {
+        await api.confirmWarehousePrep(verifyingItem.id, {
+          cargo_available: true,
+          quantity_verified: true,
+          condition_verified: true,
+          packaging_verified: true,
+          notes: 'Loading readiness verified via Warehouse Operations UI.',
+        });
+      } catch {
+        // Non-blocking fallback for non-UUID items
+      }
+    }
 
     const newEntry = {
       id: `ACT-${Date.now().toString().slice(-4)}`,

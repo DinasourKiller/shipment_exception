@@ -1,0 +1,1 @@
+function e(e,t=`USD`,n=void 0){if(e==null||Number.isNaN(Number(e)))return`N/A`;let r=(t||`USD`).toUpperCase();try{return new Intl.NumberFormat(n||void 0,{style:`currency`,currency:r,maximumFractionDigits:r===`JPY`||r===`KRW`?0:2}).format(Number(e))}catch{return`${r} ${Number(e).toLocaleString()}`}}export{e as t};

@@ -5,7 +5,7 @@ driver/vehicle dispatching, and resolution tracking with granular RBAC permissio
 """
 
 import uuid
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +18,7 @@ from app.core.object_auth import (
     get_user_roles_set,
     is_global_operator,
 )
-from app.core.permissions import require_permissions
+from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.modules.authentication.models import User
 from app.modules.recovery.schemas import (
@@ -367,5 +367,245 @@ async def list_recovery_plans(
         success=True,
         data=result,
         message=f"Retrieved {len(result.items)} recovery plans.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{plan_id}/fail",
+    response_model=ApiResponse[RecoveryPlanResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Record failed recovery execution attempt",
+)
+async def fail_recovery_plan(
+    plan_id: uuid.UUID,
+    payload: Dict[str, Any],
+    session: AsyncSession = Depends(get_db_session),
+    service: RecoveryService = Depends(get_recovery_service),
+    current_user: User = Depends(require_roles("Carrier", "Control Tower Analyst", "System Administrator")),
+) -> ApiResponse[RecoveryPlanResponse]:
+    existing_plan = await service.get_plan(plan_id)
+    if existing_plan.exception and existing_plan.exception.shipment:
+        await assert_shipment_access(session, current_user, existing_plan.exception.shipment)
+    plan = await service.fail_plan(
+        plan_id=plan_id,
+        reason=str(payload.get("reason") or payload.get("failure_reason") or ""),
+        actual_cost_usd=payload.get("actual_cost_usd"),
+        actor_id=current_user.id,
+    )
+    return ApiResponse(
+        success=True,
+        data=RecoveryPlanResponse.model_validate(plan),
+        message="Recovery failure recorded; exception returned to UNDER_ANALYSIS for alternate plan.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+ACTION_ITEM_TRANSITIONS = {
+    "PROPOSED": {"APPROVED", "ASSIGNED", "REJECTED", "CANCELLED"},
+    "APPROVED": {"ASSIGNED", "ACCEPTED", "REJECTED", "CANCELLED"},
+    "ASSIGNED": {"ACCEPTED", "IN_PROGRESS", "REJECTED", "CANCELLED", "EXPIRED"},
+    "ACCEPTED": {"IN_PROGRESS", "COMPLETED", "FAILED", "CANCELLED"},
+    "IN_PROGRESS": {"COMPLETED", "FAILED", "CANCELLED", "EXPIRED"},
+    "COMPLETED": {"VERIFIED", "FAILED"},
+    "VERIFIED": set(),
+    "FAILED": set(),
+    "REJECTED": set(),
+    "CANCELLED": set(),
+    "EXPIRED": set(),
+}
+
+
+def _serialize_action_item(item) -> Dict[str, Any]:
+    return {
+        "id": str(item.id),
+        "recovery_plan_id": str(item.recovery_plan_id),
+        "exception_id": str(item.exception_id),
+        "action_description": item.action_description,
+        "status": item.status,
+        "proposed_by": item.proposed_by,
+        "approved_by": item.approved_by,
+        "assigned_by": item.assigned_by,
+        "assigned_user_id": str(item.assigned_user_id) if item.assigned_user_id else None,
+        "assigned_role": item.assigned_role,
+        "assigned_organization": item.assigned_organization,
+        "due_date": item.due_date.isoformat() if item.due_date else None,
+        "accepted_at": item.accepted_at.isoformat() if item.accepted_at else None,
+        "started_at": item.started_at.isoformat() if item.started_at else None,
+        "completed_at": item.completed_at.isoformat() if item.completed_at else None,
+        "verified_at": item.verified_at.isoformat() if item.verified_at else None,
+        "actual_cost": item.actual_cost,
+        "currency": item.currency,
+        "supporting_evidence": item.supporting_evidence,
+        "failure_reason": item.failure_reason,
+        "execution_outcome": item.execution_outcome,
+        "verification_status": item.verification_status,
+        "created_at": item.created_at.isoformat() if item.created_at else None,
+    }
+
+
+@router.get(
+    "/{plan_id}/actions",
+    response_model=ApiResponse[List[Dict[str, Any]]],
+    status_code=status.HTTP_200_OK,
+    summary="List recovery action items for a recovery plan",
+)
+async def list_recovery_action_items(
+    plan_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
+    service: RecoveryService = Depends(get_recovery_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
+) -> ApiResponse[List[Dict[str, Any]]]:
+    from sqlalchemy import select
+    from app.modules.recovery.models import RecoveryActionItem
+
+    plan = await service.get_plan(plan_id)
+    if plan.exception and plan.exception.shipment:
+        await assert_shipment_access(session, current_user, plan.exception.shipment)
+
+    rows = (
+        await session.execute(
+            select(RecoveryActionItem)
+            .where(RecoveryActionItem.recovery_plan_id == plan_id)
+            .order_by(RecoveryActionItem.created_at.asc())
+        )
+    ).scalars().all()
+    return ApiResponse(
+        success=True,
+        data=[_serialize_action_item(r) for r in rows],
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{plan_id}/actions",
+    response_model=ApiResponse[Dict[str, Any]],
+    status_code=status.HTTP_201_CREATED,
+    summary="Create and assign an operational recovery action under a plan",
+)
+async def create_recovery_action_item(
+    plan_id: uuid.UUID,
+    payload: Dict[str, Any],
+    session: AsyncSession = Depends(get_db_session),
+    service: RecoveryService = Depends(get_recovery_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
+) -> ApiResponse[Dict[str, Any]]:
+    from datetime import datetime
+    from app.core.exceptions import ValidationException
+    from app.modules.recovery.models import RecoveryActionItem, RecoveryActionItemStatus
+
+    plan = await service.get_plan(plan_id)
+    desc = str(payload.get("action_description") or "").strip()
+    if not desc:
+        raise ValidationException("action_description is required.")
+
+    actor_name = current_user.full_name or current_user.email
+    initial_status = str(payload.get("status") or RecoveryActionItemStatus.ASSIGNED.value).upper()
+    if initial_status not in ACTION_ITEM_TRANSITIONS:
+        initial_status = RecoveryActionItemStatus.ASSIGNED.value
+
+    due_dt = None
+    if payload.get("due_date"):
+        due_dt = datetime.fromisoformat(str(payload["due_date"]).replace("Z", "+00:00"))
+
+    item = RecoveryActionItem(
+        recovery_plan_id=plan.id,
+        exception_id=plan.exception_id,
+        action_description=desc,
+        status=initial_status,
+        proposed_by=payload.get("proposed_by") or actor_name,
+        approved_by=actor_name if initial_status in {"APPROVED", "ASSIGNED"} else None,
+        assigned_by=actor_name if initial_status == "ASSIGNED" else None,
+        assigned_role=str(payload.get("assigned_role") or "Carrier"),
+        assigned_organization=payload.get("assigned_organization") or plan.carrier_name,
+        due_date=due_dt,
+        currency=str(payload.get("currency") or "USD"),
+    )
+    session.add(item)
+    await session.flush()
+    await session.refresh(item)
+    return ApiResponse(
+        success=True,
+        data=_serialize_action_item(item),
+        message="Recovery action item created.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/actions/{action_id}/transition",
+    response_model=ApiResponse[Dict[str, Any]],
+    status_code=status.HTTP_200_OK,
+    summary="Transition a recovery action item through its operational lifecycle",
+)
+async def transition_recovery_action_item(
+    action_id: uuid.UUID,
+    payload: Dict[str, Any],
+    session: AsyncSession = Depends(get_db_session),
+    service: RecoveryService = Depends(get_recovery_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service")),
+) -> ApiResponse[Dict[str, Any]]:
+    from datetime import datetime, timezone
+    from sqlalchemy import select
+    from app.core.exceptions import EntityNotFoundException, ForbiddenException, ValidationException
+    from app.modules.recovery.models import RecoveryActionItem
+
+    item = (await session.execute(select(RecoveryActionItem).where(RecoveryActionItem.id == action_id))).scalar_one_or_none()
+    if not item:
+        raise EntityNotFoundException("RecoveryActionItem", action_id)
+
+    plan = await service.get_plan(item.recovery_plan_id)
+    if plan.exception and plan.exception.shipment:
+        await assert_shipment_access(session, current_user, plan.exception.shipment)
+
+    target = str(payload.get("status") or "").strip().upper()
+    allowed = ACTION_ITEM_TRANSITIONS.get(item.status, set())
+    if target not in allowed:
+        raise ValidationException(
+            f"Invalid recovery action transition '{item.status}' -> '{target}'. Permitted: {sorted(allowed)}"
+        )
+
+    roles = await get_user_roles_set(session, current_user.id)
+    if target == "VERIFIED" and not ("Control Tower Analyst" in roles or "System Administrator" in roles):
+        raise ForbiddenException("Only Control Tower Analyst or System Administrator can mark an action VERIFIED.")
+    if target == "FAILED" and not (payload.get("failure_reason") or payload.get("reason")):
+        raise ValidationException("failure_reason is required when marking a recovery action FAILED.")
+    if target == "REJECTED" and not (payload.get("failure_reason") or payload.get("reason")):
+        raise ValidationException("reason is required when rejecting a recovery action.")
+
+    now = datetime.now(timezone.utc)
+    item.status = target
+    if target == "APPROVED":
+        item.approved_by = current_user.full_name or current_user.email
+    elif target == "ASSIGNED":
+        item.assigned_by = current_user.full_name or current_user.email
+    elif target == "ACCEPTED":
+        item.accepted_at = now
+    elif target == "IN_PROGRESS":
+        item.started_at = item.started_at or now
+    elif target == "COMPLETED":
+        item.completed_at = now
+        item.execution_outcome = payload.get("execution_outcome") or payload.get("outcome") or "Completed"
+        item.supporting_evidence = payload.get("supporting_evidence") or item.supporting_evidence
+        if payload.get("actual_cost") is not None:
+            item.actual_cost = float(payload["actual_cost"])
+        if payload.get("currency"):
+            item.currency = str(payload["currency"])
+    elif target == "VERIFIED":
+        item.verified_at = now
+        item.verification_status = "VERIFIED"
+    elif target in {"FAILED", "REJECTED"}:
+        item.completed_at = now
+        item.failure_reason = str(payload.get("failure_reason") or payload.get("reason"))
+        item.execution_outcome = target
+        if payload.get("actual_cost") is not None:
+            item.actual_cost = float(payload["actual_cost"])
+
+    await session.flush()
+    await session.refresh(item)
+    return ApiResponse(
+        success=True,
+        data=_serialize_action_item(item),
+        message=f"Recovery action transitioned to {target}.",
         correlation_id=get_correlation_id(),
     )

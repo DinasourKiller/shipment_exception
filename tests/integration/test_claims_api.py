@@ -64,7 +64,7 @@ async def claims_test_setup():
         carrier = User(
             email=f"claim_carrier_{uuid.uuid4().hex[:6]}@controltower.corp",
             hashed_password=hash_password("CarrierPass123!"),
-            full_name="Claims Carrier",
+            full_name="Apex Logistics (APEX)",
             is_active=True,
             is_verified=True,
         )

@@ -143,6 +143,49 @@ class AnalyticsService:
         data = await self.repository.get_financial_exposure_data()
         return FinancialExposureSummary(**data)
 
+    async def get_pilot_business_value(
+        self,
+        minutes_saved_per_exception: float = 15.0,
+        regional_labor_cost_per_hour: Optional[float] = None,
+        currency: str = "USD",
+    ):
+        """UC-01: Recovered Hours = Exceptions * Minutes Saved / 60; configurable labor rate."""
+        from decimal import Decimal, ROUND_HALF_UP
+        from app.modules.analytics.schemas import PilotBusinessValueMetric
+
+        sla_data = await self.repository.get_sla_compliance_data()
+        exc_count = int(sla_data.get("total_exceptions", 0) or 0)
+        mins = max(0.0, float(minutes_saved_per_exception))
+        recovered_hrs = float(
+            (Decimal(str(exc_count)) * Decimal(str(mins)) / Decimal("60")).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        )
+        curr = (currency or "USD").upper()
+        prod_val = None
+        is_verified = False
+        if regional_labor_cost_per_hour is not None and regional_labor_cost_per_hour >= 0:
+            prod_val = float(
+                (Decimal(str(recovered_hrs)) * Decimal(str(regional_labor_cost_per_hour))).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+            )
+            is_verified = True
+            note = f"Calculated using configured regional labor rate ({regional_labor_cost_per_hour} {curr}/hr) and {mins} min saved/exception."
+        else:
+            note = "Regional labor rate not configured; supply regional_labor_cost_per_hour to compute productivity value."
+
+        return PilotBusinessValueMetric(
+            exceptions_count=exc_count,
+            minutes_saved_per_exception=mins,
+            recovered_hours=recovered_hrs,
+            regional_labor_cost_per_hour=regional_labor_cost_per_hour,
+            currency=curr,
+            productivity_value=prod_val,
+            is_verified=is_verified,
+            assumption_note=note,
+        )
+
     async def generate_exceptions_csv(self) -> str:
         """Compiles a CSV formatted report of operational disruptions and shipments."""
         records = await self.repository.get_exceptions_for_export()

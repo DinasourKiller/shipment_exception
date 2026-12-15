@@ -251,9 +251,9 @@ async def test_impact_rbac_enforcement(impact_test_setup):
         )
         assert post_res.status_code == 403
 
-        # Carrier lacks exceptions:read -> 403 Forbidden
+        # Carrier has exceptions:read -> 200 OK
         get_res = await client.get(
             "/api/v1/impact/summary/stats",
             headers=env["carrier_headers"],
         )
-        assert get_res.status_code == 403
+        assert get_res.status_code == 200

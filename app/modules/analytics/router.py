@@ -14,6 +14,7 @@ from app.database.connection import get_db_session
 from app.modules.analytics.schemas import (
     CarrierPerformanceResponse,
     FinancialExposureSummary,
+    PilotBusinessValueMetric,
     RootCauseDistributionResponse,
     SLAComplianceMetric,
 )
@@ -104,6 +105,32 @@ async def get_financial_exposure(
         success=True,
         data=exposure,
         message="Financial exposure summary calculated successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.get(
+    "/pilot-business-value",
+    response_model=ApiResponse[PilotBusinessValueMetric],
+    status_code=status.HTTP_200_OK,
+    summary="Configurable pilot staff-capacity recovery metric (UC-01)",
+)
+async def get_pilot_business_value(
+    minutes_saved_per_exception: float = 15.0,
+    regional_labor_cost_per_hour: float | None = None,
+    currency: str = "USD",
+    service: AnalyticsService = Depends(get_analytics_service),
+    _: User = Depends(require_permissions("reporting:read")),
+) -> ApiResponse[PilotBusinessValueMetric]:
+    metric = await service.get_pilot_business_value(
+        minutes_saved_per_exception=minutes_saved_per_exception,
+        regional_labor_cost_per_hour=regional_labor_cost_per_hour,
+        currency=currency,
+    )
+    return ApiResponse(
+        success=True,
+        data=metric,
+        message="Pilot business value calculated using configurable assumptions.",
         correlation_id=get_correlation_id(),
     )
 

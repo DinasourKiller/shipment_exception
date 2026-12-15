@@ -59,6 +59,7 @@ def test_calculate_diff():
 async def test_record_genesis_event():
     """Verify first record links to genesis hash."""
     mock_session = AsyncMock()
+    mock_session.add = MagicMock()
     mock_res = MagicMock()
     mock_res.scalar_one_or_none.return_value = None  # No prior log
     mock_session.execute.return_value = mock_res

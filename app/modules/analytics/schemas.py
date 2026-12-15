@@ -63,3 +63,16 @@ class FinancialExposureSummary(BaseModel):
     contractual_penalties_usd: float
     auto_escalated_exposure_usd: float
     assessments_count: int
+
+
+class PilotBusinessValueMetric(BaseModel):
+    """Configurable UC-01 / UC-05 recovered staff capacity and productivity value."""
+
+    exceptions_count: int
+    minutes_saved_per_exception: float
+    recovered_hours: float
+    regional_labor_cost_per_hour: Optional[float] = None
+    currency: str
+    productivity_value: Optional[float] = None
+    is_verified: bool = False
+    assumption_note: str

@@ -51,7 +51,7 @@ async def delivery_test_setup():
         carrier_user = User(
             email=f"del_carrier_{uuid.uuid4().hex[:6]}@controltower.corp",
             hashed_password=hash_password("CarrierPass123!"),
-            full_name="Delivery Carrier",
+            full_name="Apex Logistics (APEX)",
             is_active=True,
             is_verified=True,
         )
@@ -212,10 +212,10 @@ async def test_failed_delivery_attempt_and_history(delivery_test_setup):
         assert init_hist.status_code == 200
         initial_count = len(init_hist.json()["data"]["attempts"])
 
-        # Log failed attempt
+        # Log failed attempt (using admin since MDX-SHP-1002 belongs to SKYCARGO)
         attempt_res = await client.post(
             f"/api/v1/deliveries/shipments/{shipment_id}/failed-attempt",
-            headers=env["carrier_headers"],
+            headers=env["admin_headers"],
             json={
                 "reason_code": "PREMISES_CLOSED",
                 "notes": "Business gate shuttered at 17:30",

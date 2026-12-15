@@ -1,67 +1,85 @@
 /**
- * Shared formatting, CSV export (formula-injection safe), and status styling utilities.
+ * Locale, currency, distance, and temperature formatting utilities for TransitIQ.
+ * Replaces hardcoded '$' / USD / imperial assumptions with explicit currency & unit formatting.
  */
 
-export function formatDateTime(dt, options = {}) {
-  if (!dt) return '—';
-  const date = new Date(dt);
-  if (Number.isNaN(date.getTime())) return String(dt);
-  return date.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    ...options,
+export function formatCurrency(amount, currency = 'USD', locale = undefined) {
+  if (amount === null || amount === undefined || Number.isNaN(Number(amount))) {
+    return 'N/A';
+  }
+  const code = (currency || 'USD').toUpperCase();
+  try {
+    return new Intl.NumberFormat(locale || undefined, {
+      style: 'currency',
+      currency: code,
+      maximumFractionDigits: code === 'JPY' || code === 'KRW' ? 0 : 2,
+    }).format(Number(amount));
+  } catch {
+    return `${code} ${Number(amount).toLocaleString()}`;
+  }
+}
+
+export function formatLocalTime(isoTimestamp, timeZone = undefined, locale = undefined) {
+  if (!isoTimestamp) return 'N/A';
+  try {
+    const dt = new Date(isoTimestamp);
+    if (Number.isNaN(dt.getTime())) return String(isoTimestamp);
+    return new Intl.DateTimeFormat(locale || undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      ...(timeZone ? { timeZone } : {}),
+    }).format(dt);
+  } catch {
+    return String(isoTimestamp);
+  }
+}
+
+export function formatDistance(kmValue, unitSystem = 'METRIC') {
+  if (kmValue === null || kmValue === undefined || Number.isNaN(Number(kmValue))) {
+    return 'N/A';
+  }
+  const km = Number(kmValue);
+  if ((unitSystem || 'METRIC').toUpperCase() === 'IMPERIAL') {
+    const miles = km * 0.621371;
+    return `${miles.toFixed(1)} mi`;
+  }
+  return `${km.toFixed(1)} km`;
+}
+
+export function formatTemperature(celsiusValue, unitSystem = 'METRIC') {
+  if (celsiusValue === null || celsiusValue === undefined || Number.isNaN(Number(celsiusValue))) {
+    return 'N/A';
+  }
+  const c = Number(celsiusValue);
+  if ((unitSystem || 'METRIC').toUpperCase() === 'IMPERIAL') {
+    const f = (c * 9) / 5 + 32;
+    return `${f.toFixed(1)} °F`;
+  }
+  return `${c.toFixed(1)} °C`;
+}
+
+export function detectBrowserLocation(timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      resolve({ ok: false, reason: 'GEOLOCATION_UNSUPPORTED' });
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        resolve({
+          ok: true,
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        });
+      },
+      (err) => {
+        resolve({
+          ok: false,
+          reason: err?.code === 1 ? 'PERMISSION_DENIED' : 'LOCATION_UNAVAILABLE',
+        });
+      },
+      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 300000 }
+    );
   });
-}
-
-export function toLocalDateTimeInput(dt) {
-  if (!dt) return '';
-  const d = new Date(dt);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-export function sanitizeCsvCell(value) {
-  const str = String(value ?? '');
-  const trimmed = str.trimStart();
-  const safe = /^[=+\-@\t\r]/.test(trimmed) ? `'${str}` : str;
-  return `"${safe.replace(/"/g, '""')}"`;
-}
-
-export function exportSafeCsv(filename, headers, rows) {
-  const lines = [
-    headers.map(sanitizeCsvCell).join(','),
-    ...rows.map((row) => row.map(sanitizeCsvCell).join(',')),
-  ];
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
-const STATUS_TONES = {
-  CREATED: { bg: '#F1F5F9', color: '#475569', dot: '#64748B' },
-  ASSIGNED: { bg: '#EFF6FF', color: '#1D4ED8', dot: '#3B82F6' },
-  IN_TRANSIT: { bg: '#ECFEFF', color: '#0E7490', dot: '#06B6D4' },
-  PICKED_UP: { bg: '#EEF2FF', color: '#4338CA', dot: '#6366F1' },
-  DELIVERED: { bg: '#ECFDF5', color: '#065F46', dot: '#10B981' },
-  ACTIVE: { bg: '#ECFDF5', color: '#065F46', dot: '#10B981' },
-  DELAYED: { bg: '#FFFBEB', color: '#B45309', dot: '#F59E0B' },
-  CRITICAL: { bg: '#FEF2F2', color: '#B91C1C', dot: '#EF4444' },
-  FAILED: { bg: '#FEF2F2', color: '#B91C1C', dot: '#EF4444' },
-  INACTIVE: { bg: '#F1F5F9', color: '#64748B', dot: '#94A3B8' },
-  CANCELLED: { bg: '#F8FAFC', color: '#64748B', dot: '#94A3B8' },
-};
-
-export function getStatusTone(status) {
-  const key = String(status || 'CREATED').toUpperCase().replace(/\s+/g, '_');
-  return STATUS_TONES[key] || STATUS_TONES.CREATED;
 }

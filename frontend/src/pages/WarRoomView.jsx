@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { formatCurrency } from '../utils/formatters';
 
 export default function WarRoomView({ onNavigate }) {
   const { user } = useAuth();
@@ -541,14 +542,14 @@ export default function WarRoomView({ onNavigate }) {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Potential Claim Exposure</span>
-                <strong style={{ color: '#EA341F' }}>${claimExposure.toLocaleString()}.00</strong>
+                <strong style={{ color: '#EA341F' }}>{formatCurrency(claimExposure, linkedShipment?.currency || 'USD')}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Saved by Emergency Reroute</span>
-                <strong style={{ color: '#10B981' }}>${totalCargoValue.toLocaleString()} Cargo Value</strong>
+                <strong style={{ color: '#10B981' }}>{formatCurrency(totalCargoValue, linkedShipment?.currency || 'USD')} Cargo Value</strong>
               </div>
               <div style={{ padding: '8px 10px', background: '#F8FAFC', borderRadius: 6, fontSize: 11, color: '#475569', marginTop: 4 }}>
-                Carrier: <strong>{linkedShipment?.carrier_name || 'Apex Intermodal Freight'}</strong> • Route: <strong>{linkedShipment?.origin_city || 'Origin'} → {linkedShipment?.destination_city || 'Destination'}</strong>
+                Carrier: <strong>{linkedShipment?.carrier_name || 'Unassigned Carrier'}</strong> • Route: <strong>{linkedShipment?.origin_city || 'Origin'} → {linkedShipment?.destination_city || 'Destination'}</strong>
               </div>
             </div>
           </div>

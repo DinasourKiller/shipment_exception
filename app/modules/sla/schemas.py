@@ -26,6 +26,14 @@ class SLARuleBaseFields(BaseModel):
     source_document: Optional[str] = Field(default=None, max_length=255)
     rag_extracted: bool = False
     is_active: bool = True
+    contractual_currency: str = Field(default="USD", max_length=8)
+    applicable_countries: List[str] = Field(default_factory=list)
+    version: int = Field(default=1, ge=1)
+    approval_status: str = Field(default="APPROVED", max_length=32)
+    approved_by: Optional[str] = None
+    approved_at: Optional[datetime] = None
+    effective_from: Optional[datetime] = None
+    effective_to: Optional[datetime] = None
 
 
 class SLARuleCreate(SLARuleBaseFields):

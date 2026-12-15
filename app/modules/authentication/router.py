@@ -46,6 +46,7 @@ from app.modules.authentication.schemas import (
     SystemStatusResponse,
     TokenResponse,
     UpdateDesignThemeRequest,
+    UpdateRegionalPreferencesRequest,
     UserResponse,
 )
 from app.modules.authentication.sso import (
@@ -440,6 +441,11 @@ async def get_me(
             created_at=current_user.created_at,
             roles=role_names,
             ui_design_theme=getattr(current_user, "ui_design_theme", "default") or "default",
+            preferred_country=getattr(current_user, "preferred_country", "US") or "US",
+            preferred_currency=getattr(current_user, "preferred_currency", "USD") or "USD",
+            preferred_timezone=getattr(current_user, "preferred_timezone", "UTC") or "UTC",
+            preferred_locale=getattr(current_user, "preferred_locale", "en-US") or "en-US",
+            unit_system=getattr(current_user, "unit_system", "METRIC") or "METRIC",
         ),
         correlation_id=get_correlation_id(),
     )
@@ -472,8 +478,74 @@ async def update_my_design_theme(
             created_at=db_user.created_at,
             roles=role_names,
             ui_design_theme=db_user.ui_design_theme,
+            preferred_country=getattr(db_user, "preferred_country", "US") or "US",
+            preferred_currency=getattr(db_user, "preferred_currency", "USD") or "USD",
+            preferred_timezone=getattr(db_user, "preferred_timezone", "UTC") or "UTC",
+            preferred_locale=getattr(db_user, "preferred_locale", "en-US") or "en-US",
+            unit_system=getattr(db_user, "unit_system", "METRIC") or "METRIC",
         ),
         message=f"Personal workspace design updated to '{db_user.ui_design_theme}'.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.put(
+    "/me/preferences",
+    response_model=ApiResponse[UserResponse],
+    summary="Persist current user's regional display preferences",
+)
+async def update_my_regional_preferences(
+    payload: UpdateRegionalPreferencesRequest,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[UserResponse]:
+    """Update ONLY the authenticated user's regional display preferences (country/currency/timezone/units)."""
+    from app.core.regional_context import RegionalContextResolver
+
+    db_user = (await session.execute(select(User).where(User.id == current_user.id))).scalar_one()
+    if payload.preferred_country is not None:
+        cc = payload.preferred_country.strip().upper()
+        defaults = RegionalContextResolver.get_country_defaults(cc)
+        db_user.preferred_country = cc
+        if payload.preferred_currency is None:
+            db_user.preferred_currency = defaults["currency"]
+        if payload.preferred_timezone is None:
+            db_user.preferred_timezone = defaults["timezone"]
+        if payload.preferred_locale is None:
+            db_user.preferred_locale = defaults["locale"]
+        if payload.unit_system is None:
+            db_user.unit_system = defaults["units"]
+
+    if payload.preferred_currency is not None:
+        db_user.preferred_currency = payload.preferred_currency.strip().upper()
+    if payload.preferred_timezone is not None:
+        db_user.preferred_timezone = payload.preferred_timezone.strip()
+    if payload.preferred_locale is not None:
+        db_user.preferred_locale = payload.preferred_locale.strip()
+    if payload.unit_system is not None:
+        db_user.unit_system = payload.unit_system
+
+    await session.commit()
+    await session.refresh(db_user)
+    role_names = [r.name for r in db_user.roles] if hasattr(db_user, "roles") and db_user.roles else []
+    return ApiResponse(
+        success=True,
+        data=UserResponse(
+            id=db_user.id,
+            email=db_user.email,
+            full_name=db_user.full_name,
+            is_active=db_user.is_active,
+            is_verified=db_user.is_verified,
+            created_at=db_user.created_at,
+            roles=role_names,
+            ui_design_theme=getattr(db_user, "ui_design_theme", "default") or "default",
+            preferred_country=db_user.preferred_country,
+            preferred_currency=db_user.preferred_currency,
+            preferred_timezone=db_user.preferred_timezone,
+            preferred_locale=db_user.preferred_locale,
+            unit_system=db_user.unit_system,
+        ),
+        message="Regional preferences updated.",
         correlation_id=get_correlation_id(),
     )
 

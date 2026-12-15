@@ -371,7 +371,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                       <td style={{ padding: '12px 16px', color: '#0F172A', fontWeight: 600, fontSize: 11.5 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                           <Calendar size={12} color="#64748B" />
-                          <span>{s.created_at ? new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Initial Seed'}</span>
+                          <span>{s.created_at ? new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}</span>
                         </div>
                       </td>
                       <td style={{ padding: '12px 16px', color: '#475569', fontSize: 11.5 }}>

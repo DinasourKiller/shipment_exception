@@ -2,8 +2,9 @@
 
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import List, Optional
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -72,6 +73,12 @@ class CarrierClaim(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
         default="USD",
     )
+    original_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(18, 4), nullable=True)
+    original_currency: Mapped[str] = mapped_column(String(8), nullable=False, default="USD")
+    reporting_currency: Mapped[str] = mapped_column(String(8), nullable=False, default="USD")
+    exchange_rate_used: Mapped[Optional[Decimal]] = mapped_column(Numeric(18, 8), nullable=True)
+    exchange_rate_source: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    exchange_rate_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     incident_description: Mapped[str] = mapped_column(
         Text,
         nullable=False,

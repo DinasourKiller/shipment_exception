@@ -97,14 +97,39 @@ def test_websocket_channel_authorization_matrix():
     assert ConnectionManager.is_channel_authorized(["System Administrator"], CHANNEL_AUDIT_LIVE) is True
 
 
-def test_websocket_rejects_untrusted_origin_and_missing_token():
+@pytest.mark.asyncio
+async def test_websocket_rejects_untrusted_origin_and_missing_token():
     """WebSocket must reject missing tokens and untrusted Origin headers."""
+    import uuid
+    from app.core.security import hash_password
+    from app.database.connection import get_db_session
+    from app.modules.authentication.models import User
+    from app.modules.authentication.repository import AuthenticationRepository
+    from app.modules.roles.repository import RoleRepository
+
+    async for session in get_db_session():
+        auth_repo = AuthenticationRepository(session)
+        role_repo = RoleRepository(session)
+        user = User(
+            email=f"ws_sec_{uuid.uuid4().hex[:6]}@controltower.corp",
+            hashed_password=hash_password("WsPass123!"),
+            full_name="WebSocket Security User",
+            is_active=True,
+            is_verified=True,
+        )
+        await auth_repo.create_user(user)
+        admin_role = await role_repo.get_role_by_name("System Administrator")
+        if admin_role:
+            await role_repo.assign_role_to_user(user.id, admin_role.id)
+        await session.commit()
+        token = create_access_token(
+            user_id=user.id,
+            email=user.email,
+            roles=["System Administrator"],
+        )
+        break
+
     client = TestClient(app)
-    token = create_access_token(
-        user_id="00000000-0000-0000-0000-000000000001",
-        email="ws_admin@controltower.corp",
-        roles=["System Administrator"],
-    )
 
     # Untrusted Origin
     with pytest.raises(Exception):

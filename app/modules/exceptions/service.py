@@ -45,6 +45,7 @@ logger = get_logger("control_tower.exceptions.service")
 # Permitted state machine transitions
 ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
     ExceptionStatus.OPEN.value: {
+        ExceptionStatus.ACKNOWLEDGED.value,
         ExceptionStatus.UNDER_ANALYSIS.value,
         ExceptionStatus.SOLUTION_PROPOSED.value,
         ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
@@ -55,6 +56,17 @@ ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
         ExceptionStatus.RESOLVING.value,
         ExceptionStatus.RESOLVED.value,
         ExceptionStatus.CLOSED.value,
+        ExceptionStatus.DISMISSED.value,
+    },
+    ExceptionStatus.ACKNOWLEDGED.value: {
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.ACTION_RECOMMENDED.value,
+        ExceptionStatus.AWAITING_CARRIER_ACTION.value,
+        ExceptionStatus.INVESTIGATING.value,
+        ExceptionStatus.ESCALATED.value,
+        ExceptionStatus.DISMISSED.value,
     },
     ExceptionStatus.UNDER_ANALYSIS.value: {
         ExceptionStatus.SOLUTION_PROPOSED.value,
@@ -165,13 +177,23 @@ ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
     },
     ExceptionStatus.RESOLVED.value: {
         ExceptionStatus.CLOSED.value,
+        ExceptionStatus.REOPENED.value,
         ExceptionStatus.UNDER_ANALYSIS.value,
         ExceptionStatus.SOLUTION_PROPOSED.value,
         ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
         ExceptionStatus.AWAITING_CARRIER_ACTION.value,
         ExceptionStatus.INVESTIGATING.value,  # Reopening for investigation
     },
-    ExceptionStatus.CLOSED.value: set(),  # Terminal state
+    ExceptionStatus.CLOSED.value: set(),  # Terminal state in transition matrix; controlled reopen via reopen_exception()
+    ExceptionStatus.REOPENED.value: {
+        ExceptionStatus.UNDER_ANALYSIS.value,
+        ExceptionStatus.SOLUTION_PROPOSED.value,
+        ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+        ExceptionStatus.ACTION_RECOMMENDED.value,
+        ExceptionStatus.INVESTIGATING.value,
+        ExceptionStatus.ESCALATED.value,
+    },
+    ExceptionStatus.DISMISSED.value: set(),
 }
 
 # SLA resolution windows in hours based on severity
@@ -204,11 +226,56 @@ class ExceptionService:
         self,
         request: ExceptionCreateRequest,
         actor_id: Optional[uuid.UUID] = None,
+        deduplicate: bool = False,
     ) -> ShipmentException:
-        """Creates a new operational exception and logs audit trail."""
+        """Creates a new operational exception (or deduplicates active matching correlation) and logs audit trail."""
         shipment = await self.shipment_repo.get_by_id(request.shipment_id)
         if not shipment:
             raise EntityNotFoundException("Shipment", request.shipment_id)
+
+        meta_in = dict(request.metadata_payload or {})
+        corr_id = meta_in.get("correlation_id")
+        if not corr_id and deduplicate:
+            corr_id = f"{request.shipment_id}:{request.exception_type.value}"
+
+        if corr_id:
+            from sqlalchemy import select as sa_select
+            active_stmt = sa_select(ShipmentException).where(
+                ShipmentException.shipment_id == request.shipment_id,
+                ShipmentException.correlation_id == str(corr_id),
+                ShipmentException.status.notin_(
+                    [ExceptionStatus.RESOLVED.value, ExceptionStatus.CLOSED.value, ExceptionStatus.DISMISSED.value]
+                ),
+            )
+            existing_exc = (await self.session.execute(active_stmt)).scalars().first()
+            if existing_exc:
+                now = datetime.now(timezone.utc)
+                existing_exc.occurrence_count = (existing_exc.occurrence_count or 1) + 1
+                existing_exc.last_detected_at = now
+                ex_meta = dict(existing_exc.metadata_payload or {})
+                obs = list(ex_meta.get("observations") or [])
+                obs.append(
+                    {
+                        "observed_at": now.isoformat(),
+                        "description": request.description,
+                        "severity": request.severity.value,
+                        "payload": meta_in,
+                    }
+                )
+                ex_meta["observations"] = obs[-25:]
+                existing_exc.metadata_payload = ex_meta
+                sev_rank = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+                if sev_rank.get(request.severity.value, 0) > sev_rank.get(existing_exc.severity, 0):
+                    existing_exc.severity = request.severity.value
+                await self.repository.update(existing_exc)
+                await self.repository.add_audit_log(
+                    exception_id=existing_exc.id,
+                    action=ExceptionAction.DEDUPLICATED.value,
+                    actor_id=actor_id,
+                    new_state={"occurrence_count": existing_exc.occurrence_count, "severity": existing_exc.severity},
+                    comment=f"Deduplicated repeated condition ({corr_id}): {request.description}",
+                )
+                return await self.repository.get_by_id(existing_exc.id)
 
         sla_deadline = request.sla_breach_at
         if not sla_deadline:
@@ -223,6 +290,7 @@ class ExceptionService:
                 pass
             sla_deadline = datetime.now(timezone.utc) + timedelta(hours=sla_hours)
 
+        now_ts = datetime.now(timezone.utc)
         exception = ShipmentException(
             id=uuid.uuid4(),
             shipment_id=request.shipment_id,
@@ -234,7 +302,11 @@ class ExceptionService:
             assigned_to_user_id=None,
             sla_breach_at=sla_deadline,
             is_sla_breached=False,
-            metadata_payload=request.metadata_payload or {},
+            metadata_payload=meta_in,
+            correlation_id=str(corr_id) if corr_id else None,
+            occurrence_count=1,
+            first_detected_at=now_ts,
+            last_detected_at=now_ts,
         )
 
         await self.repository.create(exception)
@@ -692,10 +764,10 @@ class ExceptionService:
                 ),
                 priority=exception.severity or "MEDIUM",
                 channel="IN_APP",
-                recipient_role="Carrier",
-                shipment_id=exception.shipment_id,
-                exception_id=exception.id,
-                is_read=False,
+                recipient_email=carrier_email,
+                entity_type="EXCEPTION",
+                entity_id=exception.id,
+                status="SENT",
             )
             self.session.add(notif)
             await self.session.flush()
@@ -748,6 +820,46 @@ class ExceptionService:
                 exception.resolved_by_user_id = actor_id
                 exception.resolved_by_name = actor_name
                 exception.resolved_by_role = actor_role
+            elif new_st == ExceptionStatus.UNDER_ANALYSIS.value:
+                ex_meta = dict(exception.metadata_payload or {})
+                prev_list = list(ex_meta.get("previous_analyses") or [])
+                if exception.ai_analysis_report and not any(
+                    p.get("generated_at") == exception.ai_analysis_report.get("generated_at") for p in prev_list
+                ):
+                    prev_list.append(
+                        {
+                            "generated_at": exception.ai_analysis_report.get("generated_at"),
+                            "primary_strategy": exception.ai_analysis_report.get("primary_strategy"),
+                            "primary_summary": exception.ai_analysis_report.get("primary_summary"),
+                            "root_cause": exception.ai_analysis_report.get("root_cause"),
+                            "estimated_cost_usd": exception.ai_analysis_report.get("estimated_cost_usd"),
+                            "carrier_expectation": request.comment,
+                        }
+                    )
+                    ex_meta["previous_analyses"] = prev_list[-10:]
+                ex_meta["carrier_alternative_reason"] = request.comment
+                ex_meta["carrier_reopen_expectation"] = request.comment
+                exception.metadata_payload = ex_meta
+
+                try:
+                    from app.modules.notifications.models import Notification
+                    shp_ref = (
+                        getattr(exception.shipment, "tracking_number", None)
+                        or getattr(exception.shipment, "external_reference", None)
+                        or str(exception.shipment_id)[:8]
+                    )
+                    cta_notif = Notification(
+                        title=f"Alternative Solution Requested — {shp_ref}",
+                        message=f"Carrier ({actor_name or carrier_code or 'Carrier'}) requested re-analysis: {request.comment}",
+                        priority="HIGH",
+                        channel="IN_APP",
+                        entity_type="EXCEPTION",
+                        entity_id=exception.id,
+                        status="SENT",
+                    )
+                    self.session.add(cta_notif)
+                except Exception:
+                    pass
 
         await self.repository.update(exception)
 
@@ -856,20 +968,20 @@ class ExceptionService:
                 f"{exception.title or exception.exception_type}. "
                 f"Estimated Delay: ~{float(delay_h):.1f} hour(s) (Current ETA: {eta_str})."
             )
+            cust_email = (getattr(shp, "customer_email", None) or "").strip().lower()
             cust_notif = Notification(
                 title=f"Transit Delay Notice: {tracking_ref}",
                 message=cust_msg,
                 priority=exception.severity or "MEDIUM",
                 channel="IN_APP",
-                recipient_role="Customer",
-                shipment_id=shp.id,
-                exception_id=exception.id,
-                is_read=False,
+                recipient_email=cust_email or None,
+                entity_type="SHIPMENT",
+                entity_id=shp.id,
+                status="SENT",
             )
             self.session.add(cust_notif)
             await self.session.flush()
 
-            cust_email = (getattr(shp, "customer_email", None) or "").strip().lower()
             if cust_email and "@" in cust_email:
                 await email_svc.send_direct_email(
                     to_email=cust_email,
@@ -932,6 +1044,44 @@ class ExceptionService:
         await self._notify_driver_and_customer_on_solution(exception, solution_text=final_solution)
         return await self.repository.get_by_id(exception.id)
 
+    async def record_quality_clearance(
+        self,
+        exception_id: uuid.UUID,
+        cargo_disposition: str,
+        notes: Optional[str] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> ShipmentException:
+        """UC-03: Record authorized quality clearance & cargo disposition for cold-chain excursions."""
+        allowed = {"RELEASED", "QUARANTINED", "CONDITIONAL_RELEASE", "REJECTED_SPOILED"}
+        disp = (cargo_disposition or "").strip().upper()
+        if disp not in allowed:
+            raise ValidationException(
+                f"Invalid cargo_disposition '{cargo_disposition}'. Allowed: {', '.join(sorted(allowed))}."
+            )
+
+        exception = await self.get_exception(exception_id)
+        now = datetime.now(timezone.utc)
+        prev_disp = getattr(exception, "cargo_disposition", None)
+        exception.quality_cleared_at = now
+        exception.quality_cleared_by = actor_id
+        exception.cargo_disposition = disp
+        await self.repository.update(exception)
+
+        await self.repository.add_audit_log(
+            exception_id=exception.id,
+            action="QUALITY_CLEARANCE_RECORDED",
+            actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            carrier_code=exception.shipment.carrier_code if exception.shipment else None,
+            previous_state={"cargo_disposition": prev_disp},
+            new_state={"cargo_disposition": disp, "quality_cleared_at": now.isoformat()},
+            comment=notes or f"Quality clearance recorded with disposition: {disp}",
+        )
+        return await self.repository.get_by_id(exception.id)
+
     async def close_exception(
         self,
         exception_id: uuid.UUID,
@@ -942,6 +1092,13 @@ class ExceptionService:
     ) -> ShipmentException:
         """Formally close an exception."""
         exception = await self.get_exception(exception_id)
+        if (
+            str(getattr(exception, "exception_type", "")).upper() == "TEMPERATURE_EXCURSION"
+            and not getattr(exception, "quality_cleared_at", None)
+        ):
+            raise ValidationException(
+                "UC-03 Quality Clearance required before closing a TEMPERATURE_EXCURSION exception."
+            )
         old_status = exception.status
         now = datetime.now(timezone.utc)
 
@@ -966,6 +1123,140 @@ class ExceptionService:
             comment=request.resolution_notes or "Exception closed permanently",
         )
 
+        return await self.repository.get_by_id(exception.id)
+
+    async def acknowledge_exception(
+        self,
+        exception_id: uuid.UUID,
+        remarks: Optional[str] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> ShipmentException:
+        """Acknowledge an OPEN exception, preventing duplicate acknowledgements."""
+        exception = await self.get_exception(exception_id)
+        if exception.acknowledged_at is not None or exception.status == ExceptionStatus.ACKNOWLEDGED.value:
+            raise ValidationException("Exception has already been acknowledged.")
+        if exception.status != ExceptionStatus.OPEN.value:
+            raise ValidationException(
+                f"Cannot acknowledge exception in '{exception.status}' state."
+            )
+        old_status = exception.status
+        now = datetime.now(timezone.utc)
+        exception.status = ExceptionStatus.ACKNOWLEDGED.value
+        exception.acknowledged_by = actor_name or "Control Tower Analyst"
+        exception.acknowledged_at = now
+        await self.repository.update(exception)
+        await self.repository.add_audit_log(
+            exception_id=exception.id,
+            action=ExceptionAction.ACKNOWLEDGED.value,
+            actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            previous_state={"status": old_status},
+            new_state={"status": exception.status, "acknowledged_at": now.isoformat()},
+            comment=remarks or "Exception acknowledged by Control Tower.",
+        )
+        return await self.repository.get_by_id(exception.id)
+
+    async def reopen_exception(
+        self,
+        exception_id: uuid.UUID,
+        reason: str,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> ShipmentException:
+        """Reopen a RESOLVED or CLOSED exception with a mandatory reason."""
+        if not reason or not reason.strip():
+            raise ValidationException("A mandatory reason is required to reopen an exception.")
+        exception = await self.get_exception(exception_id)
+        if exception.status not in {ExceptionStatus.RESOLVED.value, ExceptionStatus.CLOSED.value}:
+            raise ValidationException(
+                f"Only RESOLVED or CLOSED exceptions can be reopened (current: '{exception.status}')."
+            )
+        old_status = exception.status
+        expectation = reason.strip()
+        meta = dict(exception.metadata_payload or {})
+        prev_analyses = list(meta.get("previous_analyses") or [])
+        if exception.ai_analysis_report:
+            prev_analyses.append(
+                {
+                    "generated_at": exception.ai_analysis_report.get("generated_at"),
+                    "primary_strategy": exception.ai_analysis_report.get("primary_strategy"),
+                    "primary_summary": exception.ai_analysis_report.get("primary_summary"),
+                    "root_cause": exception.ai_analysis_report.get("root_cause"),
+                    "estimated_cost_usd": exception.ai_analysis_report.get("estimated_cost_usd"),
+                    "carrier_expectation": expectation,
+                    "reopened_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+            meta["previous_analyses"] = prev_analyses[-10:]
+        meta["carrier_reopen_expectation"] = expectation
+        exception.metadata_payload = meta
+        exception.status = ExceptionStatus.REOPENED.value
+        exception.reopen_reason = expectation
+        await self.repository.update(exception)
+        await self.repository.add_audit_log(
+            exception_id=exception.id,
+            action=ExceptionAction.REOPENED.value,
+            actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            previous_state={"status": old_status},
+            new_state={
+                "status": exception.status,
+                "reopen_reason": expectation,
+                "previous_analyses_count": len(prev_analyses),
+            },
+            comment=f"Reopened with expectation: {expectation}",
+        )
+        return await self.repository.get_by_id(exception.id)
+
+    async def verify_resolution(
+        self,
+        exception_id: uuid.UUID,
+        verified: bool = True,
+        verification_notes: Optional[str] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> ShipmentException:
+        """Verify Carrier operational resolution. Moves to RESOLVED if verified, else returns to UNDER_ANALYSIS."""
+        exception = await self.get_exception(exception_id)
+        if exception.status not in {
+            ExceptionStatus.UNDER_VERIFICATION.value,
+            ExceptionStatus.RESOLUTION_SUBMITTED.value,
+            ExceptionStatus.IN_PROGRESS.value,
+        }:
+            raise ValidationException(
+                f"Cannot verify resolution when exception is in '{exception.status}' status; "
+                "Carrier operational confirmation must be submitted first."
+            )
+        old_status = exception.status
+        now = datetime.now(timezone.utc)
+        if verified:
+            exception.status = ExceptionStatus.RESOLVED.value
+            exception.resolved_at = exception.resolved_at or now
+            if verification_notes:
+                exception.resolution_notes = (
+                    f"{exception.resolution_notes or ''}\nVerification: {verification_notes}".strip()
+                )
+            await self._restore_shipment_in_transit_if_clear(exception.shipment_id)
+        else:
+            exception.status = ExceptionStatus.UNDER_ANALYSIS.value
+
+        await self.repository.update(exception)
+        await self.repository.add_audit_log(
+            exception_id=exception.id,
+            action=ExceptionAction.RESOLVED.value if verified else ExceptionAction.STATUS_CHANGED.value,
+            actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            previous_state={"status": old_status},
+            new_state={"status": exception.status, "verified": verified},
+            comment=verification_notes or ("Verification passed." if verified else "Verification failed; further recovery required."),
+        )
         return await self.repository.get_by_id(exception.id)
 
     # --------------------------------------------------------------------------

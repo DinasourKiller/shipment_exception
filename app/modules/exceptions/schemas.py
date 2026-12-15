@@ -163,6 +163,9 @@ class ExceptionResponse(BaseModel):
     updated_at: datetime
     resolved_at: Optional[datetime] = None
     closed_at: Optional[datetime] = None
+    quality_cleared_at: Optional[datetime] = None
+    quality_cleared_by: Optional[uuid.UUID] = None
+    cargo_disposition: Optional[str] = None
     shipment: Optional[ShipmentSummarySchema] = None
     audit_logs: Optional[List[ExceptionAuditLogResponse]] = None
 

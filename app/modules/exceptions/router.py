@@ -18,7 +18,7 @@ from app.core.object_auth import (
     get_user_roles_set,
     is_global_operator,
 )
-from app.core.permissions import require_permissions
+from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.dependencies import get_current_user
 from app.integrations.mendix.client import MendixClient
@@ -174,9 +174,17 @@ async def get_exception_detail(
 async def update_exception_status(
     exception_id: uuid.UUID,
     payload: ExceptionStatusUpdateRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: ExceptionService = Depends(get_exception_service),
     current_user: User = Depends(require_permissions("exceptions:manage")),
 ) -> ApiResponse[ExceptionResponse]:
+    roles = await get_user_roles_set(session, current_user.id)
+    target_status = payload.status.value if hasattr(payload.status, "value") else str(payload.status)
+    if target_status in {"RESOLVED", "CLOSED"} and "System Administrator" not in roles:
+        raise ForbiddenException(
+            "Control Tower Analysts cannot directly mark exceptions as RESOLVED or CLOSED; "
+            "Carrier operational confirmation and formal closure workflow are required."
+        )
     updated = await service.update_status(
         exception_id=exception_id,
         request=payload,
@@ -359,10 +367,10 @@ async def resolve_exception(
 ) -> ApiResponse[ExceptionResponse]:
     exc = await service.get_exception(exception_id)
     roles = await get_user_roles_set(session, current_user.id)
-    if "Control Tower Analyst" in roles and "Carrier" not in roles and "System Administrator" not in roles:
+    if "Carrier" not in roles:
         if exc.status not in ("UNDER_VERIFICATION", "RESOLUTION_SUBMITTED", "IN_PROGRESS"):
             raise ForbiddenException(
-                "Control Tower Analysts cannot resolve exceptions before Carrier execution & verification."
+                "Only the assigned Carrier can confirm operational resolution before Carrier execution & verification."
             )
     if exc.shipment:
         await assert_shipment_access(session, current_user, exc.shipment)
@@ -411,6 +419,132 @@ async def close_exception(
         success=True,
         data=ExceptionResponse.model_validate(updated),
         message="Exception closed permanently.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{exception_id}/acknowledge",
+    response_model=ApiResponse[ExceptionResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Acknowledge an OPEN exception",
+)
+async def acknowledge_exception_endpoint(
+    exception_id: uuid.UUID,
+    payload: Optional[Dict[str, Any]] = None,
+    session: AsyncSession = Depends(get_db_session),
+    service: ExceptionService = Depends(get_exception_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
+) -> ApiResponse[ExceptionResponse]:
+    roles = await get_user_roles_set(session, current_user.id)
+    updated = await service.acknowledge_exception(
+        exception_id=exception_id,
+        remarks=(payload or {}).get("remarks"),
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Control Tower Analyst",
+    )
+    return ApiResponse(
+        success=True,
+        data=ExceptionResponse.model_validate(updated),
+        message="Exception acknowledged.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{exception_id}/reopen",
+    response_model=ApiResponse[ExceptionResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Reopen a resolved or closed exception with mandatory carrier/admin expectation",
+)
+async def reopen_exception_endpoint(
+    exception_id: uuid.UUID,
+    payload: Dict[str, Any],
+    session: AsyncSession = Depends(get_db_session),
+    service: ExceptionService = Depends(get_exception_service),
+    current_user: User = Depends(require_roles("System Administrator", "Carrier")),
+) -> ApiResponse[ExceptionResponse]:
+    exc = await service.get_exception(exception_id)
+    if exc.shipment:
+        await assert_shipment_access(session, current_user, exc.shipment)
+    roles = await get_user_roles_set(session, current_user.id)
+    expectation_text = str(payload.get("expectation") or payload.get("reason") or "").strip()
+    updated = await service.reopen_exception(
+        exception_id=exception_id,
+        reason=expectation_text,
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Carrier",
+    )
+    return ApiResponse(
+        success=True,
+        data=ExceptionResponse.model_validate(updated),
+        message="Exception reopened with expectation for fresh AI analysis.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{exception_id}/verify-resolution",
+    response_model=ApiResponse[ExceptionResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Verify operational resolution submitted by Carrier",
+)
+async def verify_exception_resolution(
+    exception_id: uuid.UUID,
+    payload: Dict[str, Any],
+    session: AsyncSession = Depends(get_db_session),
+    service: ExceptionService = Depends(get_exception_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
+) -> ApiResponse[ExceptionResponse]:
+    roles = await get_user_roles_set(session, current_user.id)
+    verified = bool(payload.get("verified", True))
+    notes = str(payload.get("verification_notes") or payload.get("notes") or "")
+    updated = await service.verify_resolution(
+        exception_id=exception_id,
+        verified=verified,
+        verification_notes=notes,
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Control Tower Analyst",
+    )
+    return ApiResponse(
+        success=True,
+        data=ExceptionResponse.model_validate(updated),
+        message="Resolution verified and exception marked RESOLVED." if verified else "Verification failed; exception returned to UNDER_ANALYSIS.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/{exception_id}/quality-clearance",
+    response_model=ApiResponse[ExceptionResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Record UC-03 quality clearance & cargo disposition",
+)
+async def record_quality_clearance(
+    exception_id: uuid.UUID,
+    payload: Dict[str, Any],
+    session: AsyncSession = Depends(get_db_session),
+    service: ExceptionService = Depends(get_exception_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Warehouse Supervisor")),
+) -> ApiResponse[ExceptionResponse]:
+    roles = await get_user_roles_set(session, current_user.id)
+    disposition = str(payload.get("cargo_disposition") or "")
+    notes = payload.get("notes") or payload.get("comment")
+    updated = await service.record_quality_clearance(
+        exception_id=exception_id,
+        cargo_disposition=disposition,
+        notes=str(notes) if notes is not None else None,
+        actor_id=current_user.id,
+        actor_name=current_user.full_name or current_user.email,
+        actor_role=", ".join(sorted(roles)) or "Quality Personnel",
+    )
+    return ApiResponse(
+        success=True,
+        data=ExceptionResponse.model_validate(updated),
+        message=f"Quality clearance recorded ({updated.cargo_disposition}).",
         correlation_id=get_correlation_id(),
     )
 

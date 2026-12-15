@@ -725,7 +725,7 @@ export default function RecoveryView({ onNavigate }) {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, background: '#F8FAFC', padding: '8px 10px', borderRadius: 8, fontSize: 11.5, border: '1px solid #F1F5F9' }}>
                   <div>
                     <span style={{ color: '#64748B' }}>Carrier: </span>
-                    <strong style={{ color: '#0F172A' }}>{p.carrier_name || 'Apex Logistics'}</strong>
+                    <strong style={{ color: '#0F172A' }}>{p.carrier_name || p.carrier_code || 'Assigned Carrier'}</strong>
                   </div>
                   <div>
                     <span style={{ color: '#64748B' }}>Unit / Driver: </span>

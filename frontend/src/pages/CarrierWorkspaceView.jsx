@@ -1224,13 +1224,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 target_status: 'UNDER_ANALYSIS',
               });
               if (r.ok) {
-                await api.broadcastAlert({
-                  title: `Alternative Solution Requested (${excAltModal.exception_type})`,
-                  message: excAltReason.trim(),
-                  priority: 'HIGH',
-                  channel: 'IN_APP',
-                }).catch(() => {});
-                showToast('Alternative solution request sent to Control Tower.', 'info');
+                showToast('Alternative solution request sent to Control Tower Analyst for re-analysis.', 'info');
                 setExcAltModal(null);
                 setExcAltReason('');
                 await loadWorkspaceData();
@@ -1489,14 +1483,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             onClick={() => handleAcceptRequest(plan)}
                             style={{ flex: 1, padding: '6px 10px', borderRadius: 6, background: '#16A34A', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
                           >
-                            <CheckCircle2 size={13} /> Accept
-                          </button>
-                          <button
-                            disabled={submittingAction}
-                            onClick={() => { setRejectModalPlan(plan); setRejectReason(''); }}
-                            style={{ flex: 1, padding: '6px 10px', borderRadius: 6, background: '#FFFFFF', color: '#DC2626', border: '1px solid #FCA5A5', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
-                          >
-                            <XCircle size={13} /> Reject
+                            <CheckCircle2 size={13} /> Accept &amp; Send to Driver
                           </button>
                           <button
                             disabled={submittingAction}
@@ -1513,7 +1500,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             }}
                             style={{ padding: '6px 9px', borderRadius: 6, background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                           >
-                            My Solution
+                            Send Solution to Driver
                           </button>
                           <button
                             disabled={submittingAction}
@@ -1521,6 +1508,35 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             style={{ padding: '6px 9px', borderRadius: 6, background: '#FEF3C7', color: '#92400E', border: '1px solid #FDE68A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                           >
                             Ask Alt
+                          </button>
+                        </div>
+                      )}
+                      {['DISPATCHED', 'ACCEPTED'].includes((plan.status || '').toUpperCase()) && (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            disabled={submittingAction}
+                            onClick={async () => {
+                              const reason = window.prompt('Enter recovery failure reason (returns exception to analysis):');
+                              if (!reason || !reason.trim()) return;
+                              const costStr = window.prompt('Actual incurred cost USD (optional, e.g. 250):');
+                              const actualCost = costStr && !Number.isNaN(Number(costStr)) ? Number(costStr) : undefined;
+                              setSubmittingAction(true);
+                              try {
+                                const res = await api.failRecoveryPlan(plan.id, { reason: reason.trim(), actual_cost_usd: actualCost });
+                                if (res.ok) {
+                                  showToast('Recovery failure recorded; exception returned for alternate plan.', 'info');
+                                  await loadWorkspaceData();
+                                } else {
+                                  showToast(res.data?.detail || 'Failed to record recovery failure.', 'error');
+                                }
+                              } finally {
+                                setSubmittingAction(false);
+                              }
+                            }}
+                            style={{ flex: 1, padding: '6px 10px', borderRadius: 6, background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FCA5A5', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Report Failed Recovery
                           </button>
                         </div>
                       )}
@@ -1788,6 +1804,31 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                         <Eye size={12} />
                         <span>View Analysis</span>
                       </button>
+                      {isClosed && (
+                        <button
+                          type="button"
+                          disabled={submittingAction}
+                          onClick={async () => {
+                            const expectation = window.prompt('Enter your expectation for reopening this exception (required):');
+                            if (!expectation || !expectation.trim()) return;
+                            setSubmittingAction(true);
+                            try {
+                              const r = await api.reopenException(exc.id, expectation.trim());
+                              if (r.ok) {
+                                showToast('Exception reopened with your expectation; Control Tower notified for new AI analysis.', 'info');
+                                await loadWorkspaceData();
+                              } else {
+                                showToast(r.data?.detail || 'Failed to reopen exception.', 'error');
+                              }
+                            } finally {
+                              setSubmittingAction(false);
+                            }
+                          }}
+                          style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#991B1B', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Reopen &amp; Provide Expectation
+                        </button>
+                      )}
                       {!isClosed && ['SOLUTION_PROPOSED', 'AWAITING_CARRIER_RESPONSE', 'ACTION_RECOMMENDED', 'AWAITING_CARRIER_ACTION'].includes(stUpper) && (
                         <>
                           <button
@@ -1810,7 +1851,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#2563EB', color: '#FFFFFF', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                           >
                             <CheckCircle2 size={12} />
-                            <span>Accept Solution</span>
+                            <span>Accept &amp; Send to Driver</span>
                           </button>
                           <button
                             type="button"
@@ -1818,7 +1859,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                             style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#166534', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                           >
                             <Send size={12} />
-                            <span>Provide Solution</span>
+                            <span>Send Solution to Driver</span>
                           </button>
                           <button
                             type="button"

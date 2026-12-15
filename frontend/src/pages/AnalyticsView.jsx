@@ -28,6 +28,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import api from '../services/api';
+import { formatCurrency } from '../utils/formatters';
 import { useToast } from '../context/ToastContext';
 
 export default function AnalyticsView({ onNavigate }) {
@@ -337,17 +338,13 @@ export default function AnalyticsView({ onNavigate }) {
   // DYNAMIC KPI CALCULATIONS (Derived from Backend API data)
   // =========================================================================
   const totalExposureFormatted = useMemo(() => {
-    if (financialStats?.total_exposure_usd) {
-      return '$' + financialStats.total_exposure_usd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-    return '$0.00';
+    const curr = financialStats?.currency || 'USD';
+    return formatCurrency(financialStats?.total_exposure_usd || 0, curr);
   }, [financialStats]);
 
   const cargoDamageFormatted = useMemo(() => {
-    if (financialStats?.cargo_damage_usd) {
-      return '$' + financialStats.cargo_damage_usd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-    return '$0.00';
+    const curr = financialStats?.currency || 'USD';
+    return formatCurrency(financialStats?.cargo_damage_usd || 0, curr);
   }, [financialStats]);
 
   const complianceRate = useMemo(() => {

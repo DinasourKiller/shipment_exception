@@ -1,7 +1,8 @@
 """SLA Rules & RAG Document Chunk Database Models."""
 
+from datetime import datetime
 from typing import Any, List, Optional
-from sqlalchemy import JSON, Boolean, Float, Integer, String, Text, text
+from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -33,6 +34,14 @@ class SLARule(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     source_document: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     rag_extracted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    contractual_currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
+    applicable_countries: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    approval_status: Mapped[str] = mapped_column(String(32), nullable=False, default="APPROVED")
+    approved_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    effective_from: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    effective_to: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SLADocumentChunk(Base, UUIDPrimaryKeyMixin, TimestampMixin):

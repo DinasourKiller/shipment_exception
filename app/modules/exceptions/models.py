@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
 )
@@ -35,6 +36,11 @@ class ExceptionType(str, enum.Enum):
     WEATHER_DISRUPTION = "WEATHER_DISRUPTION"
     GEOFENCE_BREACH = "GEOFENCE_BREACH"
     UNAUTHORIZED_DWELL = "UNAUTHORIZED_DWELL"
+    CARGO_DISCREPANCY = "CARGO_DISCREPANCY"
+    LOADING_DELAY = "LOADING_DELAY"
+    DOCUMENTATION_MISMATCH = "DOCUMENTATION_MISMATCH"
+    DELIVERY_FAILED = "DELIVERY_FAILED"
+    ASSIGNMENT_TIMEOUT = "ASSIGNMENT_TIMEOUT"
     OTHER = "OTHER"
 
 
@@ -51,6 +57,7 @@ class ExceptionStatus(str, enum.Enum):
     """Lifecycle state machine for shipment exceptions."""
 
     OPEN = "OPEN"
+    ACKNOWLEDGED = "ACKNOWLEDGED"
     UNDER_ANALYSIS = "UNDER_ANALYSIS"
     SOLUTION_PROPOSED = "SOLUTION_PROPOSED"
     AWAITING_CARRIER_RESPONSE = "AWAITING_CARRIER_RESPONSE"
@@ -65,12 +72,16 @@ class ExceptionStatus(str, enum.Enum):
     RESOLVING = "RESOLVING"
     RESOLVED = "RESOLVED"
     CLOSED = "CLOSED"
+    REOPENED = "REOPENED"
+    DISMISSED = "DISMISSED"
 
 
 class ExceptionAction(str, enum.Enum):
     """Audit action types recorded during exception lifecycle."""
 
     CREATED = "CREATED"
+    ACKNOWLEDGED = "ACKNOWLEDGED"
+    DEDUPLICATED = "DEDUPLICATED"
     STATUS_CHANGED = "STATUS_CHANGED"
     ASSIGNED = "ASSIGNED"
     SOLUTION_PROPOSED = "SOLUTION_PROPOSED"
@@ -82,6 +93,8 @@ class ExceptionAction(str, enum.Enum):
     ESCALATED = "ESCALATED"
     RESOLVED = "RESOLVED"
     CLOSED = "CLOSED"
+    REOPENED = "REOPENED"
+    DISMISSED = "DISMISSED"
     COMMENT_ADDED = "COMMENT_ADDED"
 
 
@@ -197,6 +210,18 @@ class ShipmentException(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     resolved_by_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     resolved_by_role: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
+    # Deduplication, Acknowledgement & Reopen Tracking
+    correlation_id: Mapped[Optional[str]] = mapped_column(String(120), index=True, nullable=True)
+    occurrence_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    first_detected_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_detected_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    acknowledged_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    acknowledged_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reopen_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    quality_cleared_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    quality_cleared_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    cargo_disposition: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+
     # Relationships
     shipment: Mapped["Shipment"] = relationship(
         "Shipment",
@@ -284,3 +309,24 @@ class ExceptionAuditLog(Base, UUIDPrimaryKeyMixin):
         foreign_keys=[actor_id],
         lazy="selectin",
     )
+
+
+async def ensure_exceptions_schema(engine: Any) -> None:
+    """Idempotently ensure deduplication and acknowledgement columns exist on shipment_exceptions."""
+    from sqlalchemy import text
+    stmts = [
+        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(120)",
+        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS occurrence_count INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS first_detected_at TIMESTAMPTZ",
+        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS last_detected_at TIMESTAMPTZ",
+        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS acknowledged_by VARCHAR(255)",
+        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS acknowledged_at TIMESTAMPTZ",
+        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS reopen_reason TEXT",
+        "CREATE INDEX IF NOT EXISTS ix_shipment_exceptions_correlation_id ON shipment_exceptions (correlation_id)",
+    ]
+    async with engine.begin() as conn:
+        for sql in stmts:
+            try:
+                await conn.execute(text(sql))
+            except Exception:
+                pass

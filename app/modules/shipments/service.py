@@ -30,16 +30,27 @@ logger = get_logger("control_tower.shipments.service")
 
 # State transition matrix defining permitted status transitions
 ALLOWED_TRANSITIONS: Dict[str, Set[str]] = {
-    "CREATED": {"ASSIGNED", "BOOKED", "CANCELLED", "DELAYED", "EXCEPTION"},
-    "ASSIGNED": {"PICKED_UP", "IN_TRANSIT", "DELAYED", "EXCEPTION", "CANCELLED"},
-    "BOOKED": {"PICKED_UP", "DELAYED", "EXCEPTION", "CANCELLED"},
-    "PICKED_UP": {"IN_TRANSIT", "DELAYED", "EXCEPTION", "CANCELLED"},
-    "IN_TRANSIT": {"OUT_FOR_DELIVERY", "DELIVERED", "DELAYED", "EXCEPTION"},
-    "OUT_FOR_DELIVERY": {"DELIVERED", "DELAYED", "EXCEPTION"},
-    "DELAYED": {"IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "EXCEPTION", "CANCELLED"},
-    "EXCEPTION": {"IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "DELAYED", "CANCELLED"},
-    "DELIVERED": set(),  # Terminal state
-    "CANCELLED": set(),  # Terminal state
+    "CREATED": {"ASSIGNED", "BOOKED", "SCHEDULED", "CANCELLED", "DELAYED", "EXCEPTION", "ON_HOLD"},
+    "ASSIGNMENT_REJECTED": {"ASSIGNED", "BOOKED", "CANCELLED"},
+    "ASSIGNED": {"SCHEDULED", "AWAITING_PICKUP", "LOADING", "PICKED_UP", "IN_TRANSIT", "ASSIGNMENT_REJECTED", "ON_HOLD", "DELAYED", "EXCEPTION", "CANCELLED"},
+    "BOOKED": {"ASSIGNED", "SCHEDULED", "AWAITING_PICKUP", "PICKED_UP", "ON_HOLD", "DELAYED", "EXCEPTION", "CANCELLED"},
+    "SCHEDULED": {"AWAITING_PICKUP", "LOADING", "PICKED_UP", "IN_TRANSIT", "ON_HOLD", "DELAYED", "EXCEPTION", "CANCELLED"},
+    "AWAITING_PICKUP": {"LOADING", "PICKED_UP", "IN_TRANSIT", "ON_HOLD", "DELAYED", "EXCEPTION", "CANCELLED"},
+    "LOADING": {"PICKED_UP", "IN_TRANSIT", "ON_HOLD", "DELAYED", "EXCEPTION", "CANCELLED"},
+    "PICKED_UP": {"IN_TRANSIT", "ON_HOLD", "DELAYED", "EXCEPTION", "CANCELLED"},
+    "IN_TRANSIT": {"ARRIVED_AT_DESTINATION", "OUT_FOR_DELIVERY", "DELIVERED", "ON_HOLD", "DELAYED", "EXCEPTION"},
+    "ARRIVED_AT_DESTINATION": {"UNLOADING", "OUT_FOR_DELIVERY", "DELIVERED", "DELIVERY_FAILED", "ON_HOLD", "EXCEPTION"},
+    "UNLOADING": {"DELIVERED", "DELIVERY_FAILED", "ON_HOLD", "EXCEPTION"},
+    "OUT_FOR_DELIVERY": {"ARRIVED_AT_DESTINATION", "DELIVERED", "DELIVERY_FAILED", "DELAYED", "EXCEPTION"},
+    "DELIVERY_FAILED": {"OUT_FOR_DELIVERY", "DELIVERED", "RETURN_INITIATED", "EXCEPTION", "CANCELLED"},
+    "RETURN_INITIATED": {"RETURNED", "EXCEPTION"},
+    "ON_HOLD": {"ASSIGNED", "SCHEDULED", "AWAITING_PICKUP", "LOADING", "PICKED_UP", "IN_TRANSIT", "ARRIVED_AT_DESTINATION", "UNLOADING", "CANCELLED"},
+    "DELAYED": {"IN_TRANSIT", "ARRIVED_AT_DESTINATION", "OUT_FOR_DELIVERY", "DELIVERED", "EXCEPTION", "CANCELLED"},
+    "EXCEPTION": {"SCHEDULED", "AWAITING_PICKUP", "LOADING", "PICKED_UP", "IN_TRANSIT", "ARRIVED_AT_DESTINATION", "UNLOADING", "OUT_FOR_DELIVERY", "DELIVERED", "DELAYED", "ON_HOLD", "CANCELLED"},
+    "DELIVERED": set(),
+    "CLOSED": set(),
+    "RETURNED": set(),
+    "CANCELLED": set(),
 }
 
 
@@ -140,7 +151,7 @@ class ShipmentService:
         if cur == tgt:
             return
 
-        if cur in ("DELIVERED", "CANCELLED"):
+        if cur in ("DELIVERED", "CLOSED", "RETURNED", "CANCELLED"):
             raise ValidationException(
                 f"Cannot transition shipment from terminal state '{cur}' to '{tgt}'"
             )
@@ -192,7 +203,7 @@ class ShipmentService:
         cur = (shipment.status or "").upper()
         if cur == "IN_TRANSIT":
             raise ValidationException("Shipment is already In-Transit; duplicate start prevented.")
-        if cur not in ("ASSIGNED", "PICKED_UP"):
+        if cur not in ("ASSIGNED", "SCHEDULED", "AWAITING_PICKUP", "LOADING", "PICKED_UP"):
             raise ValidationException(
                 f"Cannot start shipment from status '{cur}'. Assign a vehicle and driver first."
             )
@@ -339,7 +350,7 @@ class ShipmentService:
 
         shipment = await self.get_shipment_by_id(shipment_id)
         if (shipment.status or "").upper() in {"DELIVERED", "CANCELLED"}:
-            raise BusinessRuleViolationException(
+            raise ValidationException(
                 f"Cannot assign resources to shipment in terminal status '{shipment.status}'."
             )
         session = self.repo.session
@@ -357,11 +368,11 @@ class ShipmentService:
             await assert_resource_access(session, current_user, driver)
 
         if (vehicle.status or "").lower() != "available":
-            raise BusinessRuleViolationException(
+            raise ValidationException(
                 f"Vehicle '{vehicle.resource_code}' is not available (current status: {vehicle.status})."
             )
         if (driver.status or "").lower() != "available":
-            raise BusinessRuleViolationException(
+            raise ValidationException(
                 f"Driver '{driver.resource_code}' is not available (current status: {driver.status})."
             )
 
@@ -378,8 +389,225 @@ class ShipmentService:
         meta["assigned_driver_label"] = f"{driver.model} ({driver.resource_code})"
         shipment.raw_metadata = meta
 
-        if (shipment.status or "").upper() in {"CREATED", "BOOKED"}:
+        if (shipment.status or "").upper() in {"CREATED", "BOOKED", "ASSIGNMENT_REJECTED"}:
             shipment.status = "ASSIGNED"
+
+        await session.commit()
+        return await self.get_shipment_by_id(shipment_id)
+
+    async def respond_to_assignment(
+        self,
+        shipment_id: uuid.UUID,
+        accept: bool,
+        reason: Optional[str] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> Shipment:
+        """Carrier accepts or rejects a shipment assignment with full audit history."""
+        shipment = await self.get_shipment_by_id(shipment_id)
+        cur = (shipment.status or "").upper()
+        if cur in {"CLOSED", "DELIVERED", "CANCELLED", "IN_TRANSIT"}:
+            raise ValidationException(
+                f"Cannot respond to assignment when shipment is in '{cur}' status."
+            )
+        if not accept and not (reason and reason.strip()):
+            raise ValidationException("A rejection reason is required when rejecting an assignment.")
+
+        session = self.repo.session
+        meta = dict(shipment.raw_metadata or {})
+        history = list(meta.get("assignment_history") or [])
+        history.append(
+            {
+                "decision": "ACCEPTED" if accept else "REJECTED",
+                "reason": reason.strip() if reason else None,
+                "carrier_code": shipment.carrier_code,
+                "actor_name": actor_name or "Carrier User",
+                "actor_role": actor_role or "Carrier",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        meta["assignment_history"] = history
+        meta["assignment_accepted"] = accept
+        shipment.raw_metadata = meta
+        shipment.status = "ASSIGNED" if accept else "ASSIGNMENT_REJECTED"
+
+        try:
+            from app.modules.audit.service import SystemAuditService
+            await SystemAuditService(session).record_event(
+                actor_id=actor_id,
+                actor_name=actor_name or "Carrier",
+                actor_role=actor_role or "Carrier",
+                action="SHIPMENT_ASSIGNMENT_ACCEPTED" if accept else "SHIPMENT_ASSIGNMENT_REJECTED",
+                entity_type="SHIPMENT",
+                entity_id=str(shipment.id),
+                description=(
+                    f"Carrier {shipment.carrier_code} {'accepted' if accept else 'rejected'} "
+                    f"assignment for {shipment.tracking_number or shipment.external_reference}"
+                    + (f": {reason}" if reason else "")
+                ),
+            )
+        except Exception:
+            pass
+
+        await session.commit()
+        return await self.get_shipment_by_id(shipment_id)
+
+    async def confirm_warehouse_preparation(
+        self,
+        shipment_id: uuid.UUID,
+        cargo_available: bool = True,
+        quantity_verified: bool = True,
+        condition_verified: bool = True,
+        packaging_verified: bool = True,
+        notes: Optional[str] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> Shipment:
+        """Warehouse Supervisor verifies cargo readiness and moves shipment to LOADING/AWAITING_PICKUP."""
+        shipment = await self.get_shipment_by_id(shipment_id)
+        cur = (shipment.status or "").upper()
+        if cur in {"IN_TRANSIT", "DELIVERED", "CLOSED", "CANCELLED"}:
+            raise ValidationException(
+                f"Warehouse preparation cannot be recorded in status '{cur}'."
+            )
+
+        session = self.repo.session
+        all_ok = cargo_available and quantity_verified and condition_verified and packaging_verified
+        meta = dict(shipment.raw_metadata or {})
+        meta["warehouse_prep"] = {
+            "cargo_available": cargo_available,
+            "quantity_verified": quantity_verified,
+            "condition_verified": condition_verified,
+            "packaging_verified": packaging_verified,
+            "ready_for_pickup": all_ok,
+            "verified_by": actor_name or "Warehouse Supervisor",
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "notes": notes,
+        }
+        shipment.raw_metadata = meta
+
+        if all_ok:
+            if cur in {"CREATED", "ASSIGNED", "BOOKED", "SCHEDULED", "AWAITING_PICKUP"}:
+                shipment.status = "LOADING"
+        else:
+            shipment.status = "ON_HOLD"
+
+        try:
+            from app.modules.audit.service import SystemAuditService
+            await SystemAuditService(session).record_event(
+                actor_id=actor_id,
+                actor_name=actor_name or "Warehouse Supervisor",
+                actor_role=actor_role or "Warehouse Supervisor",
+                action="WAREHOUSE_PREPARATION_VERIFIED" if all_ok else "WAREHOUSE_DISCREPANCY_REPORTED",
+                entity_type="SHIPMENT",
+                entity_id=str(shipment.id),
+                description=f"Warehouse prep for {shipment.tracking_number or shipment.external_reference}: {'Ready' if all_ok else 'Hold/Discrepancy'}",
+            )
+        except Exception:
+            pass
+
+        await session.commit()
+        return await self.get_shipment_by_id(shipment_id)
+
+    async def confirm_pickup(
+        self,
+        shipment_id: uuid.UUID,
+        notes: Optional[str] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> Shipment:
+        """Carrier confirms physical pickup completion -> PICKED_UP."""
+        shipment = await self.get_shipment_by_id(shipment_id)
+        self.validate_status_transition(shipment.status, "PICKED_UP")
+        meta = dict(shipment.raw_metadata or {})
+        meta["pickup_confirmed_at"] = datetime.now(timezone.utc).isoformat()
+        meta["pickup_confirmed_by"] = actor_name or "Carrier"
+        if notes:
+            meta["pickup_notes"] = notes
+        shipment.raw_metadata = meta
+        shipment.status = "PICKED_UP"
+        await self.repo.session.commit()
+        return await self.get_shipment_by_id(shipment_id)
+
+    async def confirm_arrival(
+        self,
+        shipment_id: uuid.UUID,
+        notes: Optional[str] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> Shipment:
+        """Carrier confirms destination arrival -> ARRIVED_AT_DESTINATION."""
+        shipment = await self.get_shipment_by_id(shipment_id)
+        self.validate_status_transition(shipment.status, "ARRIVED_AT_DESTINATION")
+        meta = dict(shipment.raw_metadata or {})
+        meta["arrived_at"] = datetime.now(timezone.utc).isoformat()
+        meta["arrival_confirmed_by"] = actor_name or "Carrier"
+        if notes:
+            meta["arrival_notes"] = notes
+        shipment.raw_metadata = meta
+        shipment.status = "ARRIVED_AT_DESTINATION"
+        await self.repo.session.commit()
+        return await self.get_shipment_by_id(shipment_id)
+
+    async def close_shipment(
+        self,
+        shipment_id: uuid.UUID,
+        notes: Optional[str] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> Shipment:
+        """Close a DELIVERED shipment after verifying no active unresolved exceptions remain."""
+        shipment = await self.get_shipment_by_id(shipment_id)
+        cur = (shipment.status or "").upper()
+        if cur != "DELIVERED":
+            raise ValidationException(
+                f"Only DELIVERED shipments can be closed (current status: '{cur}')."
+            )
+
+        from sqlalchemy import select
+        from app.modules.exceptions.models import ExceptionStatus, ShipmentException
+        session = self.repo.session
+        open_exc = (
+            await session.execute(
+                select(ShipmentException).where(
+                    ShipmentException.shipment_id == shipment.id,
+                    ShipmentException.status.notin_(
+                        [ExceptionStatus.RESOLVED.value, ExceptionStatus.CLOSED.value, ExceptionStatus.DISMISSED.value]
+                    ),
+                )
+            )
+        ).scalars().first()
+        if open_exc:
+            raise ValidationException(
+                f"Cannot close shipment while exception '{open_exc.title}' ({open_exc.status}) remains unresolved."
+            )
+
+        meta = dict(shipment.raw_metadata or {})
+        meta["closed_at"] = datetime.now(timezone.utc).isoformat()
+        meta["closed_by"] = actor_name or "Control Tower"
+        if notes:
+            meta["closure_notes"] = notes
+        shipment.raw_metadata = meta
+        shipment.status = "CLOSED"
+
+        try:
+            from app.modules.audit.service import SystemAuditService
+            await SystemAuditService(session).record_event(
+                actor_id=actor_id,
+                actor_name=actor_name or "Control Tower",
+                actor_role=actor_role or "Control Tower Analyst",
+                action="SHIPMENT_CLOSED",
+                entity_type="SHIPMENT",
+                entity_id=str(shipment.id),
+                description=f"Shipment {shipment.tracking_number or shipment.external_reference} formally closed.",
+            )
+        except Exception:
+            pass
 
         await session.commit()
         return await self.get_shipment_by_id(shipment_id)

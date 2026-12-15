@@ -512,6 +512,59 @@ class ApiService {
     });
   }
 
+  async recordQualityClearance(id, payload = {}) {
+    return this.request(`/exceptions/${id}/quality-clearance`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async acknowledgeException(id, remarks = '') {
+    return this.request(`/exceptions/${id}/acknowledge`, {
+      method: 'POST',
+      body: JSON.stringify({ remarks }),
+    });
+  }
+
+  async reopenException(id, expectation) {
+    return this.request(`/exceptions/${id}/reopen`, {
+      method: 'POST',
+      body: JSON.stringify({ expectation, reason: expectation }),
+    });
+  }
+
+  async failRecoveryPlan(planId, payload) {
+    return this.request(`/recovery/${planId}/fail`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async verifyExceptionResolution(id, payload = { verified: true }) {
+    return this.request(`/exceptions/${id}/verify-resolution`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listRecoveryActions(planId) {
+    return this.request(`/recovery/${planId}/actions`);
+  }
+
+  async createRecoveryAction(planId, payload) {
+    return this.request(`/recovery/${planId}/actions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async transitionRecoveryAction(actionId, payload) {
+    return this.request(`/recovery/actions/${actionId}/transition`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async detectAnomalies(shipmentId) {
     return this.request(`/exceptions/detect-anomalies/${shipmentId}`, { method: 'POST' });
   }
@@ -654,6 +707,41 @@ class ApiService {
 
   async startShipment(shipmentId) {
     return this.request(`/shipments/${shipmentId}/start`, { method: 'POST' });
+  }
+
+  async respondToAssignment(shipmentId, { accept = true, reason = '' }) {
+    return this.request(`/shipments/${shipmentId}/assignment-response`, {
+      method: 'POST',
+      body: JSON.stringify({ accept, reason }),
+    });
+  }
+
+  async confirmWarehousePrep(shipmentId, payload = {}) {
+    return this.request(`/shipments/${shipmentId}/warehouse-prepare`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async confirmPickup(shipmentId, notes = '') {
+    return this.request(`/shipments/${shipmentId}/confirm-pickup`, {
+      method: 'POST',
+      body: JSON.stringify({ notes }),
+    });
+  }
+
+  async confirmArrival(shipmentId, notes = '') {
+    return this.request(`/shipments/${shipmentId}/confirm-arrival`, {
+      method: 'POST',
+      body: JSON.stringify({ notes }),
+    });
+  }
+
+  async closeShipment(shipmentId, notes = '') {
+    return this.request(`/shipments/${shipmentId}/close`, {
+      method: 'POST',
+      body: JSON.stringify({ notes }),
+    });
   }
 
   async recommendExceptionAction(exceptionId, payload) {
@@ -1132,6 +1220,41 @@ class ApiService {
 
   async updateSlaRule(id, payload) {
     return this.patch(`/sla-rules/${id}`, payload);
+  }
+
+  async approveSlaRule(id) {
+    return this.post(`/sla-rules/${id}/approve`, {});
+  }
+
+  async updateRegionalPreferences(payload) {
+    return this.request('/auth/me/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async resolveLocation(payload) {
+    return this.post('/finance/resolve-location', payload);
+  }
+
+  async getExchangeRates() {
+    return this.get('/finance/exchange-rates');
+  }
+
+  async upsertExchangeRate(payload) {
+    return this.post('/finance/exchange-rates', payload);
+  }
+
+  async convertCurrency(payload) {
+    return this.post('/finance/convert', payload);
+  }
+
+  async getRegionalRates() {
+    return this.get('/finance/regional-rates');
+  }
+
+  async upsertRegionalRate(payload) {
+    return this.post('/finance/regional-rates', payload);
   }
 
   async deleteSlaRule(id) {

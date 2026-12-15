@@ -33,6 +33,7 @@ import {
   Plug,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { formatCurrency } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { isValidEmail } from '../utils/validators';
@@ -134,6 +135,8 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             maxPenaltyCap: r.max_penalty_cap,
             targetCompliancePct: r.target_compliance_pct,
             description: r.description || '',
+            contractualCurrency: r.contractual_currency || 'USD',
+            approvalStatus: r.approval_status || 'APPROVED',
           }))
         );
       } else {
@@ -701,10 +704,34 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                         </td>
                         <td style={{ padding: '14px 16px', fontWeight: 600 }}>{r.pickupDeadlineHours}h / {r.deliveryDeadlineHours}h</td>
                         <td style={{ padding: '14px 16px', color: '#059669', fontWeight: 600 }}>+{r.gracePeriodMinutes} mins</td>
-                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#DC2626' }}>${r.delayPenaltyPerHour}/hr</td>
+                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#DC2626' }}>
+                          {formatCurrency(r.delayPenaltyPerHour, r.contractualCurrency || 'USD')}/hr
+                          {r.approvalStatus === 'DRAFT' && (
+                            <span style={{ marginLeft: 6, padding: '2px 6px', borderRadius: 4, background: '#FEF3C7', color: '#92400E', fontSize: 10, fontWeight: 700 }}>
+                              DRAFT
+                            </span>
+                          )}
+                        </td>
                         <td style={{ padding: '14px 16px', fontWeight: 700, color: '#0F172A' }}>{r.targetCompliancePct}%</td>
                         <td style={{ padding: '14px 16px', textAlign: 'right' }}>
                           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                            {r.approvalStatus === 'DRAFT' && (
+                              <button
+                                onClick={async () => {
+                                  const res = await api.approveSlaRule(r.dbId);
+                                  if (res?.ok) {
+                                    showToast(`SLA Rule ${r.id} approved and activated`, 'success');
+                                    loadSlaRules();
+                                  } else {
+                                    showToast('Failed to approve SLA rule', 'error');
+                                  }
+                                }}
+                                style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #16A34A', background: '#F0FDF4', color: '#15803D', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                                title="Approve Draft SLA Rule (UC-05)"
+                              >
+                                Approve
+                              </button>
+                            )}
                             <button
                               onClick={() => handleOpenEditSlaRule(r)}
                               style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', color: '#0F172A' }}

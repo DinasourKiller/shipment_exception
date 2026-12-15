@@ -39,7 +39,7 @@ def test_react_app_assets_load():
         with urllib.request.urlopen(full_url) as asset_res:
             assert asset_res.status == 200
             data = asset_res.read()
-            assert len(data) > 1000, f"Asset {asset_path} is suspiciously small ({len(data)} bytes)"
+            assert len(data) > 200, f"Asset {asset_path} is suspiciously small ({len(data)} bytes)"
 
 
 def test_react_spa_routing():

@@ -454,25 +454,48 @@ class AIService:
         from app.modules.tracking.models import TrackingEvent
 
         exc = (
-            await self.session.execute(
+            await self.db.execute(
                 select(ShipmentException)
                 .options(selectinload(ShipmentException.shipment))
                 .where(ShipmentException.id == exception_id)
             )
         ).scalar_one_or_none()
 
-        # Return persisted single analysis if it exists and Carrier has NOT requested an alternative
+        # Return persisted single analysis if it exists and exception is NOT UNDER_ANALYSIS or REOPENED
         if (
             exc
             and exc.ai_analysis_report
             and not force_regenerate
-            and exc.status != ExceptionStatus.UNDER_ANALYSIS.value
+            and exc.status not in {ExceptionStatus.UNDER_ANALYSIS.value, ExceptionStatus.REOPENED.value}
         ):
             cached = dict(exc.ai_analysis_report)
             cached["cached"] = True
             return cached
 
+        exc_meta = dict(getattr(exc, "metadata_payload", None) or {}) if exc else {}
+        prev_analyses = list(exc_meta.get("previous_analyses") or [])
+        if exc and exc.ai_analysis_report and not any(
+            p.get("generated_at") == exc.ai_analysis_report.get("generated_at") for p in prev_analyses
+        ):
+            prev_analyses.append(
+                {
+                    "generated_at": exc.ai_analysis_report.get("generated_at"),
+                    "primary_strategy": exc.ai_analysis_report.get("primary_strategy"),
+                    "primary_summary": exc.ai_analysis_report.get("primary_summary"),
+                    "root_cause": exc.ai_analysis_report.get("root_cause"),
+                    "estimated_cost_usd": exc.ai_analysis_report.get("estimated_cost_usd"),
+                }
+            )
+            exc_meta["previous_analyses"] = prev_analyses[-10:]
+            exc.metadata_payload = exc_meta
+
+        reopen_expectation = exc_meta.get("carrier_reopen_expectation") or getattr(exc, "reopen_reason", None)
         excluded = {s.upper() for s in (excluded_strategies or []) if s}
+        for prev in prev_analyses:
+            if prev.get("primary_strategy"):
+                excluded.add(str(prev["primary_strategy"]).upper())
+
+        effective_feedback = carrier_feedback or reopen_expectation
         diag = await self.analyze_root_cause(exception_id)
         rec = await self.recommend_recovery(exception_id)
 
@@ -492,8 +515,10 @@ class AIService:
         if primary_strat in excluded:
             replacement = next((o for o in all_options if o[0] not in excluded), all_options[0])
             primary_strat, primary_summary, primary_cost, primary_hours = replacement
-            if carrier_feedback:
-                primary_summary = f"{primary_summary} (Adjusted for carrier feedback: {carrier_feedback})"
+            if effective_feedback:
+                primary_summary = f"{primary_summary} — Tailored to Carrier expectation: {effective_feedback}"
+        elif effective_feedback:
+            primary_summary = f"{primary_summary} — Tailored to Carrier expectation: {effective_feedback}"
 
         alt = next((o for o in all_options if o[0] != primary_strat and o[0] not in excluded), None)
         if not alt:
@@ -506,7 +531,7 @@ class AIService:
         recent_events = []
         if shp:
             ev_rows = (
-                await self.session.execute(
+                await self.db.execute(
                     select(TrackingEvent)
                     .where(TrackingEvent.shipment_id == shp.id)
                     .order_by(TrackingEvent.event_timestamp.asc())
@@ -537,7 +562,7 @@ class AIService:
             veh_id = meta.get("assigned_vehicle_id")
             if drv_id:
                 try:
-                    drv = (await self.session.execute(select(FleetResource).where(FleetResource.id == uuid.UUID(str(drv_id))))).scalar_one_or_none()
+                    drv = (await self.db.execute(select(FleetResource).where(FleetResource.id == uuid.UUID(str(drv_id))))).scalar_one_or_none()
                     if drv:
                         driver_details = {
                             "id": str(drv.id),
@@ -553,7 +578,7 @@ class AIService:
 
             if veh_id:
                 try:
-                    veh = (await self.session.execute(select(FleetResource).where(FleetResource.id == uuid.UUID(str(veh_id))))).scalar_one_or_none()
+                    veh = (await self.db.execute(select(FleetResource).where(FleetResource.id == uuid.UUID(str(veh_id))))).scalar_one_or_none()
                     if veh:
                         vehicle_details = {
                             "id": str(veh.id),
@@ -570,7 +595,7 @@ class AIService:
                 vehicle_details = {"model": meta.get("assigned_vehicle_label")}
 
             car_res = (
-                await self.session.execute(
+                await self.db.execute(
                     select(FleetResource).where(
                         FleetResource.type == "Carrier",
                         (FleetResource.resource_code == (shp.carrier_code or ""))
@@ -625,6 +650,65 @@ class AIService:
             "created_at": exc.created_at.isoformat() if getattr(exc, "created_at", None) else None,
         }
 
+        # Regional Context & Multi-Currency Cost Metadata
+        contractual_currency = None
+        try:
+            from app.modules.sla.models import SLARule
+            if shp and getattr(shp, "carrier_name", None):
+                sla_row = (
+                    await self.db.execute(
+                        select(SLARule).where(
+                            SLARule.carrier_name.ilike(shp.carrier_name),
+                            SLARule.is_active == True,
+                            SLARule.approval_status == "APPROVED",
+                        )
+                    )
+                ).scalars().first()
+                if sla_row:
+                    contractual_currency = getattr(sla_row, "contractual_currency", None)
+        except Exception as sla_err:
+            logger.debug("SLA contractual currency lookup skipped: %s", sla_err)
+
+        from app.core.regional_context import RegionalContextResolver
+        from app.modules.impact.cost_engine import RegionalCostEstimationEngine
+
+        regional_ctx = RegionalContextResolver.resolve(
+            origin_city=getattr(shp, "origin_city", None) if shp else None,
+            origin_country=getattr(shp, "origin_country", None) if shp else None,
+            destination_city=getattr(shp, "destination_city", None) if shp else None,
+            destination_country=getattr(shp, "destination_country", None) if shp else None,
+            current_city=getattr(shp, "current_location_city", None) if shp else None,
+            exception_city=getattr(shp, "current_location_city", None) if shp else None,
+            contractual_currency=contractual_currency,
+            location_source="SHIPMENT_TELEMETRY" if getattr(shp, "current_location_city", None) else "ORIGIN_DESTINATION",
+        )
+        configured_rates = None
+        try:
+            from app.modules.finance.models import RegionalRateConfig
+            if regional_ctx.exception_country:
+                rc_row = (
+                    await self.db.execute(
+                        select(RegionalRateConfig).where(
+                            RegionalRateConfig.country_code == regional_ctx.exception_country,
+                        )
+                    )
+                ).scalars().first()
+                if rc_row:
+                    configured_rates = {
+                        "fuel_price_per_liter": rc_row.fuel_price_per_liter,
+                        "fuel_efficiency_km_per_liter": rc_row.fuel_efficiency_km_per_liter,
+                        "labor_rate_per_hour": rc_row.labor_rate_per_hour,
+                        "dispatch_or_towing_fee": rc_row.dispatch_or_towing_fee,
+                    }
+        except Exception as rc_err:
+            logger.debug("RegionalRateConfig lookup skipped: %s", rc_err)
+
+        cost_estimate = RegionalCostEstimationEngine().estimate_recovery_cost(
+            regional_context=regional_ctx,
+            configured_regional_rates=configured_rates,
+            estimated_hours=primary_hours,
+        )
+
         # Integrated Financial Impact Assessment
         financial_impact = {
             "cargo_at_risk_usd": 12500.0,
@@ -633,10 +717,16 @@ class AIService:
             "total_financial_exposure_usd": round(12500.0 + float(primary_cost) + (2500.0 if getattr(exc, "severity", "") in ("HIGH", "CRITICAL") else 750.0), 2),
             "delay_hours": float(primary_hours),
             "risk_level": getattr(exc, "severity", "MEDIUM") or "MEDIUM",
+            "currency": regional_ctx.operational_currency,
+            "cost_source_type": cost_estimate.source_type,
+            "is_verified": False,
+            "data_limitations": list(cost_estimate.data_limitations) + [
+                "Fallback cargo/SLA exposure shown until ImpactService or approved SLA rate card is linked."
+            ],
         }
         try:
             from app.modules.impact.service import ImpactService
-            imp = await ImpactService(self.session).assess_exception_impact(exception_id)
+            imp = await ImpactService(self.db).assess_exception_impact(exception_id)
             if imp:
                 financial_impact = {
                     "cargo_at_risk_usd": float(getattr(imp, "cargo_value_at_risk_usd", 12500.0) or 12500.0),
@@ -645,6 +735,10 @@ class AIService:
                     "total_financial_exposure_usd": float(getattr(imp, "total_financial_exposure_usd", 0.0) or 0.0) or round(12500.0 + float(primary_cost), 2),
                     "delay_hours": float(getattr(imp, "estimated_delay_hours", primary_hours) or primary_hours),
                     "risk_level": str(getattr(imp, "impact_tier", getattr(exc, "severity", "MEDIUM"))),
+                    "currency": regional_ctx.operational_currency,
+                    "cost_source_type": "CONTRACTUAL_SLA_RATE" if contractual_currency else cost_estimate.source_type,
+                    "is_verified": bool(contractual_currency or cost_estimate.is_verified),
+                    "data_limitations": list(cost_estimate.data_limitations),
                 }
         except Exception as imp_err:
             logger.debug("ImpactService fallback used for AI report: %s", imp_err)
@@ -654,7 +748,7 @@ class AIService:
         try:
             from app.modules.claims.models import CarrierClaim
             existing_claim = (
-                await self.session.execute(
+                await self.db.execute(
                     select(CarrierClaim).where(CarrierClaim.exception_id == exception_id)
                 )
             ).scalars().first()
@@ -691,7 +785,14 @@ class AIService:
             "shipment_parameters": shipment_parameters,
             "exception_parameters": exception_parameters,
             "financial_impact": financial_impact,
+            "regional_context": regional_ctx.to_dict(),
+            "currency": regional_ctx.operational_currency,
+            "cost_source_type": financial_impact.get("cost_source_type"),
+            "is_verified": financial_impact.get("is_verified", False),
+            "data_limitations": financial_impact.get("data_limitations", []),
             "sla_claim": sla_claim,
+            "previous_analyses": prev_analyses,
+            "carrier_reopen_expectation": reopen_expectation,
             "provider": rec.provider,
         }
 
@@ -699,7 +800,7 @@ class AIService:
             exc.ai_analysis_report = report
             if not exc.root_cause:
                 exc.root_cause = diag.synthesized_cause
-            await self.session.commit()
+            await self.db.commit()
 
         return report
 

@@ -6,6 +6,7 @@ Defines PostgreSQL entities for exception financial, customer, and composite imp
 import enum
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Dict, Optional
 
 from sqlalchemy import (
@@ -14,6 +15,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Numeric,
     String,
     Text,
 )
@@ -81,6 +83,14 @@ class ImpactAssessment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
         comment="Carrier SLA penalties or demurrage charges",
     )
+
+    # Multi-Currency Snapshot Fields (backward-compatible alongside *_usd)
+    original_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(18, 4), nullable=True)
+    original_currency: Mapped[str] = mapped_column(String(8), default="USD", nullable=False)
+    reporting_currency: Mapped[str] = mapped_column(String(8), default="USD", nullable=False)
+    exchange_rate_used: Mapped[Optional[Decimal]] = mapped_column(Numeric(18, 8), nullable=True)
+    exchange_rate_source: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    exchange_rate_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Qualitative & Network Categorizations
     customer_impact: Mapped[str] = mapped_column(

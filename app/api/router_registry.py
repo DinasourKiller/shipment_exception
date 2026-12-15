@@ -12,6 +12,7 @@ from app.modules.claims.router import router as claims_router
 from app.modules.delivery.router import router as delivery_router
 from app.modules.documents.router import router as documents_router
 from app.modules.exceptions.router import router as exceptions_router
+from app.modules.finance.router import router as finance_router
 from app.modules.geofence.router import router as geofence_router
 from app.modules.impact.router import router as impact_router
 from app.modules.notifications.router import router as notifications_router
@@ -48,6 +49,7 @@ def register_api_routers(app: FastAPI, settings: Settings) -> None:
         (recovery_router, "/recovery", ["Carrier Recovery"]),
         (notifications_router, "/notifications", ["Notifications & Alerting"]),
         (analytics_router, "/analytics", ["Analytics & Reporting"]),
+        (finance_router, "/finance", ["Multi-Currency & Regional Rates"]),
         (ai_router, "/ai", ["AI & Diagnostics"]),
         (audit_router, "/audit", ["Audit & Compliance"]),
         (webhooks_router, "/webhooks", ["Webhooks & Ingestion"]),

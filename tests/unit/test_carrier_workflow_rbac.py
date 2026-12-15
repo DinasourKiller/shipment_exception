@@ -96,7 +96,7 @@ async def test_analyst_cannot_resolve_exception_but_carrier_can():
         evidence_urls=["https://evidence.example.com/photo1.jpg"],
     )
 
-    # Control Tower Analyst is strictly blocked from resolving before Carrier execution
+    # Control Tower Analyst and System Administrator are strictly blocked from resolving before Carrier execution
     with patch("app.modules.exceptions.router.get_user_roles_set", new=AsyncMock(return_value={"Control Tower Analyst"})):
         with pytest.raises(ForbiddenException):
             await resolve_exception_endpoint(
@@ -105,6 +105,17 @@ async def test_analyst_cannot_resolve_exception_but_carrier_can():
                 session=session,
                 service=service,
                 current_user=analyst,
+            )
+
+    admin = _make_user(email="admin@bridges.com", full_name="System Admin")
+    with patch("app.modules.exceptions.router.get_user_roles_set", new=AsyncMock(return_value={"System Administrator"})):
+        with pytest.raises(ForbiddenException):
+            await resolve_exception_endpoint(
+                exception_id=exc_id,
+                payload=payload,
+                session=session,
+                service=service,
+                current_user=admin,
             )
 
     # Owning Carrier is allowed to confirm resolution

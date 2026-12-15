@@ -3,6 +3,7 @@ import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
 import ProgressiveLoader from '../components/common/ProgressiveLoader';
 import Pagination from '../components/common/Pagination';
+import { formatCurrency } from '../utils/formatters';
 import {
   AlertTriangle,
   Clock,
@@ -194,8 +195,8 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
     setCurrentException(exc);
     setActiveModal('ai');
 
-    // Enforce single persisted detailed analysis per exception unless Carrier asked for an alternative (UNDER_ANALYSIS)
-    if (exc.ai_analysis_report && (exc.status || '').toUpperCase() !== 'UNDER_ANALYSIS') {
+    // Enforce single persisted detailed analysis per exception unless Carrier/Admin reopened or requested an alternative
+    if (exc.ai_analysis_report && !['UNDER_ANALYSIS', 'REOPENED'].includes(statusUpper)) {
       const rpt = exc.ai_analysis_report;
       setAiAnalysis({
         primary_cause: rpt.root_cause || exc.root_cause || 'Analyzed by Control Tower AI',
@@ -213,6 +214,11 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
         shipment_parameters: rpt.shipment_parameters || null,
         exception_parameters: rpt.exception_parameters || null,
         financial_impact: rpt.financial_impact || null,
+        regional_context: rpt.regional_context || null,
+        currency: rpt.currency || rpt.financial_impact?.currency || 'USD',
+        cost_source_type: rpt.cost_source_type || rpt.financial_impact?.cost_source_type || null,
+        is_verified: Boolean(rpt.is_verified ?? rpt.financial_impact?.is_verified),
+        data_limitations: rpt.data_limitations || rpt.financial_impact?.data_limitations || [],
         sla_claim: rpt.sla_claim || null,
         generated_at: rpt.generated_at || null,
         cached: true,
@@ -239,7 +245,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
 
     try {
       const pkgRes = await api.getAiSolutionPackage(exc.id, {
-        force_regenerate: (exc.status || '').toUpperCase() === 'UNDER_ANALYSIS',
+        force_regenerate: ['UNDER_ANALYSIS', 'REOPENED'].includes(statusUpper),
       });
 
       if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
@@ -266,6 +272,11 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           shipment_parameters: pkgData?.shipment_parameters || null,
           exception_parameters: pkgData?.exception_parameters || null,
           financial_impact: pkgData?.financial_impact || null,
+          regional_context: pkgData?.regional_context || null,
+          currency: pkgData?.currency || pkgData?.financial_impact?.currency || 'USD',
+          cost_source_type: pkgData?.cost_source_type || pkgData?.financial_impact?.cost_source_type || null,
+          is_verified: Boolean(pkgData?.is_verified ?? pkgData?.financial_impact?.is_verified),
+          data_limitations: pkgData?.data_limitations || pkgData?.financial_impact?.data_limitations || [],
           sla_claim: pkgData?.sla_claim || null,
           generated_at: pkgData?.generated_at || null,
           cached: Boolean(pkgData?.cached),
@@ -284,8 +295,27 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
     try {
       const res = await api.createClaimFromException(exc.id);
       if (res.ok) {
-        showToast(`Carrier penalty claim successfully generated for ${exc.shipment?.external_reference || exc.shipment_ref || 'consignment'}`, 'success');
-        onNavigate('claims');
+        const claimData = res.data?.data || {};
+        setAiAnalysis((prev) =>
+          prev
+            ? {
+                ...prev,
+                sla_claim: {
+                  claim_filed: true,
+                  eligible: true,
+                  claim_id: claimData.id,
+                  claim_number: claimData.claim_number || 'SUBMITTED',
+                  status: claimData.status || 'SUBMITTED',
+                  claimed_amount_usd: claimData.claimed_amount_usd ?? prev.financial_impact?.sla_penalty_exposure_usd ?? 0,
+                },
+              }
+            : prev
+        );
+        loadExceptions();
+        showToast(
+          `Carrier penalty claim ${claimData.claim_number || ''} successfully generated for ${exc.shipment?.external_reference || exc.shipment_ref || 'consignment'}`.trim(),
+          'success'
+        );
       } else {
         showToast(res.data?.error?.message || res.data?.detail || 'Failed to generate carrier SLA claim.', 'error');
       }
@@ -627,7 +657,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
             const isCritical = (exc.severity || '').toLowerCase() === 'critical';
             const isHigh = (exc.severity || '').toLowerCase() === 'high';
             const shipmentRef = exc.shipment?.external_reference || exc.shipment?.order_number || exc.shipment_ref || (exc.shipment_id ? `SHP-${exc.shipment_id.substring(0, 6).toUpperCase()}` : 'Consignment');
-            const carrierName = exc.shipment?.carrier_code || exc.carrier_name || 'Apex Intermodal Freight';
+            const carrierName = exc.shipment?.carrier_name || exc.shipment?.carrier_code || exc.carrier_name || 'Unassigned Carrier';
             const createdFormatted = exc.created_at
               ? new Date(exc.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
               : 'Recent';
@@ -705,6 +735,13 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                   {exc.description || 'Threshold deviation detected. Automated forensic mitigation required.'}
                 </div>
 
+                {(excStatusUpper === 'UNDER_ANALYSIS' || excStatusUpper === 'REOPENED' || exc.metadata_payload?.carrier_alternative_reason || exc.reopen_reason) && (
+                  <div style={{ background: '#FFFBEB', padding: '8px 12px', borderRadius: 6, border: '1px solid #FDE68A', marginBottom: 12, fontSize: 12, color: '#92400E', lineHeight: 1.45 }}>
+                    <strong>{excStatusUpper === 'REOPENED' ? 'Reopened Expectation:' : 'Alternative Requested by Carrier:'}</strong>{' '}
+                    {exc.metadata_payload?.carrier_alternative_reason || exc.metadata_payload?.carrier_reopen_expectation || exc.reopen_reason || 'Carrier requested a new AI analysis and alternative solution.'}
+                  </div>
+                )}
+
                 {/* Part 2: Segregated Metadata & SLA Metric Grid (3 Columns) */}
                 <div
                   style={{
@@ -728,7 +765,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                       {carrierName}
                     </div>
                     <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                      Assigned corridor: Dallas Central Hub (WH-DAL-01)
+                      Assigned corridor: {exc.shipment?.origin_city && exc.shipment?.destination_city ? `${exc.shipment.origin_city} → ${exc.shipment.destination_city}` : 'Pending Corridor'}
                     </div>
                   </div>
 
@@ -801,12 +838,12 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                         border: isClosedOrResolved ? '1px solid #E2E8F0' : '1px solid #0F172A',
                         background: isClosedOrResolved
                           ? '#F1F5F9'
-                          : exc.ai_analysis_report && excStatusUpper !== 'UNDER_ANALYSIS'
+                          : exc.ai_analysis_report && !['UNDER_ANALYSIS', 'REOPENED'].includes(excStatusUpper)
                             ? '#F8FAFC'
                             : '#0F172A',
                         color: isClosedOrResolved
                           ? '#94A3B8'
-                          : exc.ai_analysis_report && excStatusUpper !== 'UNDER_ANALYSIS'
+                          : exc.ai_analysis_report && !['UNDER_ANALYSIS', 'REOPENED'].includes(excStatusUpper)
                             ? '#0F172A'
                             : '#FFFFFF',
                         fontSize: 11.5,
@@ -822,42 +859,19 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                       <span>
                         {isClosedOrResolved
                           ? 'AI Analysis Disabled'
-                          : excStatusUpper === 'UNDER_ANALYSIS'
-                            ? 'Regenerate Alternative AI Analysis'
-                            : exc.ai_analysis_report
-                              ? 'View AI Analysis Report'
-                              : 'Run AI Analysis Agent'}
+                          : excStatusUpper === 'REOPENED'
+                            ? 'Run New AI Analysis (Reopened)'
+                            : excStatusUpper === 'UNDER_ANALYSIS'
+                              ? 'Regenerate Alternative AI Analysis'
+                              : exc.ai_analysis_report
+                                ? 'View AI Analysis Report'
+                                : 'Run AI Analysis Agent'}
                       </span>
                     </button>
                   </div>
 
-                  {/* Right Mitigation Execution Group */}
+                  {/* Right Mitigation Execution Group — CTA sees History only; Admin/Carrier can Reopen closed exceptions */}
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    {!isClosedOrResolved && (
-                      <button
-                        onClick={() => {
-                          setRecommendExc(exc);
-                          setRecommendForm({
-                            root_cause: exc.root_cause || '',
-                            recommended_action: exc.recommended_action || '',
-                            notes: '',
-                          });
-                        }}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: '1px solid #BFDBFE',
-                          background: '#EFF6FF',
-                          color: '#1D4ED8',
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Recommend Action
-                      </button>
-                    )}
-
                     <button
                       onClick={() => setHistoryExc(exc)}
                       style={{
@@ -874,53 +888,31 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                       History ({Array.isArray(exc.audit_logs) ? exc.audit_logs.length : 0})
                     </button>
 
-                    {exc.status !== 'RESOLVED' && exc.status !== 'CLOSED' && (!isAnalystOnly || ['UNDER_VERIFICATION', 'RESOLUTION_SUBMITTED', 'IN_PROGRESS'].includes((exc.status || '').toUpperCase())) && (
+                    {!isAnalystOnly && (exc.status === 'RESOLVED' || exc.status === 'CLOSED') && (
                       <button
-                        onClick={() => handleResolve(exc.id)}
+                        onClick={async () => {
+                          const expectation = window.prompt('Enter your expectation to reopen this exception for new AI analysis:');
+                          if (!expectation || !expectation.trim()) return;
+                          const res = await api.reopenException(exc.id, expectation.trim());
+                          if (res.ok) {
+                            showToast('Exception reopened with expectation; CTA & Admin can now run fresh AI analysis.', 'info');
+                            loadExceptions();
+                          } else {
+                            showToast(res.data?.detail || 'Failed to reopen exception.', 'error');
+                          }
+                        }}
                         style={{
-                          padding: '6px 14px',
+                          padding: '6px 12px',
                           borderRadius: 6,
-                          background: '#166534',
-                          color: '#FFFFFF',
-                          border: 'none',
+                          border: '1px solid #FCA5A5',
+                          background: '#FEF2F2',
+                          color: '#991B1B',
                           fontSize: 11.5,
                           fontWeight: 700,
                           cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 5,
                         }}
                       >
-                        <CheckCircle size={13} />
-                        <span>{isAnalystOnly ? 'Verify & Resolve' : 'Mark Resolved'}</span>
-                      </button>
-                    )}
-
-                    {exc.status !== 'RESOLVED' && exc.status !== 'CLOSED' && isAnalystOnly && !['UNDER_VERIFICATION', 'RESOLUTION_SUBMITTED', 'IN_PROGRESS'].includes((exc.status || '').toUpperCase()) && (
-                      <span style={{ fontSize: 11, fontWeight: 700, color: '#92400E', background: '#FEF3C7', padding: '4px 9px', borderRadius: 6 }}>
-                        Awaiting Carrier Execution
-                      </span>
-                    )}
-
-                    {exc.status === 'RESOLVED' && (
-                      <button
-                        onClick={() => handleCloseException(exc.id)}
-                        style={{
-                          padding: '6px 14px',
-                          borderRadius: 6,
-                          background: '#334155',
-                          color: '#FFFFFF',
-                          border: 'none',
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 5,
-                        }}
-                      >
-                        <CheckCircle size={13} />
-                        <span>Close Case</span>
+                        Reopen
                       </button>
                     )}
                   </div>
@@ -1080,7 +1072,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     Recommended Solution ({aiAnalysis.primary_strategy || 'RECOVERY'})
                   </span>
                   <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1E3A8A' }}>
-                    Est. ${Number(aiAnalysis.estimated_cost_usd || 0).toLocaleString()} &bull; {aiAnalysis.estimated_recovery_hours || 2.5}h
+                    Est. {formatCurrency(aiAnalysis.estimated_cost_usd || 0, aiAnalysis.currency || 'USD')} &bull; {aiAnalysis.estimated_recovery_hours || 2.5}h
                   </span>
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#1E3A8A' }}>
@@ -1088,7 +1080,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 </div>
                 {aiAnalysis.alternative_summary && (
                   <div style={{ fontSize: 11.5, color: '#3730A3', borderTop: '1px solid #BFDBFE', paddingTop: 6, marginTop: 2 }}>
-                    <strong>Alternative Option ({aiAnalysis.alternative_strategy}):</strong> {aiAnalysis.alternative_summary} (Est. ${Number(aiAnalysis.alternative_cost_usd || 0).toLocaleString()})
+                    <strong>Alternative Option ({aiAnalysis.alternative_strategy}):</strong> {aiAnalysis.alternative_summary} (Est. {formatCurrency(aiAnalysis.alternative_cost_usd || 0, aiAnalysis.currency || 'USD')})
                   </div>
                 )}
               </div>
@@ -1125,23 +1117,60 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
 
               {/* Integrated Financial Impact Assessment */}
               {aiAnalysis.financial_impact && (
-                <div style={{ background: '#F0FDF4', padding: 12, borderRadius: 8, border: '1px solid #BBF7D0', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, fontSize: 11.5 }}>
-                  <div>
-                    <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Cargo at Risk</div>
-                    <div style={{ fontWeight: 800, color: '#0F172A', fontSize: 13 }}>${Number(aiAnalysis.financial_impact.cargo_at_risk_usd || 0).toLocaleString()}</div>
+                <div style={{ background: '#F0FDF4', padding: 12, borderRadius: 8, border: '1px solid #BBF7D0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, fontSize: 10.5 }}>
+                    <span style={{ color: '#166534', fontWeight: 700 }}>
+                      REGIONAL CONTEXT: {aiAnalysis.regional_context?.exception_country || 'GLOBAL'} ({aiAnalysis.currency || 'USD'}) &bull; {aiAnalysis.cost_source_type || 'ESTIMATE'}
+                    </span>
+                    <span style={{ padding: '2px 8px', borderRadius: 999, fontWeight: 700, background: aiAnalysis.is_verified ? '#DCFCE7' : '#FEF3C7', color: aiAnalysis.is_verified ? '#166534' : '#92400E' }}>
+                      {aiAnalysis.is_verified ? 'Verified Rate' : 'Unverified / Pending Regional Rate'}
+                    </span>
                   </div>
-                  <div>
-                    <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>SLA Penalty</div>
-                    <div style={{ fontWeight: 800, color: '#B45309', fontSize: 13 }}>${Number(aiAnalysis.financial_impact.sla_penalty_exposure_usd || 0).toLocaleString()}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, fontSize: 11.5 }}>
+                    <div>
+                      <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Cargo at Risk</div>
+                      <div style={{ fontWeight: 800, color: '#0F172A', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.cargo_at_risk_usd || 0, aiAnalysis.currency || 'USD')}</div>
+                    </div>
+                    <div>
+                      <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>SLA Penalty</div>
+                      <div style={{ fontWeight: 800, color: '#B45309', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.sla_penalty_exposure_usd || 0, aiAnalysis.currency || 'USD')}</div>
+                    </div>
+                    <div>
+                      <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Recovery Cost</div>
+                      <div style={{ fontWeight: 800, color: '#1D4ED8', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.estimated_recovery_cost_usd || 0, aiAnalysis.currency || 'USD')}</div>
+                    </div>
+                    <div>
+                      <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Total Exposure</div>
+                      <div style={{ fontWeight: 800, color: '#DC2626', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.total_financial_exposure_usd || 0, aiAnalysis.currency || 'USD')}</div>
+                    </div>
                   </div>
-                  <div>
-                    <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Recovery Cost</div>
-                    <div style={{ fontWeight: 800, color: '#1D4ED8', fontSize: 13 }}>${Number(aiAnalysis.financial_impact.estimated_recovery_cost_usd || 0).toLocaleString()}</div>
+                  {Array.isArray(aiAnalysis.data_limitations) && aiAnalysis.data_limitations.length > 0 && (
+                    <div style={{ fontSize: 10.5, color: '#92400E', borderTop: '1px solid #BBF7D0', paddingTop: 4 }}>
+                      {aiAnalysis.data_limitations[0]}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* UC-03 Mandatory Quality Clearance Gate */}
+              {currentException?.exception_type === 'TEMPERATURE_EXCURSION' && !currentException?.quality_cleared_at && (
+                <div style={{ background: '#FEF2F2', padding: '10px 12px', borderRadius: 8, border: '1px solid #FECACA', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div style={{ fontSize: 11.5, color: '#991B1B' }}>
+                    <strong>UC-03 Quality Clearance Required:</strong> Cold-chain excursion cannot be closed until authorized cargo disposition is recorded.
                   </div>
-                  <div>
-                    <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Total Exposure</div>
-                    <div style={{ fontWeight: 800, color: '#DC2626', fontSize: 13 }}>${Number(aiAnalysis.financial_impact.total_financial_exposure_usd || 0).toLocaleString()}</div>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await api.recordQualityClearance(currentException.id, { cargo_disposition: 'RELEASED', notes: 'Quality clearance approved via Control Tower' });
+                      if (res?.ok) {
+                        setCurrentException((prev) => ({ ...prev, quality_cleared_at: new Date().toISOString(), cargo_disposition: 'RELEASED' }));
+                        loadExceptions();
+                      }
+                    }}
+                    style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #DC2626', background: '#FFFFFF', color: '#DC2626', fontWeight: 700, fontSize: 11.5, cursor: 'pointer' }}
+                  >
+                    Record Quality Clearance
+                  </button>
                 </div>
               )}
 

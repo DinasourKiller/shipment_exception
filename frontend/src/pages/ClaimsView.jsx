@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
+import { formatCurrency } from '../utils/formatters';
 
 export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' }) {
   const { showToast } = useToast();
@@ -208,7 +209,7 @@ export default function ClaimsView({ onNavigate, mode: initialMode = 'claims' })
 
             <div style={{ background: '#EEF2FF', padding: 16, borderRadius: 8, border: '1px solid #C7D2FE' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#0F172A', textTransform: 'uppercase' }}>Standard Contract Penalty</span>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>$12,500.00 / Breach</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{formatCurrency(12500, 'USD')} / Breach</div>
               <span style={{ fontSize: 11.5, color: '#3730A3' }}>Auto-billed to carrier on unmitigated excursion</span>
             </div>
           </div>

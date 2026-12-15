@@ -37,6 +37,13 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     recovery_email_otp_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     recovery_email_otp_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # Regional & Localization Preferences (independent of RBAC permissions)
+    preferred_country: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
+    preferred_currency: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    preferred_timezone: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    preferred_locale: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    unit_system: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+
     # Relationships
     refresh_tokens: Mapped[List["RefreshToken"]] = relationship(
         "RefreshToken",
@@ -60,6 +67,7 @@ class RefreshToken(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     """
 
     __tablename__ = "refresh_tokens"
+    __mapper_args__ = {"confirm_deleted_rows": False}
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
