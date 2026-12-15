@@ -107,6 +107,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
 
   // SLA Rules State (100% PostgreSQL-backed)
   const [slaRules, setSlaRules] = useState([]);
+  const [slaCarrierFilter, setSlaCarrierFilter] = useState('ALL');
 
   const loadSlaRules = async () => {
     try {
@@ -588,6 +589,42 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
 
             <div style={{ padding: '12px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <select
+                  value={slaCarrierFilter}
+                  onChange={(e) => setSlaCarrierFilter(e.target.value)}
+                  aria-label="Filter SLA rules by Carrier"
+                  style={{
+                    height: 28,
+                    padding: '0 10px',
+                    borderRadius: 9999,
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    color: '#0F172A',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <option value="ALL">All Carriers ({slaRules.length})</option>
+                  {Array.from(
+                    new Set(
+                      slaRules
+                        .map((r) => (r.carrierName || r.carrierCode || 'Global Baseline').trim())
+                        .filter(Boolean)
+                    )
+                  )
+                    .sort()
+                    .map((carrierLabel) => {
+                      const count = slaRules.filter(
+                        (r) => (r.carrierName || r.carrierCode || 'Global Baseline').trim() === carrierLabel
+                      ).length;
+                      return (
+                        <option key={carrierLabel} value={carrierLabel}>
+                          {carrierLabel} ({count})
+                        </option>
+                      );
+                    })}
+                </select>
                 {['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((p) => (
                   <button
                     key={p}
@@ -650,6 +687,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                 <thead>
                   <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>
                     <th style={{ padding: '12px 16px' }}>Rule / Commitment</th>
+                    <th style={{ padding: '12px 16px' }}>Carrier</th>
                     <th style={{ padding: '12px 16px' }}>Priority</th>
                     <th style={{ padding: '12px 16px' }}>Fleet Mode</th>
                     <th style={{ padding: '12px 16px' }}>Category</th>
@@ -661,23 +699,37 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   </tr>
                 </thead>
                 <tbody>
-                  {slaRules.filter((r) => slaPriorityFilter === 'ALL' || (r.priority || 'MEDIUM').toUpperCase() === slaPriorityFilter).length === 0 ? (
+                  {slaRules.filter((r) => {
+                    const pOk = slaPriorityFilter === 'ALL' || (r.priority || 'MEDIUM').toUpperCase() === slaPriorityFilter;
+                    const cLabel = (r.carrierName || r.carrierCode || 'Global Baseline').trim();
+                    const cOk = slaCarrierFilter === 'ALL' || cLabel === slaCarrierFilter;
+                    return pOk && cOk;
+                  }).length === 0 ? (
                     <tr>
-                      <td colSpan={9} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                      <td colSpan={10} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
                         No SLA policy rules match this filter. Click "+ Add SLA Rule" or onboard a Carrier with an SLA document.
                       </td>
                     </tr>
                   ) : (
                     slaRules
-                      .filter((r) => slaPriorityFilter === 'ALL' || (r.priority || 'MEDIUM').toUpperCase() === slaPriorityFilter)
+                      .filter((r) => {
+                        const pOk = slaPriorityFilter === 'ALL' || (r.priority || 'MEDIUM').toUpperCase() === slaPriorityFilter;
+                        const cLabel = (r.carrierName || r.carrierCode || 'Global Baseline').trim();
+                        const cOk = slaCarrierFilter === 'ALL' || cLabel === slaCarrierFilter;
+                        return pOk && cOk;
+                      })
                       .map((r) => (
                       <tr key={r.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                         <td style={{ padding: '14px 16px' }}>
                           <div style={{ fontWeight: 800, color: '#0F172A' }}>{r.name}</div>
                           <span style={{ fontSize: 11, color: '#64748B' }}>
                             {r.id} • {r.customerTier || r.tier}
-                            {r.carrierCode ? ` • Carrier: ${r.carrierCode}` : ' • Global Baseline'}
                             {r.ragExtracted ? ' • RAG' : ''}
+                          </span>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <span style={{ padding: '3px 9px', borderRadius: 9999, background: '#F1F5F9', color: '#0F172A', fontWeight: 700, fontSize: 11, whiteSpace: 'nowrap' }}>
+                            {r.carrierName || r.carrierCode || 'Global Baseline'}
                           </span>
                         </td>
                         <td style={{ padding: '14px 16px' }}>

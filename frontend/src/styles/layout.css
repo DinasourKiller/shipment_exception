@@ -1311,6 +1311,7 @@ html[data-theme="midnight"] .suggestions-footer {
   max-width: 100%;
   box-sizing: border-box;
   overflow-x: auto;
+  overscroll-behavior-y: auto;
 }
 
 .app-main-content table {

@@ -33,9 +33,11 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function CustomerPortalView({ onNavigate, activeTab: initialTab = 'customer_home' }) {
   const { showToast } = useToast();
+  const { user } = useAuth();
 
   // Determine role perspective
   const isCS = initialTab.startsWith('cs_');
@@ -268,7 +270,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
       }
     }
     fetchShipments();
-  }, []);
+  }, [user?.email]);
 
   // Search single consignment (supports Shipment ID, Order ID, customer name, or tracking number)
   const handleSearchConsignment = async (query) => {
@@ -1418,7 +1420,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Active Deliveries</span>
               <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
-                {shipments.filter((s) => s.status !== 'DELIVERED').length} Active
+                {shipments.filter((s) => !['DELIVERED', 'COMPLETED', 'CLOSED', 'CANCELLED'].includes((s.status || '').toUpperCase())).length} Active
               </div>
               <span style={{ fontSize: 11, color: '#059669', fontWeight: 600 }}>
                 {shipments.length > 0 ? 'Live tracking active' : 'No active shipments'}
@@ -1427,14 +1429,24 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>On-Time Rate</span>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#059669', marginTop: 4 }}>
-                {shipments.length > 0
-                  ? `${Math.round((shipments.filter((s) => (s.status || '').toUpperCase() !== 'DELAYED').length / shipments.length) * 100)}%`
-                  : '0%'}
-              </div>
-              <span style={{ fontSize: 11, color: '#64748B' }}>
-                {shipments.length > 0 ? 'Live SLA Compliance' : 'No shipments in database'}
-              </span>
+              {(() => {
+                const delivered = shipments.filter((s) => ['DELIVERED', 'COMPLETED', 'CLOSED'].includes((s.status || '').toUpperCase()));
+                const onTime = delivered.filter((s) => (
+                  s.actual_delivery && s.estimated_delivery
+                    ? new Date(s.actual_delivery) <= new Date(s.estimated_delivery)
+                    : (s.status || '').toUpperCase() !== 'DELAYED'
+                )).length;
+                return (
+                  <>
+                    <div style={{ fontSize: 24, fontWeight: 800, color: delivered.length > 0 ? '#059669' : '#64748B', marginTop: 4 }}>
+                      {delivered.length > 0 ? `${Math.round((onTime / delivered.length) * 100)}%` : 'N/A'}
+                    </div>
+                    <span style={{ fontSize: 11, color: '#64748B' }}>
+                      {delivered.length > 0 ? `${onTime} of ${delivered.length} delivered on time` : 'No delivered shipments yet'}
+                    </span>
+                  </>
+                );
+              })()}
             </div>
 
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
@@ -1542,6 +1554,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#64748B', fontSize: 11, textTransform: 'uppercase' }}>
                       <th style={{ padding: '12px 16px' }}>Tracking #</th>
                       <th style={{ padding: '12px 16px' }}>Order / Ref</th>
+                      <th style={{ padding: '12px 16px' }}>Associated Email</th>
                       <th style={{ padding: '12px 16px' }}>Origin &rarr; Destination</th>
                       <th style={{ padding: '12px 16px' }}>Carrier &amp; Mode</th>
                       <th style={{ padding: '12px 16px' }}>Delivery Window</th>
@@ -1557,6 +1570,9 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                         </td>
                         <td style={{ padding: '12px 16px', color: '#334155', fontWeight: 600 }}>
                           {s.order_number || s.external_reference || '-'}
+                        </td>
+                        <td style={{ padding: '12px 16px', color: '#475569', fontSize: 12 }}>
+                          {s.customer_email || '-'}
                         </td>
                         <td style={{ padding: '12px 16px', color: '#0F172A' }}>
                           {s.origin_city || 'Origin'} &rarr; {s.destination_city || 'Destination'}
@@ -1626,6 +1642,13 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   <div style={{ marginTop: 2 }}><StatusBadge status={shipmentDetailModal.status || 'CREATED'} /></div>
                 </div>
                 <div>
+                  <span style={{ color: '#64748B' }}>Customer &amp; Email:</span>
+                  <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                    {shipmentDetailModal.customer_name || shipmentDetailModal.order_number || 'Customer'}
+                    {shipmentDetailModal.customer_email ? ` (${shipmentDetailModal.customer_email})` : ''}
+                  </div>
+                </div>
+                <div>
                   <span style={{ color: '#64748B' }}>Carrier &amp; Mode:</span>
                   <div style={{ fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
                     {shipmentDetailModal.carrier_name || shipmentDetailModal.carrier_code || 'Unassigned'} ({shipmentDetailModal.transport_mode || 'ROAD'})
@@ -1657,14 +1680,11 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                   if (['PICKED_UP', 'DISPATCHED', 'BOOKED'].includes(st) || shipmentDetailModal.pickup_time_actual || /PICKUP|DISPATCH/.test(milestoneTexts)) {
                     completedStage = Math.max(completedStage, 1);
                   }
-                  if (['IN_TRANSIT', 'DELAYED', 'EXCEPTION', 'CUSTOMS_HOLD'].includes(st) || /TRANSIT|DEPARTED|CORRIDOR/.test(milestoneTexts)) {
+                  if (['IN_TRANSIT', 'DELAYED', 'EXCEPTION', 'CUSTOMS_HOLD', 'OUT_FOR_DELIVERY'].includes(st) || /TRANSIT|DEPARTED|CORRIDOR|OUT_FOR_DELIVERY|OUT FOR DELIVERY/.test(milestoneTexts)) {
                     completedStage = Math.max(completedStage, 2);
                   }
-                  if (st === 'OUT_FOR_DELIVERY' || /OUT_FOR_DELIVERY|OUT FOR DELIVERY/.test(milestoneTexts)) {
-                    completedStage = Math.max(completedStage, 3);
-                  }
                   if (['DELIVERED', 'COMPLETED'].includes(st) || shipmentDetailModal.actual_delivery || /DELIVERED/.test(milestoneTexts)) {
-                    completedStage = 4;
+                    completedStage = 3;
                   }
 
                   const steps = [
@@ -1682,11 +1702,6 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                       title: 'In Transit',
                       desc: `${shipmentDetailModal.origin_city || 'Origin'} → ${shipmentDetailModal.destination_city || 'Destination'}`,
                       time: detailMilestones[0]?.created_at ? new Date(detailMilestones[0].created_at).toLocaleString() : '',
-                    },
-                    {
-                      title: 'Out for Delivery',
-                      desc: `Destination Hub: ${shipmentDetailModal.destination_city || 'Destination'}`,
-                      time: '',
                     },
                     {
                       title: 'Delivered (ePOD)',
@@ -1894,12 +1909,24 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Target Consignment #
                 </label>
-                <input placeholder="e.g. TRK-001 (optional)"
-                  type="text"
+                <select
                   value={supportForm.consignment}
                   onChange={(e) => setSupportForm({ ...supportForm, consignment: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                />
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, background: '#FFFFFF' }}
+                >
+                  <option value="">Select open shipment (optional)</option>
+                  {shipments
+                    .filter((s) => !['DELIVERED', 'COMPLETED', 'CLOSED', 'CANCELLED'].includes((s.status || '').toUpperCase()))
+                    .map((s) => {
+                      const ref = s.tracking_number || s.external_reference || s.order_number || s.id;
+                      const route = s.origin_city && s.destination_city ? ` — ${s.origin_city} → ${s.destination_city}` : '';
+                      return (
+                        <option key={s.id} value={ref}>
+                          {ref}{route} ({s.status})
+                        </option>
+                      );
+                    })}
+                </select>
               </div>
             </div>
 

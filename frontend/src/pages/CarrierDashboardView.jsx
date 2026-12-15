@@ -266,14 +266,24 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
 
         <div className="panel" style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0' }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>On-Time Rate</span>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#166534', marginTop: 4 }}>
-            {shipments.length > 0
-              ? `${Math.round((shipments.filter((s) => (s.status || '').toUpperCase() !== 'DELAYED').length / shipments.length) * 100)}%`
-              : '0%'}
-          </div>
-          <span style={{ fontSize: 10.5, color: '#166534', display: 'block', marginTop: 4 }}>
-            {shipments.length > 0 ? 'Live SLA Compliance' : 'No shipment history'}
-          </span>
+          {(() => {
+            const delivered = shipments.filter((s) => ['DELIVERED', 'COMPLETED', 'CLOSED'].includes((s.status || '').toUpperCase()));
+            const onTime = delivered.filter((s) => (
+              s.actual_delivery && s.estimated_delivery
+                ? new Date(s.actual_delivery) <= new Date(s.estimated_delivery)
+                : (s.status || '').toUpperCase() !== 'DELAYED'
+            )).length;
+            return (
+              <>
+                <div style={{ fontSize: 22, fontWeight: 800, color: delivered.length > 0 ? '#166534' : '#64748B', marginTop: 4 }}>
+                  {delivered.length > 0 ? `${Math.round((onTime / delivered.length) * 100)}%` : 'N/A'}
+                </div>
+                <span style={{ fontSize: 10.5, color: delivered.length > 0 ? '#166534' : '#64748B', display: 'block', marginTop: 4 }}>
+                  {delivered.length > 0 ? `${onTime} of ${delivered.length} delivered on time` : 'No delivered shipments yet'}
+                </span>
+              </>
+            );
+          })()}
         </div>
       </div>
 

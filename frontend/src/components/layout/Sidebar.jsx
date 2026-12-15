@@ -196,16 +196,14 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
   const getNavItems = () => {
     const r = (role || '').toLowerCase();
 
-    // 1. Control Tower Analyst (Dashboard, Shipments, Exception Queue, Carrier Management, Exception History)
+    // 1. Control Tower Analyst (Dashboard, Shipments, Exception Queue, Carrier Management, Analytics & Reports)
     if (r.includes('analyst') || r.includes('control tower')) {
       return [
         { id: 'analyst_dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'analyst_shipments', label: 'Shipments', icon: Package },
         { id: 'analyst_queue', label: 'Exception Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
-        // { id: 'analyst_planning', label: 'Planning & Routing', icon: Navigation },
-        // { id: 'analyst_tracking', label: 'Live Fleet Tracking', icon: MapPin },
         { id: 'analyst_carriers', label: 'Carrier Management', icon: Truck },
-        { id: 'analyst_history', label: 'Exception History', icon: Clock },
+        { id: 'analytics', label: 'Analytics & Reports', icon: TrendingUp },
       ];
     }
 
@@ -288,7 +286,6 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
 
   const configNavItems = isAdminRole
     ? [
-      { id: 'sla_rules', label: 'SLA & Rules', icon: ShieldCheck },
       { id: 'notifications_config', label: 'Email & Notifications', icon: Mail },
       { id: 'integrations_config', label: 'Integrations & Connectors', icon: Plug },
       { id: 'operational_rules_config', label: 'Operational Rules', icon: Sliders },

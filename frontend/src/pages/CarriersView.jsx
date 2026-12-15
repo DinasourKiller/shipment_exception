@@ -153,13 +153,17 @@ export default function CarriersView() {
       errs.code = 'Carrier code is required.';
     } else if (!CARRIER_CODE_REGEX.test(code)) {
       errs.code = 'Use 2–24 uppercase letters, numbers, hyphens, or underscores (e.g. SWIFT-01).';
+    } else if (!editingCarrier && carriers.some((c) => (c.code || '').toUpperCase() === code)) {
+      errs.code = `Carrier code "${code}" already exists.`;
     }
 
-    if (fleetSize) {
+    if (!fleetSize) {
+      errs.fleet_size = 'Fleet capacity is required (e.g. 25 Vehicles).';
+    } else {
       const numMatch = fleetSize.match(/^\d+/);
       const count = numMatch ? Number(numMatch[0]) : NaN;
       if (Number.isNaN(count) || count < 1 || count > 100000) {
-        errs.fleet_size = 'Enter a valid positive fleet capacity (e.g. 25 Vehicles).';
+        errs.fleet_size = 'Enter a valid positive fleet capacity (1–100,000).';
       }
     }
 
@@ -167,7 +171,9 @@ export default function CarriersView() {
       errs.rating = 'Safety score rating & grade is required.';
     }
 
-    if (contact && (contact.length < 2 || /^\d+$/.test(contact))) {
+    if (!contact) {
+      errs.contact = 'Dispatcher contact name is required.';
+    } else if (contact.length < 2 || /^\d+$/.test(contact)) {
       errs.contact = 'Enter a valid contact person name (minimum 2 letters).';
     }
 
@@ -198,6 +204,22 @@ export default function CarriersView() {
 
     if (!form.carrier_types || form.carrier_types.length === 0) {
       errs.carrier_types = 'Select at least one transport mode.';
+    }
+
+    if (!slaDraftRules || slaDraftRules.length === 0) {
+      errs.sla_rules = 'At least one SLA rule is mandatory for every Carrier (upload an SLA document or click + Add SLA Rule).';
+    } else {
+      const invalidRule = slaDraftRules.find(
+        (r) =>
+          Number(r.pickup_deadline_hours) < 0 ||
+          Number(r.delivery_deadline_hours) <= 0 ||
+          Number(r.delivery_deadline_hours) < Number(r.pickup_deadline_hours) ||
+          Number(r.grace_period_minutes) < 0 ||
+          Number(r.delay_penalty_per_hour) < 0
+      );
+      if (invalidRule) {
+        errs.sla_rules = 'Each SLA rule must have Delivery >= Pickup (> 0h) and non-negative Grace/Penalty values.';
+      }
     }
 
     return errs;
@@ -551,6 +573,7 @@ export default function CarriersView() {
               description: r.description || null,
               source_document: slaDocName || null,
               rag_extracted: !!slaDocName,
+              approval_status: 'APPROVED',
               is_active: true,
             }));
             const slaRes = await api.batchCreateSlaRules(batchPayload);
@@ -614,12 +637,20 @@ export default function CarriersView() {
     });
     setOnboardModalOpen(true);
 
-    if (carrier.code) {
+    if (carrier.code || carrier.name) {
       setLoadingCarrierSla(true);
       try {
-        const res = await api.getSlaRules({ carrier_code: carrier.code });
+        const res = await api.getSlaRules(carrier.code ? { carrier_code: carrier.code } : {});
         if (res.ok && Array.isArray(res.data?.data)) {
-          const mapped = res.data.data.map((r) => ({
+          const codeLow = (carrier.code || '').trim().toLowerCase();
+          const nameLow = (carrier.name || '').trim().toLowerCase();
+          const matching = res.data.data.filter((r) => {
+            const rc = (r.carrier_code || '').trim().toLowerCase();
+            const rn = (r.carrier_name || '').trim().toLowerCase();
+            if (codeLow && rc) return rc === codeLow;
+            return nameLow && rn === nameLow;
+          });
+          const mapped = matching.map((r) => ({
             dbId: r.id,
             rule_code: r.rule_code,
             name: r.name,
@@ -1909,8 +1940,14 @@ export default function CarriersView() {
               onChangeDocName={setSlaDocName}
               onChangeDocId={setSlaDocId}
               loading={loadingCarrierSla}
+              required={!editingCarrier}
               onDeleteExistingId={(id) => setDeletedSlaRuleIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
             />
+            {onboardErrors.sla_rules && (
+              <span style={{ fontSize: 11.5, fontWeight: 600, color: '#DC2626', marginTop: -8, display: 'block' }}>
+                {onboardErrors.sla_rules}
+              </span>
+            )}
 
             {!editingCarrier && (
               <div style={{ padding: '12px 14px', borderRadius: 10, background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -2243,6 +2280,39 @@ export default function CarriersView() {
                           }}
                         >
                           Renew
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await api.deleteDocument(doc.id);
+                            if (res?.ok) {
+                              showToast(`Document "${doc.original_filename}" deleted.`, 'success');
+                              const carrierKey = selectedCarrier.code || selectedCarrier.id;
+                              setCarrierDocs((prev) => ({
+                                ...prev,
+                                [carrierKey]: (prev[carrierKey] || []).filter((d) => d.id !== doc.id),
+                              }));
+                            } else {
+                              showToast('Failed to delete document.', 'error');
+                            }
+                          }}
+                          title="Delete Document"
+                          style={{
+                            padding: '5px 9px',
+                            borderRadius: 6,
+                            border: '1px solid #FECACA',
+                            background: '#FEF2F2',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            color: '#DC2626',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                        >
+                          <Trash2 size={12} />
+                          <span>Delete</span>
                         </button>
                       </div>
                     </div>

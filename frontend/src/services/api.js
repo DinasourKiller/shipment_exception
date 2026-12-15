@@ -1257,6 +1257,22 @@ class ApiService {
     return this.post('/finance/regional-rates', payload);
   }
 
+  async runIntelligenceAnalysis(exceptionId) {
+    return this.post(`/intelligence/analyze/${exceptionId}`, {});
+  }
+
+  async submitAnalysisFeedback(exceptionId, payload) {
+    return this.post(`/intelligence/feedback/${exceptionId}`, payload);
+  }
+
+  async getDatasetReadiness() {
+    return this.get('/intelligence/dataset-readiness');
+  }
+
+  async getIntelligenceMetrics() {
+    return this.get('/intelligence/metrics');
+  }
+
   async deleteSlaRule(id) {
     return this.del(`/sla-rules/${id}`);
   }

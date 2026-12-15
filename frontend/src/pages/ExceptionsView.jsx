@@ -106,7 +106,12 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
       const res = await api.getShipments({ page_size: 50 });
       if (res.ok && res.data) {
         const payload = res.data.data;
-        const items = payload?.items || (Array.isArray(payload) ? payload : res.data.items) || [];
+        const rawItems = payload?.items || (Array.isArray(payload) ? payload : res.data.items) || [];
+        const items = [...rawItems].sort((a, b) => {
+          const aIn = (a.status || '').toUpperCase() === 'IN_TRANSIT' ? 0 : 1;
+          const bIn = (b.status || '').toUpperCase() === 'IN_TRANSIT' ? 0 : 1;
+          return aIn - bIn;
+        });
         setAvailableShipments(items);
         if (items.length > 0) {
           setReportForm((prev) => (prev.shipment_id ? prev : { ...prev, shipment_id: items[0].id }));
@@ -244,9 +249,12 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
     }, 450);
 
     try {
-      const pkgRes = await api.getAiSolutionPackage(exc.id, {
-        force_regenerate: ['UNDER_ANALYSIS', 'REOPENED'].includes(statusUpper),
-      });
+      const [pkgRes, intelRes] = await Promise.all([
+        api.getAiSolutionPackage(exc.id, {
+          force_regenerate: ['UNDER_ANALYSIS', 'REOPENED'].includes(statusUpper),
+        }),
+        api.runIntelligenceAnalysis(exc.id).catch(() => null),
+      ]);
 
       if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
       setLoaderProgress(100);
@@ -254,6 +262,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
 
       setTimeout(() => {
         const pkgData = pkgRes?.ok && pkgRes.data?.data ? pkgRes.data.data : null;
+        const intelData = intelRes?.ok && intelRes.data?.data ? intelRes.data.data : null;
         setAiAnalysis({
           primary_cause: pkgData?.root_cause || exc.root_cause || 'Transit corridor disruption detected',
           contributing_factors: pkgData?.contributing_factors || ['Corridor congestion / telemetry anomaly'],
@@ -278,6 +287,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           is_verified: Boolean(pkgData?.is_verified ?? pkgData?.financial_impact?.is_verified),
           data_limitations: pkgData?.data_limitations || pkgData?.financial_impact?.data_limitations || [],
           sla_claim: pkgData?.sla_claim || null,
+          intelligence: intelData,
           generated_at: pkgData?.generated_at || null,
           cached: Boolean(pkgData?.cached),
         });
@@ -458,7 +468,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
             }}
           >
             <AlertOctagon size={14} />
-            <span>Report Disruption</span>
+            <span>Add Exception</span>
           </button>
 
           <button
@@ -1171,6 +1181,68 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                   >
                     Record Quality Clearance
                   </button>
+                </div>
+              )}
+
+              {/* TOPSIS Decision Ranking, Predictive & CBR Intelligence */}
+              {aiAnalysis.intelligence && (
+                <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11.5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                    <span style={{ fontWeight: 800, color: '#0F172A', fontSize: 11, textTransform: 'uppercase' }}>
+                      Decision Intelligence (TOPSIS &bull; CBR &bull; Predictive)
+                    </span>
+                    <span style={{ color: '#475569', fontSize: 10.5 }}>
+                      Delay Risk: {aiAnalysis.intelligence.risk_assessment?.delay_probability !== null && aiAnalysis.intelligence.risk_assessment?.delay_probability !== undefined ? `${Math.round(aiAnalysis.intelligence.risk_assessment.delay_probability * 100)}%` : 'N/A'} ({aiAnalysis.intelligence.risk_assessment?.probability_source}) &bull; Historical Cases: {aiAnalysis.intelligence.historical_cases?.length || 0}
+                    </span>
+                  </div>
+                  {Array.isArray(aiAnalysis.intelligence.recovery_options) && aiAnalysis.intelligence.recovery_options.length > 0 && (
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
+                        <thead>
+                          <tr style={{ borderBottom: '1px solid #E2E8F0', color: '#475569', textAlign: 'left' }}>
+                            <th style={{ padding: '4px 6px' }}>Rank</th>
+                            <th style={{ padding: '4px 6px' }}>Recovery Option</th>
+                            <th style={{ padding: '4px 6px' }}>Feasibility</th>
+                            <th style={{ padding: '4px 6px' }}>Est. Cost</th>
+                            <th style={{ padding: '4px 6px' }}>Duration</th>
+                            <th style={{ padding: '4px 6px' }}>TOPSIS Score</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {aiAnalysis.intelligence.recovery_options
+                            .slice()
+                            .sort((a, b) => (a.rank || 99) - (b.rank || 99))
+                            .map((opt) => (
+                              <tr key={opt.option_id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                                <td style={{ padding: '4px 6px', fontWeight: 700 }}>#{opt.rank || '-'}</td>
+                                <td style={{ padding: '4px 6px', fontWeight: 600 }}>{opt.title}</td>
+                                <td style={{ padding: '4px 6px' }}>{opt.feasibility?.status || 'FEASIBLE'}</td>
+                                <td style={{ padding: '4px 6px' }}>{opt.estimated_cost !== null && opt.estimated_cost !== undefined ? formatCurrency(opt.estimated_cost, opt.currency || 'USD') : 'Rate Required'}</td>
+                                <td style={{ padding: '4px 6px' }}>{opt.estimated_duration_hours ?? '-'}h</td>
+                                <td style={{ padding: '4px 6px', fontWeight: 700, color: '#1D4ED8' }}>{opt.topsis_score !== null && opt.topsis_score !== undefined ? opt.topsis_score.toFixed(3) : '-'}</td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!currentException?.id) return;
+                        await api.submitAnalysisFeedback(currentException.id, {
+                          confirmed_root_cause: aiAnalysis.primary_cause,
+                          selected_option_id: aiAnalysis.intelligence?.topsis_ranking?.ranked_options?.[0]?.option_id || 'OPT-1',
+                          outcome_verified: false,
+                        });
+                        showToast('Root cause confirmation & decision feedback saved.', 'success');
+                      }}
+                      style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #2563EB', background: '#EFF6FF', color: '#1D4ED8', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Confirm Root Cause &amp; Log Feedback
+                    </button>
+                  </div>
                 </div>
               )}
 

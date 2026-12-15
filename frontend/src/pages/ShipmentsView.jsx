@@ -19,6 +19,7 @@ import {
   Plus,
   Eye,
   Edit2,
+  AlertTriangle,
 } from 'lucide-react';
 import api from '../services/api';
 import { isValidEmail } from '../utils/validators';
@@ -32,6 +33,14 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedShipment, setSelectedShipment] = useState(null);
   const [editingShipment, setEditingShipment] = useState(null);
+  const [exceptionModalShipment, setExceptionModalShipment] = useState(null);
+  const [exceptionSubmitting, setExceptionSubmitting] = useState(false);
+  const [exceptionForm, setExceptionForm] = useState({
+    exception_type: 'DELAY',
+    severity: 'HIGH',
+    title: '',
+    description: '',
+  });
   const [timelineEvents, setTimelineEvents] = useState([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
   const [onboardModalOpen, setOnboardModalOpen] = useState(openOnboarding);
@@ -335,7 +344,12 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                         </div>
                       </td>
                       <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>
-                        {s.raw_metadata?.cargo_type || s.order_number || s.customer || 'Enterprise Shipper'}
+                        <div>{s.customer_name || s.order_number || s.customer || 'Enterprise Shipper'}</div>
+                        {s.customer_email && (
+                          <div style={{ fontSize: 11, fontWeight: 500, color: '#64748B', marginTop: 2 }}>
+                            {s.customer_email}
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '12px 16px', color: '#334155' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -437,6 +451,36 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                             <Edit2 size={13} />
                             <span>Edit</span>
                           </button>
+                          {['IN_TRANSIT', 'DELAYED'].includes((s.status || '').toUpperCase()) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExceptionForm({
+                                  exception_type: 'DELAY',
+                                  severity: 'HIGH',
+                                  title: `In-Transit Delay on ${s.tracking_number || s.external_reference || 'Shipment'}`,
+                                  description: `Test exception raised for in-transit shipment (${originStr} -> ${destStr}).`,
+                                });
+                                setExceptionModalShipment(s);
+                              }}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: 6,
+                                border: '1px solid #FECACA',
+                                background: '#FEF2F2',
+                                color: '#B91C1C',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                            >
+                              <AlertTriangle size={13} />
+                              <span>Add Exception</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -472,7 +516,18 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Header info */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, background: '#F8FAFC', padding: '14px 16px', borderRadius: 12, border: '1px solid #E2E8F0', alignItems: 'center' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 12, background: '#F8FAFC', padding: '14px 16px', borderRadius: 12, border: '1px solid #E2E8F0', alignItems: 'center' }}>
+              <div>
+                <span style={{ fontSize: 10.5, color: '#64748B', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.03em' }}>Customer / Owner</span>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 3 }}>
+                  {selectedShipment.customer_name || selectedShipment.order_number || selectedShipment.customer || 'N/A'}
+                </div>
+                {selectedShipment.customer_email && (
+                  <div style={{ fontSize: 11, color: '#475569', marginTop: 1 }}>
+                    {selectedShipment.customer_email}
+                  </div>
+                )}
+              </div>
               <div>
                 <span style={{ fontSize: 10.5, color: '#64748B', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.03em' }}>Carrier</span>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', marginTop: 3 }}>
@@ -843,6 +898,136 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
               >
                 {editingShipment ? 'Save Changes' : 'Confirm & Ingest Manifest'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Modal: Add Exception for In-Transit Shipment */}
+      {exceptionModalShipment && (
+        <Modal
+          isOpen={Boolean(exceptionModalShipment)}
+          onClose={() => setExceptionModalShipment(null)}
+          title={`Add Exception — ${exceptionModalShipment.tracking_number || exceptionModalShipment.external_reference || exceptionModalShipment.id}`}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!exceptionForm.title.trim()) {
+                showToast('Please enter an exception title.', 'error');
+                return;
+              }
+              setExceptionSubmitting(true);
+              try {
+                const res = await api.createException({
+                  shipment_id: exceptionModalShipment.id,
+                  exception_type: exceptionForm.exception_type,
+                  severity: exceptionForm.severity,
+                  title: exceptionForm.title.trim(),
+                  description: exceptionForm.description.trim() || exceptionForm.title.trim(),
+                });
+                if (res.ok) {
+                  showToast('Exception raised! Redirecting to Exception Queue...', 'success');
+                  setExceptionModalShipment(null);
+                  fetchShipments();
+                  if (onNavigate) onNavigate('exceptions');
+                } else {
+                  showToast(res.data?.detail || res.data?.message || 'Failed to create exception.', 'error');
+                }
+              } catch (err) {
+                showToast(err.message || 'Network error while creating exception.', 'error');
+              } finally {
+                setExceptionSubmitting(false);
+              }
+            }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+          >
+            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px', fontSize: 12, color: '#334155' }}>
+              <div><strong>Shipment:</strong> {exceptionModalShipment.tracking_number || exceptionModalShipment.external_reference} ({exceptionModalShipment.status})</div>
+              <div><strong>Carrier:</strong> {exceptionModalShipment.carrier_name || exceptionModalShipment.carrier_code || 'Unassigned'}</div>
+              <div><strong>Route:</strong> {exceptionModalShipment.origin_city || 'Origin'} → {exceptionModalShipment.destination_city || 'Destination'}</div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Severity *
+                </label>
+                <select
+                  value={exceptionForm.severity}
+                  onChange={(e) => setExceptionForm({ ...exceptionForm, severity: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                >
+                  <option value="CRITICAL">CRITICAL (SLA 2h)</option>
+                  <option value="HIGH">HIGH (SLA 4h)</option>
+                  <option value="MEDIUM">MEDIUM (SLA 12h)</option>
+                  <option value="LOW">LOW (SLA 24h)</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Exception Type *
+                </label>
+                <select
+                  value={exceptionForm.exception_type}
+                  onChange={(e) => setExceptionForm({ ...exceptionForm, exception_type: e.target.value })}
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                >
+                  <option value="DELAY">Highway Closure / Transit Delay</option>
+                  <option value="VEHICLE_BREAKDOWN">Mechanical Tractor / Reefer Breakdown</option>
+                  <option value="TEMPERATURE_EXCURSION">Cold-Chain Thermal Excursion</option>
+                  <option value="ROUTE_DEVIATION">Unauthorized Route Deviation</option>
+                  <option value="WEATHER_DISRUPTION">Extreme Weather / Flash Flood</option>
+                  <option value="CUSTOMS_HOLD">Customs / Border Regulatory Hold</option>
+                  <option value="COMMUNICATION_LOSS">GPS / Telemetry Communication Loss</option>
+                  <option value="GEOFENCE_BREACH">Geofence Breach</option>
+                  <option value="UNAUTHORIZED_DWELL">Unauthorized Dwell</option>
+                  <option value="OTHER">Other Operational Disruption</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Exception Title *
+              </label>
+              <input
+                required
+                placeholder="e.g. Heavy highway congestion delaying delivery"
+                value={exceptionForm.title}
+                onChange={(e) => setExceptionForm({ ...exceptionForm, title: e.target.value })}
+                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                Description
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Detailed description of the operational disruption..."
+                value={exceptionForm.description}
+                onChange={(e) => setExceptionForm({ ...exceptionForm, description: e.target.value })}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                onClick={() => setExceptionModalShipment(null)}
+                style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={exceptionSubmitting}
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#DC2626', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: exceptionSubmitting ? 'not-allowed' : 'pointer', opacity: exceptionSubmitting ? 0.7 : 1 }}
+              >
+                {exceptionSubmitting ? 'Creating Exception...' : 'Raise Exception'}
               </button>
             </div>
           </form>

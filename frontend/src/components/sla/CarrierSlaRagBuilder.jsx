@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Upload, Plus, Trash2, FileText } from 'lucide-react';
+import { Sparkles, Upload, Plus, Trash2, Edit2, Check, FileText } from 'lucide-react';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 
@@ -16,11 +16,13 @@ export default function CarrierSlaRagBuilder({
   onChangeDocName,
   onChangeDocId,
   loading = false,
+  required = false,
   onDeleteExistingId,
 }) {
   const { showToast } = useToast();
   const [extracting, setExtracting] = useState(false);
   const [ragMeta, setRagMeta] = useState(null);
+  const [editingIdx, setEditingIdx] = useState(null);
 
   const modes = selectedModes.length > 0 ? selectedModes : ['Ground'];
 
@@ -84,10 +86,23 @@ export default function CarrierSlaRagBuilder({
     onChangeRules(next);
   };
 
-  const removeRow = (idx) => {
+  const removeRow = async (idx) => {
     const target = rules[idx];
-    if (target?.dbId && onDeleteExistingId) {
-      onDeleteExistingId(target.dbId);
+    if (target?.dbId) {
+      try {
+        const res = await api.deleteSlaRule(target.dbId);
+        if (!res?.ok) {
+          showToast(res?.data?.detail || res?.data?.error?.message || 'Failed to delete SLA rule.', 'error');
+          return;
+        }
+        showToast(`SLA rule "${target.name || target.rule_code}" deleted.`, 'success');
+      } catch {
+        showToast('Network error deleting SLA rule.', 'error');
+        return;
+      }
+      if (onDeleteExistingId) {
+        onDeleteExistingId(target.dbId);
+      }
     }
     onChangeRules(rules.filter((_, i) => i !== idx));
   };
@@ -172,7 +187,11 @@ export default function CarrierSlaRagBuilder({
       )}
 
       {rules.length > 0 && (
-        <div style={{ overflowX: 'auto', border: '1px solid #E2E8F0', borderRadius: 8, background: '#FFFFFF' }}>
+        <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: 280, border: '1px solid #E2E8F0', borderRadius: 8, background: '#FFFFFF' }}>
+          <div style={{ padding: '6px 10px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', fontSize: 11, fontWeight: 700, color: '#334155', display: 'flex', justifyContent: 'space-between' }}>
+            <span>Carrier SLA Rules ({rules.length})</span>
+            {carrierCode && <span style={{ color: '#64748B' }}>Scoped to: {carrierCode}</span>}
+          </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10.5 }}>
             <thead>
               <tr style={{ background: '#F1F5F9', color: '#475569', textAlign: 'left' }}>
@@ -184,51 +203,72 @@ export default function CarrierSlaRagBuilder({
                 <th style={{ padding: '6px 6px' }}>Del(h)</th>
                 <th style={{ padding: '6px 6px' }}>Grace(m)</th>
                 <th style={{ padding: '6px 6px' }}>$/hr</th>
-                <th style={{ padding: '6px 4px' }}></th>
+                <th style={{ padding: '6px 6px', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {rules.map((r, idx) => (
-                <tr key={r.rule_code || idx} style={{ borderTop: '1px solid #F1F5F9' }}>
+              {rules.map((r, idx) => {
+                const isEditingRow = editingIdx === idx || !r.dbId;
+                return (
+                <tr key={r.rule_code || idx} style={{ borderTop: '1px solid #F1F5F9', background: editingIdx === idx ? '#F8FAFC' : 'transparent' }}>
                   <td style={{ padding: '4px 5px' }}>
-                    <select value={r.priority} onChange={(e) => updateRow(idx, 'priority', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1' }}>
+                    <select disabled={!isEditingRow} value={r.priority} onChange={(e) => updateRow(idx, 'priority', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1' }}>
                       {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
                     </select>
                   </td>
                   <td style={{ padding: '4px 5px' }}>
-                    <select value={r.fleet_type} onChange={(e) => updateRow(idx, 'fleet_type', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1' }}>
+                    <select disabled={!isEditingRow} value={r.fleet_type} onChange={(e) => updateRow(idx, 'fleet_type', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1' }}>
                       {modes.map((m) => <option key={m} value={m}>{m}</option>)}
                     </select>
                   </td>
                   <td style={{ padding: '4px 5px' }}>
-                    <select value={r.cargo_category} onChange={(e) => updateRow(idx, 'cargo_category', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1', maxWidth: 112 }}>
+                    <select disabled={!isEditingRow} value={r.cargo_category} onChange={(e) => updateRow(idx, 'cargo_category', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1', maxWidth: 112 }}>
                       {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                   </td>
                   <td style={{ padding: '4px 5px' }}>
-                    <select value={r.customer_tier || 'Standard'} onChange={(e) => updateRow(idx, 'customer_tier', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1', maxWidth: 96 }}>
+                    <select disabled={!isEditingRow} value={r.customer_tier || 'Standard'} onChange={(e) => updateRow(idx, 'customer_tier', e.target.value)} style={{ height: 24, fontSize: 10.5, borderRadius: 4, border: '1px solid #CBD5E1', maxWidth: 96 }}>
                       {CUSTOMER_TIERS.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </td>
                   <td style={{ padding: '4px 5px' }}>
-                    <input type="number" step="0.5" min="0" value={r.pickup_deadline_hours} onChange={(e) => updateRow(idx, 'pickup_deadline_hours', parseFloat(e.target.value) || 0)} style={{ width: 42, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
+                    <input disabled={!isEditingRow} type="number" step="0.5" min="0" value={r.pickup_deadline_hours} onChange={(e) => updateRow(idx, 'pickup_deadline_hours', parseFloat(e.target.value) || 0)} style={{ width: 42, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
                   </td>
                   <td style={{ padding: '4px 5px' }}>
-                    <input type="number" step="0.5" min="0" value={r.delivery_deadline_hours} onChange={(e) => updateRow(idx, 'delivery_deadline_hours', parseFloat(e.target.value) || 0)} style={{ width: 44, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
+                    <input disabled={!isEditingRow} type="number" step="0.5" min="0" value={r.delivery_deadline_hours} onChange={(e) => updateRow(idx, 'delivery_deadline_hours', parseFloat(e.target.value) || 0)} style={{ width: 44, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
                   </td>
                   <td style={{ padding: '4px 5px' }}>
-                    <input type="number" min="0" value={r.grace_period_minutes} onChange={(e) => updateRow(idx, 'grace_period_minutes', parseInt(e.target.value, 10) || 0)} style={{ width: 42, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
+                    <input disabled={!isEditingRow} type="number" min="0" value={r.grace_period_minutes} onChange={(e) => updateRow(idx, 'grace_period_minutes', parseInt(e.target.value, 10) || 0)} style={{ width: 42, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
                   </td>
                   <td style={{ padding: '4px 5px' }}>
-                    <input type="number" min="0" value={r.delay_penalty_per_hour} onChange={(e) => updateRow(idx, 'delay_penalty_per_hour', parseFloat(e.target.value) || 0)} style={{ width: 52, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
+                    <input disabled={!isEditingRow} type="number" min="0" value={r.delay_penalty_per_hour} onChange={(e) => updateRow(idx, 'delay_penalty_per_hour', parseFloat(e.target.value) || 0)} style={{ width: 52, height: 24, fontSize: 10.5, padding: '0 4px', borderRadius: 4, border: '1px solid #CBD5E1' }} />
                   </td>
-                  <td style={{ padding: '4px 4px' }}>
-                    <button type="button" onClick={() => removeRow(idx)} style={{ background: 'none', border: 'none', color: '#DC2626', cursor: 'pointer', padding: 2 }} title="Remove SLA row">
-                      <Trash2 size={12} />
+                  <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    {r.dbId && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingIdx(editingIdx === idx ? null : idx)}
+                        style={{ background: editingIdx === idx ? '#DCFCE7' : '#EFF6FF', border: '1px solid #CBD5E1', color: editingIdx === idx ? '#15803D' : '#1D4ED8', cursor: 'pointer', padding: '3px 6px', borderRadius: 4, marginRight: 4, fontSize: 10.5, fontWeight: 700 }}
+                        title={editingIdx === idx ? 'Done Editing' : 'Edit SLA Rule'}
+                      >
+                        {editingIdx === idx ? <Check size={11} /> : <Edit2 size={11} />}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingIdx === idx) setEditingIdx(null);
+                        removeRow(idx);
+                      }}
+                      style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#DC2626', cursor: 'pointer', padding: '3px 6px', borderRadius: 4 }}
+                      title="Delete SLA Rule"
+                    >
+                      <Trash2 size={11} />
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -44,18 +44,27 @@ class AnalyticsService:
             # Exception rate %
             exc_rate = min(100.0, round((exc_count / total_shipments) * 100.0, 1))
 
-            # On-time delivery % (assume baseline 92% if in transit / simulated)
-            if item["total_shipments"] > 0 and on_time_count > 0:
+            # On-time delivery % — strictly computed from delivered shipments
+            delivered_count = item.get("delivered_count")
+            if delivered_count is not None:
+                if delivered_count > 0:
+                    on_time_pct: Optional[float] = round((on_time_count / delivered_count) * 100.0, 1)
+                else:
+                    on_time_pct = None
+            elif item["total_shipments"] > 0 and on_time_count > 0:
                 on_time_pct = round((on_time_count / total_shipments) * 100.0, 1)
             else:
-                on_time_pct = max(70.0, round(100.0 - (exc_rate * 0.75), 1))
+                on_time_pct = None
 
             # Turnaround score: 20 points (fast <= 2h = 20, 4h = 15, >= 8h = 5)
             turnaround_score = max(5.0, min(20.0, 25.0 - (avg_rec_hours * 2.5)))
 
             # Composite Score (0 - 100)
             # 50% on-time delivery + 30% low disruption frequency + 20% recovery agility
-            score = (on_time_pct * 0.50) + ((100.0 - exc_rate) * 0.30) + turnaround_score
+            if on_time_pct is not None:
+                score = (on_time_pct * 0.50) + ((100.0 - exc_rate) * 0.30) + turnaround_score
+            else:
+                score = ((100.0 - exc_rate) * 0.60) + (turnaround_score * 2.0)
             score = max(0.0, min(100.0, round(score, 1)))
 
             # Letter grade

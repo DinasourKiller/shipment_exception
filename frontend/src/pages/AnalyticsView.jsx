@@ -109,8 +109,17 @@ export default function AnalyticsView({ onNavigate }) {
               carrier_code: s.carrier_code,
               carrier_name: s.carrier_name || `${s.carrier_code} Logistics`,
               count: 0,
+              delivered: 0,
+              onTime: 0,
             };
             carrierMap[s.carrier_code].count += 1;
+            if (['DELIVERED', 'COMPLETED', 'CLOSED'].includes((s.status || '').toUpperCase())) {
+              carrierMap[s.carrier_code].delivered += 1;
+              const isOnTime = s.actual_delivery && s.estimated_delivery
+                ? new Date(s.actual_delivery) <= new Date(s.estimated_delivery)
+                : (s.status || '').toUpperCase() !== 'DELAYED';
+              if (isOnTime) carrierMap[s.carrier_code].onTime += 1;
+            }
           }
         });
         carrierList = Object.values(carrierMap).map((c) => ({
@@ -119,7 +128,7 @@ export default function AnalyticsView({ onNavigate }) {
           total_shipments: c.count,
           exceptions_count: 0,
           exception_rate_pct: 0.0,
-          on_time_delivery_pct: 100.0,
+          on_time_delivery_pct: c.delivered > 0 ? Math.round((c.onTime / c.delivered) * 1000) / 10 : null,
           avg_recovery_hours: 0.0,
           performance_score: 95.0,
           rating_grade: 'A',
@@ -963,15 +972,15 @@ export default function AnalyticsView({ onNavigate }) {
                     <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 700, color: '#0F172A' }}>
                         <span>{c.carrier_name} ({c.carrier_code})</span>
-                        <span style={{ fontSize: 10.5, color: c.rating_grade === 'A' ? '#166534' : '#DC2626' }}>
-                          {c.on_time_delivery_pct.toFixed(1)}% On-Time • Grade {c.rating_grade}
+                        <span style={{ fontSize: 10.5, color: typeof c.on_time_delivery_pct === 'number' ? (c.rating_grade === 'A' ? '#166534' : '#DC2626') : '#64748B' }}>
+                          {typeof c.on_time_delivery_pct === 'number' ? `${c.on_time_delivery_pct.toFixed(1)}% On-Time` : 'No Deliveries'} • Grade {c.rating_grade}
                         </span>
                       </div>
 
                       <div style={{ display: 'flex', height: 8, background: '#F1F5F9', borderRadius: 4, overflow: 'hidden' }}>
                         <div
                           style={{
-                            width: `${c.on_time_delivery_pct}%`,
+                            width: `${typeof c.on_time_delivery_pct === 'number' ? c.on_time_delivery_pct : 0}%`,
                             background: '#166534',
                             height: '100%',
                           }}
@@ -1121,7 +1130,7 @@ export default function AnalyticsView({ onNavigate }) {
                       <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>
                         {c.carrier_code}
                       </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 700, color: c.on_time_delivery_pct >= 90 ? '#166534' : '#DC2626' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 700, color: typeof c.on_time_delivery_pct === 'number' ? (c.on_time_delivery_pct >= 90 ? '#166534' : '#DC2626') : '#64748B' }}>
                         {typeof c.on_time_delivery_pct === 'number' ? `${c.on_time_delivery_pct.toFixed(1)}%` : 'N/A'}
                       </td>
                       <td style={{ padding: '12px 16px', color: '#334155', fontWeight: 600 }}>{c.total_shipments || 0}</td>

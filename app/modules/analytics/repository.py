@@ -31,7 +31,18 @@ class AnalyticsRepository:
                 distinct(
                     case(
                         (
-                            (Shipment.status == "DELIVERED")
+                            Shipment.status.in_(["DELIVERED", "COMPLETED", "CLOSED"]),
+                            Shipment.id,
+                        ),
+                        else_=None,
+                    )
+                )
+            ).label("delivered_count"),
+            func.count(
+                distinct(
+                    case(
+                        (
+                            (Shipment.status.in_(["DELIVERED", "COMPLETED", "CLOSED"]))
                             & (Shipment.actual_delivery.is_not(None))
                             & (Shipment.actual_delivery <= Shipment.estimated_delivery),
                             Shipment.id,
@@ -78,6 +89,7 @@ class AnalyticsRepository:
                 "carrier_code": carrier_code,
                 "carrier_name": row.carrier_name,
                 "total_shipments": tot,
+                "delivered_count": row.delivered_count,
                 "on_time_count": on_time,
                 "exceptions_count": exc_count,
                 "avg_recovery_hours": round(avg_rec, 1),

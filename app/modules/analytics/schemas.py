@@ -13,7 +13,7 @@ class CarrierPerformanceMetric(BaseModel):
     total_shipments: int
     exceptions_count: int
     exception_rate_pct: float = Field(..., description="Percentage of shipments with exceptions")
-    on_time_delivery_pct: float = Field(..., description="Percentage of shipments delivered on time")
+    on_time_delivery_pct: Optional[float] = Field(None, description="Percentage of delivered shipments arrived on time")
     avg_recovery_hours: float = Field(..., description="Average turnaround duration on recovery plans")
     performance_score: float = Field(..., description="Normalized 0-100 composite scorecard rating")
     rating_grade: str = Field(..., description="Rating tier: A, B, C, or D")

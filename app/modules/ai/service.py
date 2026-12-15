@@ -1163,19 +1163,22 @@ class AIService:
 
         shipment: Optional[Shipment] = None
         inferred_ref = payload.shipment_ref.strip() if payload.shipment_ref else None
+        q_lower = (payload.question or "").lower()
+        is_aggregate_query = any(k in q_lower for k in ("how many", "all shipment", "my shipment", "active shipment", "list shipment"))
+
         if not inferred_ref and payload.question:
-            m = re.search(r"\b([A-Z]{2,8}-\d{2,10})\b", payload.question, re.IGNORECASE)
+            m = re.search(r"\b([A-Z0-9]{2,10}(?:-[A-Z0-9]{1,12})+)\b", payload.question, re.IGNORECASE)
             if m:
                 inferred_ref = m.group(1)
 
-        # Fallback 1: Resolve shipment reference from prior turns in this chat session
-        if not inferred_ref and history_rows:
+        # Fallback 1: Resolve shipment reference from prior turns in this chat session (skip for aggregate queries)
+        if not inferred_ref and not is_aggregate_query and history_rows:
             for h in reversed(history_rows):
                 if h.shipment_ref:
                     inferred_ref = h.shipment_ref.strip()
                     break
                 if h.question_or_subject:
-                    m_hist = re.search(r"\b([A-Z]{2,8}-\d{2,10})\b", h.question_or_subject, re.IGNORECASE)
+                    m_hist = re.search(r"\b([A-Z0-9]{2,10}(?:-[A-Z0-9]{1,12})+)\b", h.question_or_subject, re.IGNORECASE)
                     if m_hist:
                         inferred_ref = m_hist.group(1)
                         break
@@ -1211,15 +1214,20 @@ class AIService:
                 (
                     await self.db.execute(
                         select(Shipment)
-                        .where(func.lower(Shipment.customer_email) == cust_email)
+                        .where(
+                            or_(
+                                func.lower(func.trim(Shipment.customer_email)) == cust_email,
+                                func.lower(func.trim(Shipment.order_number)) == cust_email,
+                            )
+                        )
                         .order_by(Shipment.created_at.desc())
-                        .limit(5)
+                        .limit(50)
                     )
                 )
                 .scalars()
                 .all()
             )
-            if not shipment and len(customer_shipments) == 1:
+            if not shipment and len(customer_shipments) == 1 and not inferred_ref:
                 shipment = customer_shipments[0]
                 inferred_ref = shipment.tracking_number or shipment.external_reference
 
@@ -1321,7 +1329,7 @@ class AIService:
             if trk_rows:
                 tracking_context = "; ".join(
                     f"[{t.event_timestamp.strftime('%Y-%m-%d %H:%M UTC') if t.event_timestamp else 'N/A'}] "
-                    f"{t.status or t.event_type} at {t.location_name or 'Transit'} - {t.description or ''}"
+                    f"{getattr(t, 'event_name', None) or getattr(t, 'event_code', 'UPDATE')} at {getattr(t, 'location_city', None) or 'Transit'} - {getattr(t, 'description', None) or ''}"
                     for t in trk_rows
                 )
         elif is_carrier_scoped:
@@ -1347,7 +1355,13 @@ class AIService:
             shipment_summary = f"Active shipments in database: {total_shipments} | Matching exceptions: {len(exceptions)} | Recovery plans: {len(recoveries)}"
 
         exc_lines = [f"- {e.title} ({e.severity}, {e.status}): {e.description or ''}" for e in exceptions]
-        rec_lines = [f"- {r.plan_type} ({r.status}): {r.carrier_name}" for r in recoveries]
+        if is_customer_scoped:
+            rec_lines = [
+                f"- Recovery Status: {'Completed' if str(r.status).upper() in {'COMPLETED', 'VERIFIED'} else 'In Progress'}"
+                for r in recoveries
+            ]
+        else:
+            rec_lines = [f"- {r.plan_type} ({r.status}): {r.carrier_name}" for r in recoveries]
 
         # 2. Check persistent AIResponseCache BEFORE calling LLM (skip cache when multi-turn history exists)
         q_norm = " ".join(q_clean.split())
@@ -1484,7 +1498,7 @@ class AIService:
                 rec_line = f"\nLatest Recovery Update: {recoveries[0].plan_type} ({recoveries[0].status})" if recoveries else ""
                 final_reply = f"{shipment_summary}\n\n{exc_line}{rec_line}"
                 final_suggested = (
-                    "Hello,\n\nThank you for contacting BRIDGES Customer Care. "
+                    "Hello,\n\nThank you for contacting TansitIQ Customer Care. "
                     + (f"Regarding {payload.shipment_ref}, no matching shipment record was found in the database—please verify the tracking or order number." if payload.shipment_ref else "We are monitoring all active consignments and will notify you immediately of any schedule updates.")
                 )
 

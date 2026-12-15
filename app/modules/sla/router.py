@@ -346,7 +346,7 @@ async def create_sla_rule(
     "/{rule_id}",
     response_model=ApiResponse[SLARuleResponse],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_roles("System Administrator"))],
+    dependencies=[Depends(require_roles("System Administrator", "Control Tower Analyst"))],
     summary="Update an existing SLA policy rule",
 )
 async def update_sla_rule(
@@ -375,7 +375,7 @@ async def update_sla_rule(
     "/{rule_id}",
     response_model=ApiResponse[dict],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_roles("System Administrator"))],
+    dependencies=[Depends(require_roles("System Administrator", "Control Tower Analyst"))],
     summary="Delete an SLA policy rule",
 )
 async def delete_sla_rule(

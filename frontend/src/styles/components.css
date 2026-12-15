@@ -949,6 +949,7 @@
 .table-responsive {
   width: 100%;
   overflow-x: auto;
+  overscroll-behavior-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -956,6 +957,7 @@
   width: 100%;
   overflow-x: auto;
   overflow-y: visible;
+  overscroll-behavior-y: auto;
   position: relative;
   scrollbar-width: thin;
   scrollbar-color: #CBD5E1 #F1F5F9;

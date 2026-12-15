@@ -101,13 +101,26 @@ export default function DashboardView({ onNavigate }) {
     const st = (s.status || '').toUpperCase();
     return st === 'IN_TRANSIT' || st === 'DELAYED' || st === 'CREATED' || st === 'BOOKED';
   }).length;
-  const delayedShipmentsCount = shipments.filter((s) => (s.status || '').toUpperCase() === 'DELAYED').length;
-  const otdPercentage = shipments.length > 0
-    ? (((shipments.length - delayedShipmentsCount) / shipments.length) * 100).toFixed(1) + '%'
-    : 'No data';
-  const utilizationPercentage = shipments.length > 0
-    ? Math.min(100, Math.round((activeDeliveriesCount / shipments.length) * 100)).toFixed(1) + '%'
-    : 'No data';
+  const deliveredShipments = shipments.filter((s) =>
+    ['DELIVERED', 'COMPLETED', 'CLOSED'].includes((s.status || '').toUpperCase())
+  );
+  const onTimeDeliveredCount = deliveredShipments.filter((s) =>
+    s.actual_delivery && s.estimated_delivery
+      ? new Date(s.actual_delivery) <= new Date(s.estimated_delivery)
+      : (s.status || '').toUpperCase() !== 'DELAYED'
+  ).length;
+  const otdPercentage = deliveredShipments.length > 0
+    ? (((onTimeDeliveredCount) / deliveredShipments.length) * 100).toFixed(1) + '%'
+    : 'N/A';
+  const otdSubtitle = deliveredShipments.length > 0
+    ? `${onTimeDeliveredCount} of ${deliveredShipments.length} delivered on time`
+    : 'No delivered shipments yet';
+  const activeExceptionsCount = totalExceptionsCount > 0 ? totalExceptionsCount : exceptions.length;
+  const criticalExceptionsCount = exceptions.filter((e) => {
+    const sev = (e.severity || '').toUpperCase();
+    const st = (e.status || '').toUpperCase();
+    return (sev === 'CRITICAL' || sev === 'HIGH') && !['RESOLVED', 'CLOSED'].includes(st);
+  }).length;
 
   // Group live shipments strictly from PostgreSQL database records
   const hubAggregation = useMemo(() => {
@@ -294,16 +307,16 @@ export default function DashboardView({ onNavigate }) {
           color="#2563EB"
         />
         <StatCard
-          title="Fleet Utilization Rate"
-          value={utilizationPercentage}
-          subtitle="Regional capacity load factor"
-          icon={TrendingUp}
-          color="#10B981"
+          title="Active Exceptions"
+          value={activeExceptionsCount.toString()}
+          subtitle={`${criticalExceptionsCount} high/critical open incidents`}
+          icon={AlertTriangle}
+          color="#EA580C"
         />
         <StatCard
           title="On-Time Delivery (OTD)"
           value={otdPercentage}
-          subtitle="Computed from active database deliveries"
+          subtitle={otdSubtitle}
           icon={ShieldCheck}
           color="#8C2527"
         />

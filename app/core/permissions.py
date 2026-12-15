@@ -47,7 +47,7 @@ def require_permissions(*required_permissions: str):
 
         if getattr(current_user, "_sso_scoped", False):
             from sqlalchemy import select
-            from app.modules.authentication.models import Permission, Role
+            from app.modules.roles.models import Permission, Role
             res = await session.execute(
                 select(Permission.name)
                 .join(Role.permissions)

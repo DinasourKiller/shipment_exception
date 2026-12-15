@@ -561,8 +561,12 @@ html[data-theme="midnight"] *::-webkit-scrollbar-thumb:hover {
 }
 
 .modal-dialog,
-.modal-body,
+.modal-body {
+  overscroll-behavior: contain;
+}
+
 .table-responsive,
 .table-scroll-container {
-  overscroll-behavior: contain;
+  overscroll-behavior-y: auto;
+  overscroll-behavior-x: contain;
 }

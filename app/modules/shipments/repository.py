@@ -93,7 +93,13 @@ class ShipmentRepository:
                 )
             )
         if customer_email:
-            base_query = base_query.where(func.lower(Shipment.customer_email) == customer_email.strip().lower())
+            email_low = customer_email.strip().lower()
+            base_query = base_query.where(
+                or_(
+                    func.lower(func.trim(Shipment.customer_email)) == email_low,
+                    func.lower(func.trim(Shipment.order_number)) == email_low,
+                )
+            )
         if status:
             base_query = base_query.where(Shipment.status == status.upper())
         if carrier_code:
