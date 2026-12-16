@@ -174,7 +174,26 @@ class ClaimService:
         res_imp = await self.session.execute(stmt_imp)
         impact = res_imp.scalars().first()
 
-        if impact and impact.financial_impact > 0:
+        assessed_sla_pen = float(getattr(exc, "assessed_penalty_amount", 0.0) or 0.0)
+        sla_eta_impact = (exc.metadata_payload or {}).get("sla_eta_impact") or {}
+        projected_eta_pen = float(sla_eta_impact.get("projected_penalty", 0.0) or 0.0)
+
+        if assessed_sla_pen > 0:
+            claimed_amount = assessed_sla_pen
+            pen_curr = getattr(exc, "assessed_penalty_currency", "USD") or "USD"
+            justification = (
+                f"Contractual SLA breach penalty derived from carrier SLARule ({exc.resolution_sla_status or 'SLA_BREACHED'}). "
+                f"Actual recovery: {exc.actual_recovery_hours or 0:.2f}h (variance: {exc.sla_variance_hours or 0:+.2f}h). "
+                f"Assessed penalty: {pen_curr} {claimed_amount:,.2f}. Exception: {exc.title}."
+            )
+        elif projected_eta_pen > 0:
+            claimed_amount = projected_eta_pen
+            pen_curr = sla_eta_impact.get("currency", "USD")
+            justification = (
+                f"Contractual SLA delivery-window penalty from revised ETA overrun (+{sla_eta_impact.get('exceeded_delivery_hours', 0)}h beyond grace period). "
+                f"Projected penalty: {pen_curr} {claimed_amount:,.2f}. Exception: {exc.title}."
+            )
+        elif impact and impact.financial_impact > 0:
             claimed_amount = float(impact.financial_impact)
             justification = (
                 f"Automated contractual SLA breach penalty derived from Impact Assessment. "

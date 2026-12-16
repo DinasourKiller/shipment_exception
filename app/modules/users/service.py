@@ -83,51 +83,35 @@ class UserService:
         welcome_email_error: Optional[str] = None
         if payload.send_welcome_email:
             try:
-                from app.modules.notifications.email_service import (
-                    EmailService,
-                    _send_smtp_sync,
-                    render_corporate_html_email,
-                )
+                from app.modules.notifications.email_service import EmailService
 
                 portal_url = "http://127.0.0.1:3000"
                 email_srv = EmailService(self.repo.session)
                 config = await email_srv.get_or_create_config()
-                if config.is_enabled and config.smtp_host:
-                    subject = "Welcome to BRIDGES Control Tower — Account Provisioned"
+                if config.is_enabled and config.sender_email:
+                    subject = "Welcome to TransitIQ Control Tower — Account Provisioned"
                     body_text = (
                         f"Hello {user.full_name},\n\n"
-                        f"Your BRIDGES Shipment Exception Control Tower account has been created.\n\n"
+                        f"Your TransitIQ Shipment Exception Control Tower account has been created.\n\n"
                         f"Portal URL: {portal_url}\n"
                         f"Login Email: {user.email}\n"
                         f"Assigned Role: {role_label}\n"
                         f"Temporary Password: {payload.password}\n\n"
                         f"Click the button below or visit {portal_url} to sign in and update your password."
                     )
-                    html_body = render_corporate_html_email(
-                        title="Operator Account Provisioned",
-                        body_text=body_text,
-                        action_event="ACCOUNT_ONBOARDING",
+                    dispatch_res = await email_srv.send_direct_email(
+                        to_email=user.email,
+                        subject=subject,
+                        body=body_text,
+                        event_code="ACCOUNT_ONBOARDING",
                         context={
                             "carrierName": role_label,
                             "shipmentId": user.email,
                             "actionUrl": portal_url,
                         },
                     )
-                    ok, msg, _ = await asyncio.to_thread(
-                        _send_smtp_sync,
-                        config.smtp_host,
-                        config.smtp_port,
-                        config.security_protocol,
-                        config.smtp_username,
-                        config.smtp_password,
-                        config.sender_name,
-                        config.sender_email,
-                        [user.email],
-                        subject,
-                        html_body,
-                        body_text,
-                        config.reply_to_email,
-                    )
+                    ok = bool(dispatch_res.get("email_sent"))
+                    msg = dispatch_res.get("message") or ""
                     email_log = Notification(
                         recipient_id=user.id,
                         recipient_email=user.email,

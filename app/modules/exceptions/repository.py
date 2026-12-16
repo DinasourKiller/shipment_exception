@@ -178,37 +178,111 @@ class ExceptionRepository:
         return log
 
     async def check_and_mark_sla_breaches(self) -> int:
-        """Identify overdue unresolved exceptions and mark them as breached."""
+        """Identify overdue unresolved exceptions (both SLA breach and exceeded resolve estimate) and audit them."""
+        from datetime import timedelta
+
         now = datetime.now(timezone.utc)
         active_statuses = [
             ExceptionStatus.OPEN.value,
             ExceptionStatus.INVESTIGATING.value,
+            ExceptionStatus.UNDER_ANALYSIS.value,
+            ExceptionStatus.SOLUTION_PROPOSED.value,
+            ExceptionStatus.AWAITING_CARRIER_RESPONSE.value,
+            ExceptionStatus.ACCEPTED.value,
+            ExceptionStatus.IN_PROGRESS.value,
+            ExceptionStatus.UNDER_VERIFICATION.value,
+            ExceptionStatus.REOPENED.value,
             ExceptionStatus.ESCALATED.value,
             ExceptionStatus.RESOLVING.value,
         ]
 
         query = select(ShipmentException).where(
             ShipmentException.status.in_(active_statuses),
-            ShipmentException.is_sla_breached.is_(False),
-            ShipmentException.sla_breach_at.is_not(None),
-            ShipmentException.sla_breach_at <= now,
         )
-
         result = await self.session.execute(query)
-        breached_exceptions = list(result.scalars().all())
+        active_exceptions = list(result.scalars().all())
 
         count = 0
-        for exc in breached_exceptions:
-            exc.is_sla_breached = True
-            await self.add_audit_log(
-                exception_id=exc.id,
-                action="SLA_BREACHED",
-                actor_id=None,
-                previous_state={"is_sla_breached": False},
-                new_state={"is_sla_breached": True, "breached_at": now.isoformat()},
-                comment=f"SLA deadline violated at {exc.sla_breach_at.isoformat()}",
-            )
-            count += 1
+        for exc in active_exceptions:
+            meta = dict(exc.metadata_payload or {})
+            sla_snap = meta.get("sla_rule_snapshot") or {}
+            grace_mins = int(sla_snap.get("grace_period_minutes") or 0)
+
+            # 1. Check SLA deadline (+ grace period)
+            if not exc.is_sla_breached and exc.sla_breach_at is not None:
+                sla_at = exc.sla_breach_at
+                if sla_at.tzinfo is None:
+                    sla_at = sla_at.replace(tzinfo=timezone.utc)
+                effective_sla_deadline = sla_at + timedelta(minutes=grace_mins)
+                if effective_sla_deadline <= now:
+                    exc.is_sla_breached = True
+                    exc.resolution_sla_status = "SLA_BREACHED"
+                    await self.add_audit_log(
+                        exception_id=exc.id,
+                        action="SLA_BREACHED",
+                        actor_id=None,
+                        previous_state={"is_sla_breached": False, "resolution_sla_status": exc.resolution_sla_status},
+                        new_state={
+                            "is_sla_breached": True,
+                            "resolution_sla_status": "SLA_BREACHED",
+                            "breached_at": now.isoformat(),
+                            "grace_period_minutes": grace_mins,
+                        },
+                        comment=f"SLA deadline ({effective_sla_deadline.isoformat()}) violated while in {exc.status} state.",
+                    )
+                    from app.core.domain_events import DomainEvent
+                    from app.modules.notifications.outbox import enqueue_domain_event
+
+                    shp = getattr(exc, "shipment", None)
+                    carrier_obj = getattr(shp, "carrier", None) if shp else None
+                    await enqueue_domain_event(
+                        self.session,
+                        DomainEvent(
+                            event_type="SLA_BREACHED",
+                            source_module="exceptions",
+                            aggregate_type="EXCEPTION",
+                            aggregate_id=exc.id,
+                            actor_id=None,
+                            payload={
+                                "exception_id": str(exc.id),
+                                "shipment_id": str(exc.shipment_id),
+                                "tracking_number": getattr(shp, "tracking_number", None) if shp else None,
+                                "exception_type": exc.exception_type,
+                                "severity": exc.severity,
+                                "carrier_email": getattr(carrier_obj, "contact_email", None) if carrier_obj else None,
+                                "customer_email": getattr(shp, "customer_email", None) if shp else None,
+                                "breached_at": now.isoformat(),
+                            },
+                        ),
+                    )
+                    count += 1
+                    continue
+
+            # 2. Check Estimated Resolve Time overrun (before full SLA breach)
+            if (
+                not exc.is_sla_breached
+                and exc.estimated_resolve_at is not None
+                and exc.resolution_sla_status not in ("EXCEEDED_ESTIMATE", "SLA_BREACHED")
+            ):
+                est_at = exc.estimated_resolve_at
+                if est_at.tzinfo is None:
+                    est_at = est_at.replace(tzinfo=timezone.utc)
+                if est_at <= now:
+                    prev_sla_st = exc.resolution_sla_status or "ON_TRACK"
+                    exc.resolution_sla_status = "EXCEEDED_ESTIMATE"
+                    await self.add_audit_log(
+                        exception_id=exc.id,
+                        action="ESTIMATE_EXCEEDED",
+                        actor_id=None,
+                        previous_state={"resolution_sla_status": prev_sla_st},
+                        new_state={
+                            "resolution_sla_status": "EXCEEDED_ESTIMATE",
+                            "estimated_resolve_at": est_at.isoformat(),
+                            "detected_at": now.isoformat(),
+                        },
+                        comment=f"Estimated resolve time ({est_at.isoformat()}) exceeded while in {exc.status} state.",
+                    )
+                    count += 1
 
         if count > 0:
             await self.session.flush()

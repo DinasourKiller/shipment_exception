@@ -70,7 +70,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     else:
         logger.warning(f"Database connection warning on startup: {db_detail}")
 
-    yield
+    from app.modules.notifications.ws_realtime import notification_pubsub
+
+    notification_pubsub.start_subscriber()
+    try:
+        yield
+    finally:
+        await notification_pubsub.stop_subscriber()
 
     # Shutdown
     logger.info(f"Shutting down {settings.APP_NAME} cleanly.")

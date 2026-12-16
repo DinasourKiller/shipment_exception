@@ -186,10 +186,64 @@ class ShipmentService:
             actual_delivery=delivery_dt,
         )
 
+        status_event_map = {
+            "CREATED": "SHIPMENT_CREATED",
+            "BOOKED": "SHIPMENT_BOOKED",
+            "SCHEDULED": "SHIPMENT_SCHEDULED",
+            "ASSIGNED": "SHIPMENT_ASSIGNED",
+            "PICKED_UP": "SHIPMENT_PICKED_UP",
+            "IN_TRANSIT": "SHIPMENT_IN_TRANSIT",
+            "ARRIVED_AT_DESTINATION": "SHIPMENT_ARRIVED",
+            "OUT_FOR_DELIVERY": "SHIPMENT_OUT_FOR_DELIVERY",
+            "DELIVERED": "SHIPMENT_DELIVERED",
+            "DELIVERY_FAILED": "SHIPMENT_DELIVERY_FAILED",
+            "FAILED_DELIVERY": "SHIPMENT_DELIVERY_FAILED",
+            "CANCELLED": "SHIPMENT_CANCELLED",
+            "RETURNED": "SHIPMENT_RETURNED",
+            "CLOSED": "SHIPMENT_CLOSED",
+        }
+        ev_type = status_event_map.get(target_status)
+        if ev_type:
+            await self._emit_shipment_event(updated, ev_type, extra={"notes": notes})
+
         logger.info(
             f"Shipment {shipment_id} transitioned from {shipment.status} to {target_status}"
         )
         return updated
+
+    async def _emit_shipment_event(
+        self,
+        shipment: Shipment,
+        event_type: str,
+        actor_id: Optional[uuid.UUID] = None,
+        extra: Optional[dict] = None,
+    ) -> None:
+        from app.core.domain_events import DomainEvent
+        from app.modules.notifications.outbox import enqueue_domain_event
+
+        payload = {
+            "shipment_id": str(shipment.id),
+            "tracking_number": shipment.tracking_number,
+            "reference_number": shipment.external_reference,
+            "carrier_code": shipment.carrier_code,
+            "customer_email": shipment.customer_email,
+            "origin": shipment.origin_city,
+            "destination": shipment.destination_city,
+            "status": shipment.status,
+        }
+        if extra:
+            payload.update(extra)
+        await enqueue_domain_event(
+            self.repo.session,
+            DomainEvent(
+                event_type=event_type,
+                source_module="shipments",
+                aggregate_type="SHIPMENT",
+                aggregate_id=shipment.id,
+                actor_id=actor_id,
+                payload=payload,
+            ),
+        )
 
     async def start_shipment(
         self,
@@ -250,6 +304,7 @@ class ShipmentService:
         except Exception:
             pass
 
+        await self._emit_shipment_event(updated, "SHIPMENT_IN_TRANSIT", actor_id=actor_id)
         return updated
 
     async def create_manual_shipment(self, payload: ManualShipmentCreateRequest) -> Shipment:
@@ -301,6 +356,7 @@ class ShipmentService:
         )
 
         shipment = await self.repo.upsert_canonical_shipment(canonical)
+        await self._emit_shipment_event(shipment, "SHIPMENT_CREATED")
         logger.info(f"Manual shipment created successfully: {shipment.id} (Ref: {ref_id})")
         return shipment
 
@@ -392,6 +448,34 @@ class ShipmentService:
         if (shipment.status or "").upper() in {"CREATED", "BOOKED", "ASSIGNMENT_REJECTED"}:
             shipment.status = "ASSIGNED"
 
+        from app.core.domain_events import DomainEvent
+        from app.modules.notifications.outbox import enqueue_domain_event
+
+        carrier_obj = getattr(shipment, "carrier", None)
+        driver_meta = getattr(driver, "metadata_payload", None) or {}
+        await enqueue_domain_event(
+            session,
+            DomainEvent(
+                event_type="SHIPMENT_ASSIGNED",
+                source_module="shipments",
+                aggregate_type="SHIPMENT",
+                aggregate_id=shipment.id,
+                actor_id=getattr(current_user, "id", None),
+                payload={
+                    "shipment_id": str(shipment.id),
+                    "tracking_number": shipment.tracking_number,
+                    "reference_number": shipment.external_reference,
+                    "origin": shipment.origin,
+                    "destination": shipment.destination,
+                    "carrier_email": getattr(carrier_obj, "contact_email", None),
+                    "driver_email": driver_meta.get("email") or getattr(driver, "contact_email", None),
+                    "customer_email": getattr(shipment, "customer_email", None),
+                    "vehicle_id": str(vehicle.id),
+                    "driver_id": str(driver.id),
+                },
+            ),
+        )
+
         await session.commit()
         return await self.get_shipment_by_id(shipment_id)
 
@@ -449,6 +533,13 @@ class ShipmentService:
             )
         except Exception:
             pass
+
+        await self._emit_shipment_event(
+            shipment,
+            "SHIPMENT_ASSIGNMENT_ACCEPTED" if accept else "SHIPMENT_ASSIGNMENT_REJECTED",
+            actor_id=actor_id,
+            extra={"reason": reason.strip() if reason else None},
+        )
 
         await session.commit()
         return await self.get_shipment_by_id(shipment_id)
@@ -529,6 +620,7 @@ class ShipmentService:
             meta["pickup_notes"] = notes
         shipment.raw_metadata = meta
         shipment.status = "PICKED_UP"
+        await self._emit_shipment_event(shipment, "SHIPMENT_PICKED_UP", actor_id=actor_id, extra={"notes": notes})
         await self.repo.session.commit()
         return await self.get_shipment_by_id(shipment_id)
 
@@ -550,6 +642,7 @@ class ShipmentService:
             meta["arrival_notes"] = notes
         shipment.raw_metadata = meta
         shipment.status = "ARRIVED_AT_DESTINATION"
+        await self._emit_shipment_event(shipment, "SHIPMENT_ARRIVED", actor_id=actor_id, extra={"notes": notes})
         await self.repo.session.commit()
         return await self.get_shipment_by_id(shipment_id)
 
@@ -609,5 +702,6 @@ class ShipmentService:
         except Exception:
             pass
 
+        await self._emit_shipment_event(shipment, "SHIPMENT_CLOSED", actor_id=actor_id, extra={"notes": notes})
         await session.commit()
         return await self.get_shipment_by_id(shipment_id)

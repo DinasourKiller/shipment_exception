@@ -161,6 +161,8 @@ class RecoveryPlanResponse(BaseModel):
     estimated_cost: float
     currency: str
     estimated_recovery_hours: float
+    estimated_resolve_at: Optional[datetime] = None
+    actual_recovery_hours: Optional[float] = None
     driver_name: Optional[str] = None
     driver_phone: Optional[str] = None
     vehicle_plate: Optional[str] = None

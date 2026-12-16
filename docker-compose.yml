@@ -21,9 +21,12 @@ services:
       - OLLAMA_BASE_URL=http://ollama:11434
       - OLLAMA_MODEL=gemma2:2b
       - MENDIX_BASE_URL=http://api:8000/api/v1/mock/mendix
+      - REDIS_URL=redis://redis:6379/0
       - WORKERS=2
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health/live"]
@@ -78,10 +81,163 @@ services:
     networks:
       - control_tower_network
 
+  # ==========================================
+  # Redis Broker & Result Backend (Phase 4)
+  # ==========================================
+  redis:
+    image: redis:7-alpine
+    container_name: control_tower_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - control_tower_network
+
+  # ==========================================
+  # Celery Critical Notification Worker
+  # ==========================================
+  notification_critical_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: control_tower_notification_critical_worker
+    restart: unless-stopped
+    stop_grace_period: 30s
+    command: >
+      celery -A app.workers.celery_app:celery_app worker
+      --loglevel=INFO
+      --concurrency=2
+      -Q notifications.critical
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=False
+      - POSTGRES_SERVER=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
+      - POSTGRES_DB=shipment_control_tower
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app:celery_app inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - control_tower_network
+
+  # ==========================================
+  # Celery Email & Retry Delivery Worker
+  # ==========================================
+  notification_email_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: control_tower_notification_email_worker
+    restart: unless-stopped
+    stop_grace_period: 30s
+    command: >
+      celery -A app.workers.celery_app:celery_app worker
+      --loglevel=INFO
+      --concurrency=4
+      -Q notifications.email,notifications.retry
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=False
+      - POSTGRES_SERVER=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
+      - POSTGRES_DB=shipment_control_tower
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - control_tower_network
+
+  # ==========================================
+  # Celery General Notification Worker
+  # ==========================================
+  notification_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: control_tower_notification_worker
+    restart: unless-stopped
+    stop_grace_period: 30s
+    command: >
+      celery -A app.workers.celery_app:celery_app worker
+      --loglevel=INFO
+      --concurrency=2
+      -Q notifications.standard
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=False
+      - POSTGRES_SERVER=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
+      - POSTGRES_DB=shipment_control_tower
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - control_tower_network
+
+  # ==========================================
+  # Celery Beat Notification Scheduler
+  # ==========================================
+  notification_scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: control_tower_notification_scheduler
+    restart: unless-stopped
+    command: >
+      celery -A app.workers.celery_app:celery_app beat
+      --loglevel=INFO
+      --schedule=/tmp/celerybeat-schedule
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=False
+      - POSTGRES_SERVER=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
+      - POSTGRES_DB=shipment_control_tower
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - control_tower_network
+
 volumes:
   postgres_data:
     driver: local
   ollama_models:
+    driver: local
+  redis_data:
     driver: local
 
 networks:

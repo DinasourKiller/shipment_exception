@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
+import CustomSelect from '../components/common/CustomSelect';
 import ProgressiveLoader from '../components/common/ProgressiveLoader';
 import Pagination from '../components/common/Pagination';
 import { formatCurrency } from '../utils/formatters';
@@ -191,7 +192,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
     }
   };
 
-  const handleRunAiDiagnostics = async (exc) => {
+  const handleRunAiDiagnostics = async (exc, forceRegenerate = false) => {
     const statusUpper = (exc?.status || '').toUpperCase();
     if (statusUpper === 'CLOSED' || statusUpper === 'RESOLVED') {
       showToast('AI analysis is disabled for closed or resolved exceptions.', 'info');
@@ -200,8 +201,8 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
     setCurrentException(exc);
     setActiveModal('ai');
 
-    // Enforce single persisted detailed analysis per exception unless Carrier/Admin reopened or requested an alternative
-    if (exc.ai_analysis_report && !['UNDER_ANALYSIS', 'REOPENED'].includes(statusUpper)) {
+    // Enforce single persisted detailed analysis per exception unless Carrier/Admin reopened, requested an alternative, or explicitly clicked Reanalyze
+    if (!forceRegenerate && exc.ai_analysis_report && !['UNDER_ANALYSIS', 'REOPENED'].includes(statusUpper)) {
       const rpt = exc.ai_analysis_report;
       setAiAnalysis({
         primary_cause: rpt.root_cause || exc.root_cause || 'Analyzed by Control Tower AI',
@@ -225,6 +226,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
         is_verified: Boolean(rpt.is_verified ?? rpt.financial_impact?.is_verified),
         data_limitations: rpt.data_limitations || rpt.financial_impact?.data_limitations || [],
         sla_claim: rpt.sla_claim || null,
+        route_plan: rpt.route_plan || null,
         generated_at: rpt.generated_at || null,
         cached: true,
       });
@@ -251,7 +253,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
     try {
       const [pkgRes, intelRes] = await Promise.all([
         api.getAiSolutionPackage(exc.id, {
-          force_regenerate: ['UNDER_ANALYSIS', 'REOPENED'].includes(statusUpper),
+          force_regenerate: forceRegenerate || ['UNDER_ANALYSIS', 'REOPENED'].includes(statusUpper),
         }),
         api.runIntelligenceAnalysis(exc.id).catch(() => null),
       ]);
@@ -287,6 +289,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           is_verified: Boolean(pkgData?.is_verified ?? pkgData?.financial_impact?.is_verified),
           data_limitations: pkgData?.data_limitations || pkgData?.financial_impact?.data_limitations || [],
           sla_claim: pkgData?.sla_claim || null,
+          route_plan: pkgData?.route_plan || null,
           intelligence: intelData,
           generated_at: pkgData?.generated_at || null,
           cached: Boolean(pkgData?.cached),
@@ -820,6 +823,36 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                       <span>Target: {isCritical ? '45m' : '120m'}</span>
                       <span>Hard Breach</span>
                     </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, flexWrap: 'wrap', gap: 4 }}>
+                      {exc.resolution_sla_status && (
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 800,
+                            padding: '2px 7px',
+                            borderRadius: 9999,
+                            background: ['RESOLVED_EARLY', 'RESOLVED_ON_TIME', 'ON_TRACK'].includes(exc.resolution_sla_status)
+                              ? '#DCFCE7'
+                              : exc.resolution_sla_status === 'RESOLVED_WITHIN_GRACE'
+                                ? '#FEF9C3'
+                                : '#FEE2E2',
+                            color: ['RESOLVED_EARLY', 'RESOLVED_ON_TIME', 'ON_TRACK'].includes(exc.resolution_sla_status)
+                              ? '#166534'
+                              : exc.resolution_sla_status === 'RESOLVED_WITHIN_GRACE'
+                                ? '#854D0E'
+                                : '#991B1B',
+                          }}
+                        >
+                          {exc.resolution_sla_status.replace(/_/g, ' ')}
+                          {typeof exc.sla_variance_hours === 'number' ? ` (${exc.sla_variance_hours > 0 ? '+' : ''}${exc.sla_variance_hours}h)` : ''}
+                        </span>
+                      )}
+                      {exc.estimated_resolve_at && (
+                        <span style={{ fontSize: 10.5, color: '#475569' }}>
+                          Est. Resolve: {new Date(exc.estimated_resolve_at).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 </div>
@@ -1095,6 +1128,82 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 )}
               </div>
 
+              {/* Current Route vs. Alternative Route Options */}
+              {aiAnalysis.route_plan && (
+                <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', textTransform: 'uppercase' }}>
+                      Route Comparison (Current vs. Alternative Corridors for Carrier)
+                    </span>
+                  </div>
+
+                  {/* Current Route */}
+                  {aiAnalysis.route_plan.current_route && (
+                    <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: 10, fontWeight: 800, background: '#DC2626', color: '#FFFFFF', padding: '2px 7px', borderRadius: 9999 }}>
+                            CURRENT ROUTE
+                          </span>
+                          <strong style={{ fontSize: 12, color: '#7F1D1D' }}>
+                            {aiAnalysis.route_plan.current_route.origin} &rarr; {aiAnalysis.route_plan.current_route.destination}
+                          </strong>
+                        </div>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, color: '#B91C1C' }}>
+                          {aiAnalysis.route_plan.current_route.status || 'DISRUPTED'} &bull; At: {aiAnalysis.route_plan.current_route.current_location}
+                        </span>
+                      </div>
+                      {Array.isArray(aiAnalysis.route_plan.current_route.checkpoints) && aiAnalysis.route_plan.current_route.checkpoints.length > 0 && (
+                        <div style={{ fontSize: 11, color: '#991B1B' }}>
+                          Checkpoints: {aiAnalysis.route_plan.current_route.checkpoints.map((cp) => `${cp.event_code}${cp.location ? ` (${cp.location})` : ''}`).join(' → ')}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Alternative Routes */}
+                  {Array.isArray(aiAnalysis.route_plan.alternative_routes) && aiAnalysis.route_plan.alternative_routes.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: '#334155' }}>
+                        Alternative Routes Available for Carrier Selection:
+                      </div>
+                      {aiAnalysis.route_plan.alternative_routes.map((rt) => (
+                        <div
+                          key={rt.id}
+                          style={{
+                            background: rt.recommended ? '#F0FDF4' : '#FFFFFF',
+                            border: `1px solid ${rt.recommended ? '#86EFAC' : '#E2E8F0'}`,
+                            borderRadius: 8,
+                            padding: '8px 12px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 3,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <strong style={{ fontSize: 12, color: '#0F172A' }}>{rt.route_name}</strong>
+                              {rt.recommended && (
+                                <span style={{ fontSize: 9.5, fontWeight: 800, background: '#16A34A', color: '#FFFFFF', padding: '1px 6px', borderRadius: 9999 }}>
+                                  RECOMMENDED
+                                </span>
+                              )}
+                            </div>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: '#1E3A8A' }}>
+                              +{rt.estimated_additional_hours}h &bull; Est. {formatCurrency(rt.estimated_cost_usd || 0, aiAnalysis.currency || 'USD')}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: 11.5, color: '#334155' }}>
+                            <strong>Corridor:</strong> {rt.origin} &rarr; {rt.destination} ({rt.via})
+                          </div>
+                          {rt.notes && <div style={{ fontSize: 11, color: '#64748B' }}>{rt.notes}</div>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Shipment, Driver, Vehicle, Delay & Route Parameters */}
               {aiAnalysis.shipment_parameters && (
                 <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1297,6 +1406,29 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 >
                   Dismiss
                 </button>
+                {currentException && !['CLOSED', 'RESOLVED'].includes((currentException.status || '').toUpperCase()) && (
+                  <button
+                    type="button"
+                    disabled={sendingRecovery}
+                    onClick={() => handleRunAiDiagnostics(currentException, true)}
+                    style={{
+                      padding: '8px 16px',
+                      borderRadius: 6,
+                      border: '1px solid #C7D2FE',
+                      background: '#EEF2FF',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: '#1E40AF',
+                      cursor: sendingRecovery ? 'not-allowed' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <RefreshCw size={13} />
+                    <span>Reanalyze</span>
+                  </button>
+                )}
                 <button
                   disabled={sendingRecovery}
                   onClick={async () => {
@@ -1304,6 +1436,9 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     setSendingRecovery(true);
                     try {
                       const ship = availableShipments.find((s) => s.id === currentException.shipment_id);
+                      const routeLines = aiAnalysis.route_plan
+                        ? `\n\nCurrent Route: ${aiAnalysis.route_plan.current_route?.origin} -> ${aiAnalysis.route_plan.current_route?.destination} (Status: ${aiAnalysis.route_plan.current_route?.status})\nAlternative Routes:\n${(aiAnalysis.route_plan.alternative_routes || []).map((r, i) => `${i + 1}. ${r.route_name}: ${r.origin} -> ${r.destination} via ${r.via} (+${r.estimated_additional_hours}h)`).join('\n')}`
+                        : '';
                       const res = await api.smartProposeRecovery({
                         exception_id: currentException.id,
                         plan_type: aiAnalysis.primary_strategy || 'VEHICLE_REPLACEMENT',
@@ -1311,7 +1446,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                         carrier_name: ship?.carrier_name || currentException.carrier_name || 'Blue Dart',
                         estimated_cost: Number(aiAnalysis.estimated_cost_usd) || 0,
                         estimated_recovery_hours: Number(aiAnalysis.estimated_recovery_hours) || 2.0,
-                        instructions: `${aiAnalysis.primary_cause}\n\nRecommended Solution: ${aiAnalysis.suggested_playbook}`,
+                        instructions: `${aiAnalysis.primary_cause}\n\nRecommended Solution: ${aiAnalysis.suggested_playbook}${routeLines}`,
                         alternative_summary: `${aiAnalysis.alternative_strategy}: ${aiAnalysis.alternative_summary}`,
                         alternative_cost: Number(aiAnalysis.alternative_cost_usd) || 0,
                         carrier_email: carrierEmailOverride.trim() || null,
@@ -1401,38 +1536,33 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Shipment *
                 </label>
-                <select
-                  required
+                <CustomSelect
                   value={reportForm.shipment_id}
                   onChange={(e) => setReportForm({ ...reportForm, shipment_id: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                >
-                  {availableShipments.length === 0 ? (
-                    <option value="">No shipments available</option>
-                  ) : (
-                    availableShipments.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.tracking_number || s.external_reference || s.id.slice(0, 8)} ({s.status})
-                      </option>
-                    ))
-                  )}
-                </select>
+                  placeholder="No shipments available"
+                  options={availableShipments.map((s) => ({
+                    value: s.id,
+                    label: `${s.tracking_number || s.external_reference || s.id.slice(0, 8)} (${s.status})`,
+                  }))}
+                  style={{ width: '100%', height: 36, fontSize: 12 }}
+                />
               </div>
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Disruption Severity *
                 </label>
-                <select
+                <CustomSelect
                   value={reportForm.severity}
                   onChange={(e) => setReportForm({ ...reportForm, severity: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                >
-                  <option value="CRITICAL">CRITICAL (SLA 2h)</option>
-                  <option value="HIGH">HIGH (SLA 4h)</option>
-                  <option value="MEDIUM">MEDIUM (SLA 12h)</option>
-                  <option value="LOW">LOW (SLA 24h)</option>
-                </select>
+                  options={[
+                    { value: 'CRITICAL', label: 'CRITICAL (SLA 2h)' },
+                    { value: 'HIGH', label: 'HIGH (SLA 4h)' },
+                    { value: 'MEDIUM', label: 'MEDIUM (SLA 12h)' },
+                    { value: 'LOW', label: 'LOW (SLA 24h)' },
+                  ]}
+                  style={{ width: '100%', height: 36, fontSize: 12 }}
+                />
               </div>
             </div>
 
@@ -1440,22 +1570,23 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Disruption Category
               </label>
-              <select
+              <CustomSelect
                 value={reportForm.exception_type}
                 onChange={(e) => setReportForm({ ...reportForm, exception_type: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-              >
-                <option value="VEHICLE_BREAKDOWN">Mechanical Tractor / Reefer Breakdown</option>
-                <option value="TEMPERATURE_EXCURSION">Cold-Chain Thermal Excursion</option>
-                <option value="DELAY">Highway Closure / Transit Delay</option>
-                <option value="ROUTE_DEVIATION">Unauthorized Route Deviation</option>
-                <option value="WEATHER_DISRUPTION">Extreme Weather / Flash Flood</option>
-                <option value="CUSTOMS_HOLD">Customs / Border Regulatory Hold</option>
-                <option value="COMMUNICATION_LOSS">GPS / Telemetry Communication Loss</option>
-                <option value="GEOFENCE_BREACH">Geofence Breach</option>
-                <option value="UNAUTHORIZED_DWELL">Unauthorized Dwell</option>
-                <option value="OTHER">Other Operational Disruption</option>
-              </select>
+                options={[
+                  { value: 'VEHICLE_BREAKDOWN', label: 'Mechanical Tractor / Reefer Breakdown' },
+                  { value: 'TEMPERATURE_EXCURSION', label: 'Cold-Chain Thermal Excursion' },
+                  { value: 'DELAY', label: 'Highway Closure / Transit Delay' },
+                  { value: 'ROUTE_DEVIATION', label: 'Unauthorized Route Deviation' },
+                  { value: 'WEATHER_DISRUPTION', label: 'Extreme Weather / Flash Flood' },
+                  { value: 'CUSTOMS_HOLD', label: 'Customs / Border Regulatory Hold' },
+                  { value: 'COMMUNICATION_LOSS', label: 'GPS / Telemetry Communication Loss' },
+                  { value: 'GEOFENCE_BREACH', label: 'Geofence Breach' },
+                  { value: 'UNAUTHORIZED_DWELL', label: 'Unauthorized Dwell' },
+                  { value: 'OTHER', label: 'Other Operational Disruption' },
+                ]}
+                style={{ width: '100%', height: 36, fontSize: 12 }}
+              />
             </div>
 
             <div>

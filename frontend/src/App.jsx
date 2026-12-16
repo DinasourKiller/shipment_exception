@@ -2,6 +2,7 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { FolderOpen, ChevronRight } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { NotificationProvider } from './context/NotificationContext';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
 import Login from './pages/Login';
@@ -28,6 +29,7 @@ const TrackingEventsView = lazy(() => import('./pages/TrackingEventsView'));
 const DispatcherPlanningView = lazy(() => import('./pages/DispatcherPlanningView'));
 const CarrierDashboardView = lazy(() => import('./pages/CarrierDashboardView'));
 const CarrierWorkspaceView = lazy(() => import('./pages/CarrierWorkspaceView'));
+const NotificationCentreView = lazy(() => import('./pages/NotificationCentreView'));
 
 function RouteLoadingFallback() {
   return (
@@ -319,6 +321,9 @@ function AppContent() {
       case 'ai_copilot':
         return <CustomerPortalView onNavigate={handleGuardedNavigate} currentView={currentView} activeTab={currentView} />;
 
+      case 'notification_centre':
+        return <NotificationCentreView onNavigate={handleGuardedNavigate} />;
+
       default:
         return <DashboardView onNavigate={handleGuardedNavigate} currentView={currentView} />;
     }
@@ -362,6 +367,7 @@ function AppContent() {
       analyst_war_room: ['Operations', 'War Room'],
       carriers: ['Governance', 'Carrier Management'],
       analyst_carriers: ['Governance', 'Carrier Management'],
+      notification_centre: ['Workspace', 'Notification Centre'],
       users: ['Governance', 'User & Access'],
       audit: ['Governance', 'Audit Log'],
       carrier_history: ['Governance', 'Activity History'],
@@ -430,7 +436,9 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <AppContent />
+        <NotificationProvider>
+          <AppContent />
+        </NotificationProvider>
       </ToastProvider>
     </AuthProvider>
   );

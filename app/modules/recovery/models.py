@@ -106,6 +106,8 @@ class RecoveryActionItem(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     assigned_role: Mapped[str] = mapped_column(String(80), nullable=False, default="Carrier")
     assigned_organization: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    estimated_resolve_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    actual_recovery_hours: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

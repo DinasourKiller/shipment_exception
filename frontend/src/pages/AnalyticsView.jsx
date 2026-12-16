@@ -1106,6 +1106,8 @@ export default function AnalyticsView({ onNavigate }) {
                   <th style={{ padding: '12px 16px' }}>Active Shipments</th>
                   <th style={{ padding: '12px 16px' }}>Exceptions Logged</th>
                   <th style={{ padding: '12px 16px' }}>Turnaround</th>
+                  <th style={{ padding: '12px 16px' }}>SLA &amp; Resolution</th>
+                  <th style={{ padding: '12px 16px' }}>Areas to Improve</th>
                   <th style={{ padding: '12px 16px' }}>Composite Score</th>
                   <th style={{ padding: '12px 16px' }}>Rating Tier</th>
                   <th style={{ padding: '12px 16px', textAlign: 'right' }}>Action</th>
@@ -1138,7 +1140,25 @@ export default function AnalyticsView({ onNavigate }) {
                         {c.exceptions_count || 0}
                       </td>
                       <td style={{ padding: '12px 16px', color: '#475569' }}>
-                        {c.avg_recovery_hours ? `${c.avg_recovery_hours.toFixed(1)} hrs` : '-'}
+                        <div>{c.avg_recovery_hours ? `${c.avg_recovery_hours.toFixed(1)} hrs` : '-'}</div>
+                        {typeof c.avg_variance_hours === 'number' && (
+                          <div style={{ fontSize: 10.5, color: c.avg_variance_hours > 0 ? '#DC2626' : '#16A34A', fontWeight: 700 }}>
+                            {c.avg_variance_hours > 0 ? `+${c.avg_variance_hours.toFixed(1)}h` : `${c.avg_variance_hours.toFixed(1)}h`} vs est
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ padding: '12px 16px', fontSize: 11 }}>
+                        <div style={{ fontWeight: 700, color: typeof c.sla_compliance_pct === 'number' && c.sla_compliance_pct < 90 ? '#DC2626' : '#166534' }}>
+                          {typeof c.sla_compliance_pct === 'number' ? `${c.sla_compliance_pct.toFixed(1)}% SLA` : 'N/A'}
+                        </div>
+                        <div style={{ color: '#64748B', fontSize: 10.5 }}>
+                          Early: {c.resolved_early_count || 0} &bull; Exceeded: {c.exceeded_estimate_count || 0} &bull; Breach: {c.sla_breach_count || 0}
+                        </div>
+                      </td>
+                      <td style={{ padding: '12px 16px', fontSize: 11, color: '#475569', maxWidth: 230 }}>
+                        {Array.isArray(c.improvement_areas) && c.improvement_areas.length > 0
+                          ? c.improvement_areas[0]
+                          : 'Maintain current performance'}
                       </td>
                       <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A' }}>
                         {c.performance_score?.toFixed(1) || '0.0'}

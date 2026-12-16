@@ -113,6 +113,8 @@ class RecoveryService:
         if float(request.estimated_recovery_hours) <= 0:
             raise ValidationException("Estimated recovery hours must be greater than zero.")
 
+        from datetime import timedelta as _td
+        now_ts = datetime.now(timezone.utc)
         plan = RecoveryPlan(
             id=uuid.uuid4(),
             exception_id=exception.id,
@@ -122,6 +124,7 @@ class RecoveryService:
             carrier_name=request.carrier_name.strip(),
             estimated_cost=round(float(request.estimated_cost), 2),
             estimated_recovery_hours=round(float(request.estimated_recovery_hours), 2),
+            estimated_resolve_at=now_ts + _td(hours=float(request.estimated_recovery_hours or 2.0)),
             instructions=request.instructions,
             created_by_id=actor_id,
         )
@@ -261,7 +264,58 @@ class RecoveryService:
             except Exception as exc_err:
                 logger.warning("Could not transition linked exception on plan accept: %s", exc_err)
 
+        await self._emit_recovery_event(
+            plan,
+            "RECOVERY_PLAN_APPROVED" if request.accepted else "RECOVERY_PLAN_REJECTED",
+            actor_id=actor_id,
+            extra={"accepted": request.accepted, "rejection_reason": plan.rejection_reason},
+        )
+        await self._emit_recovery_event(
+            plan,
+            "RECOVERY_DECISION_SUBMITTED",
+            actor_id=actor_id,
+            extra={"decision": "APPROVED" if request.accepted else "REJECTED"},
+        )
+
         return plan
+
+    async def _emit_recovery_event(
+        self,
+        plan: RecoveryPlan,
+        event_type: str,
+        actor_id: Optional[uuid.UUID] = None,
+        extra: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        from app.core.domain_events import DomainEvent
+        from app.modules.notifications.outbox import enqueue_domain_event
+
+        exc = await self.exception_repo.get_by_id(plan.exception_id) if plan.exception_id else None
+        shp = getattr(exc, "shipment", None) if exc else None
+        carrier_obj = getattr(shp, "carrier", None) if shp else None
+        payload: Dict[str, Any] = {
+            "recovery_plan_id": str(plan.id),
+            "exception_id": str(plan.exception_id) if plan.exception_id else None,
+            "shipment_id": str(exc.shipment_id) if exc else None,
+            "tracking_number": getattr(shp, "tracking_number", None) if shp else None,
+            "carrier_code": plan.carrier_code,
+            "carrier_email": getattr(carrier_obj, "contact_email", None) if carrier_obj else None,
+            "assigned_to_user_id": str(exc.assigned_to_user_id) if exc and exc.assigned_to_user_id else None,
+            "strategy": plan.plan_type,
+            "status": plan.status,
+        }
+        if extra:
+            payload.update(extra)
+        await enqueue_domain_event(
+            self.session,
+            DomainEvent(
+                event_type=event_type,
+                source_module="recovery",
+                aggregate_type="RECOVERY",
+                aggregate_id=plan.id,
+                actor_id=actor_id,
+                payload=payload,
+            ),
+        )
 
     async def submit_counter_proposal(
         self,
@@ -369,6 +423,16 @@ class RecoveryService:
         except Exception:
             pass
 
+        await self._emit_recovery_event(
+            plan,
+            "ALTERNATIVE_RECOVERY_PROPOSED",
+            actor_id=actor_id,
+            extra={
+                "target_recipient": request.target_recipient,
+                "summary": f"Carrier {plan.carrier_name} proposed alternative recovery solution.",
+            },
+        )
+
         return await self.get_plan(plan.id)
 
     async def _lookup_carrier_email_and_driver(
@@ -457,6 +521,8 @@ class RecoveryService:
         now = datetime.now(timezone.utc)
         is_low = severity == "LOW"
 
+        from datetime import timedelta as _td
+        est_resolve_ts = now + _td(hours=float(request.estimated_recovery_hours or 2.0))
         plan = RecoveryPlan(
             id=uuid.uuid4(),
             exception_id=request.exception_id,
@@ -467,6 +533,7 @@ class RecoveryService:
             estimated_cost=round(float(request.estimated_cost), 2),
             currency="USD",
             estimated_recovery_hours=round(float(request.estimated_recovery_hours), 2),
+            estimated_resolve_at=est_resolve_ts,
             instructions=full_instructions or None,
             driver_name=driver_name if is_low else None,
             driver_phone=driver_phone if is_low else None,
@@ -481,6 +548,15 @@ class RecoveryService:
             ),
         )
         await self.recovery_repo.create(plan)
+        if exc:
+            exc.estimated_resolve_at = est_resolve_ts
+            await self.exception_service.recalculate_shipment_eta(
+                shipment=exc.shipment,
+                delay_hours=float(request.estimated_recovery_hours or 2.0),
+                reason=f"Recovery Plan ({request.plan_type.value}) proposed with {request.estimated_recovery_hours}h estimate",
+                trigger_exception=exc,
+                actor_id=actor_id,
+            )
 
         if is_low:
             await self.recovery_repo.add_audit_log(
@@ -529,6 +605,7 @@ class RecoveryService:
                     actor_id=actor_id,
                 )
 
+        inline_sent = False
         if request.send_email and target_email:
             ref = getattr(shipment, "tracking_number", None) or str(exception.shipment_id)[:8]
             subj = (
@@ -548,6 +625,36 @@ class RecoveryService:
                 )
             )
             await self._send_recovery_email(target_email, subj, body, "RECOVERY_PROPOSAL")
+            inline_sent = True
+
+        from app.core.domain_events import DomainEvent
+        from app.modules.notifications.outbox import enqueue_domain_event
+
+        await enqueue_domain_event(
+            self.session,
+            DomainEvent(
+                event_type="RECOVERY_PLAN_PROPOSED",
+                source_module="recovery",
+                aggregate_type="RECOVERY",
+                aggregate_id=plan.id,
+                actor_id=actor_id,
+                payload={
+                    "recovery_plan_id": str(plan.id),
+                    "exception_id": str(exception.id),
+                    "shipment_id": str(exception.shipment_id),
+                    "tracking_number": getattr(shipment, "tracking_number", None),
+                    "strategy": plan.plan_type,
+                    "severity": severity,
+                    "estimated_cost": plan.estimated_cost,
+                    "estimated_recovery_hours": plan.estimated_recovery_hours,
+                    "carrier_email": target_email if not is_low else None,
+                    "driver_email": target_email if is_low else None,
+                    "summary": f"Recovery plan ({plan.plan_type}) proposed for {getattr(shipment, 'tracking_number', None) or str(exception.shipment_id)[:8]}.",
+                    "inline_email_sent": inline_sent,
+                },
+            ),
+        )
+        await self.session.flush()
 
         return await self.get_plan(plan.id)
 
@@ -705,6 +812,16 @@ class RecoveryService:
         except Exception:
             pass
 
+        await self._emit_recovery_event(
+            plan,
+            "ALTERNATIVE_RECOVERY_PROPOSED",
+            actor_id=actor_id,
+            extra={
+                "target_recipient": request.target_recipient,
+                "summary": f"Carrier {plan.carrier_name} proposed alternative recovery solution.",
+            },
+        )
+
         return await self.get_plan(plan.id)
 
     async def _lookup_carrier_email_and_driver(
@@ -793,6 +910,8 @@ class RecoveryService:
         now = datetime.now(timezone.utc)
         is_low = severity == "LOW"
 
+        from datetime import timedelta as _td
+        est_resolve_ts = now + _td(hours=float(request.estimated_recovery_hours or 2.0))
         plan = RecoveryPlan(
             id=uuid.uuid4(),
             exception_id=request.exception_id,
@@ -803,6 +922,7 @@ class RecoveryService:
             estimated_cost=round(float(request.estimated_cost), 2),
             currency="USD",
             estimated_recovery_hours=round(float(request.estimated_recovery_hours), 2),
+            estimated_resolve_at=est_resolve_ts,
             instructions=full_instructions or None,
             driver_name=driver_name if is_low else None,
             driver_phone=driver_phone if is_low else None,
@@ -817,6 +937,15 @@ class RecoveryService:
             ),
         )
         await self.recovery_repo.create(plan)
+        if exc:
+            exc.estimated_resolve_at = est_resolve_ts
+            await self.exception_service.recalculate_shipment_eta(
+                shipment=exc.shipment,
+                delay_hours=float(request.estimated_recovery_hours or 2.0),
+                reason=f"Recovery Plan ({request.plan_type.value}) proposed with {request.estimated_recovery_hours}h estimate",
+                trigger_exception=exc,
+                actor_id=actor_id,
+            )
 
         if is_low:
             await self.recovery_repo.add_audit_log(
@@ -865,6 +994,7 @@ class RecoveryService:
                     actor_id=actor_id,
                 )
 
+        inline_sent = False
         if request.send_email and target_email:
             ref = getattr(shipment, "tracking_number", None) or str(exception.shipment_id)[:8]
             subj = (
@@ -884,6 +1014,36 @@ class RecoveryService:
                 )
             )
             await self._send_recovery_email(target_email, subj, body, "RECOVERY_PROPOSAL")
+            inline_sent = True
+
+        from app.core.domain_events import DomainEvent
+        from app.modules.notifications.outbox import enqueue_domain_event
+
+        await enqueue_domain_event(
+            self.session,
+            DomainEvent(
+                event_type="RECOVERY_PLAN_PROPOSED",
+                source_module="recovery",
+                aggregate_type="RECOVERY",
+                aggregate_id=plan.id,
+                actor_id=actor_id,
+                payload={
+                    "recovery_plan_id": str(plan.id),
+                    "exception_id": str(exception.id),
+                    "shipment_id": str(exception.shipment_id),
+                    "tracking_number": getattr(shipment, "tracking_number", None),
+                    "strategy": plan.plan_type,
+                    "severity": severity,
+                    "estimated_cost": plan.estimated_cost,
+                    "estimated_recovery_hours": plan.estimated_recovery_hours,
+                    "carrier_email": target_email if not is_low else None,
+                    "driver_email": target_email if is_low else None,
+                    "summary": f"Recovery plan ({plan.plan_type}) proposed for {getattr(shipment, 'tracking_number', None) or str(exception.shipment_id)[:8]}.",
+                    "inline_email_sent": inline_sent,
+                },
+            ),
+        )
+        await self.session.flush()
 
         return await self.get_plan(plan.id)
 
@@ -1036,6 +1196,12 @@ class RecoveryService:
         except Exception as b_err:
             logger.debug("Real-time broadcast skipped: %s", b_err)
 
+        await self._emit_recovery_event(
+            plan,
+            "RECOVERY_PLAN_STARTED",
+            actor_id=actor_id,
+            extra={"driver_name": plan.driver_name, "vehicle_plate": plan.vehicle_plate},
+        )
         return plan
 
     async def complete_recovery(
@@ -1052,6 +1218,11 @@ class RecoveryService:
         plan.status = RecoveryStatus.COMPLETED.value
         plan.completed_at = datetime.now(timezone.utc)
         plan.approved_by_id = actor_id
+        start_ref = plan.requested_at or plan.created_at
+        if start_ref:
+            if start_ref.tzinfo is None:
+                start_ref = start_ref.replace(tzinfo=timezone.utc)
+            plan.actual_recovery_hours = round(max(0.0, (plan.completed_at - start_ref).total_seconds() / 3600), 2)
 
         await self.recovery_repo.update(plan)
 
@@ -1080,6 +1251,12 @@ class RecoveryService:
             except Exception as err:
                 logger.warning("Failed to auto-resolve exception on recovery completion: %s", err)
 
+        await self._emit_recovery_event(
+            plan,
+            "RECOVERY_PLAN_COMPLETED",
+            actor_id=actor_id,
+            extra={"completion_notes": request.completion_notes},
+        )
         return plan
 
     async def cancel_plan(
@@ -1159,6 +1336,12 @@ class RecoveryService:
         except Exception as exc_err:
             logger.warning("Failed to return exception to UNDER_ANALYSIS after plan failure: %s", exc_err)
 
+        await self._emit_recovery_event(
+            plan,
+            "RECOVERY_PLAN_FAILED",
+            actor_id=actor_id,
+            extra={"failure_reason": plan.failure_reason, "summary": f"Recovery plan failed: {plan.failure_reason}"},
+        )
         return plan
 
     async def get_plan(self, plan_id: uuid.UUID) -> RecoveryPlan:

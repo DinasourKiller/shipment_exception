@@ -75,6 +75,9 @@ class ShipmentSummaryResponse(BaseModel):
     total_packages: int
     pickup_time_planned: Optional[datetime] = None
     estimated_delivery: datetime
+    original_estimated_delivery: Optional[datetime] = None
+    revised_eta: Optional[datetime] = None
+    total_delay_hours: float = 0.0
     actual_delivery: Optional[datetime] = None
     raw_metadata: Dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
@@ -107,6 +110,9 @@ class ShipmentDetailResponse(BaseModel):
     pickup_time_planned: Optional[datetime] = None
     pickup_time_actual: Optional[datetime] = None
     estimated_delivery: datetime
+    original_estimated_delivery: Optional[datetime] = None
+    revised_eta: Optional[datetime] = None
+    total_delay_hours: float = 0.0
     actual_delivery: Optional[datetime] = None
     raw_metadata: Dict[str, Any] = Field(default_factory=dict)
     created_at: datetime

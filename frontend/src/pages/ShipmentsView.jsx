@@ -139,7 +139,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
       const res = await api.syncMendixShipment(trackingRef);
       if (res.ok) {
         showToast(`Synced ${trackingRef} with external Mendix ERP`, 'success');
-        fetchShipments();
+        loadShipments();
       } else {
         showToast(res.data?.error?.message || res.data?.detail || 'Failed to sync shipment with Mendix ERP.', 'error');
       }
@@ -390,9 +390,16 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                       </td>
                       <td style={{ padding: '12px 16px', color: '#475569', fontSize: 11.5 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <Clock size={12} color="#94A3B8" />
-                          <span>{etaStr}</span>
+                          <Clock size={12} color={s.revised_eta ? '#DC2626' : '#94A3B8'} />
+                          <span style={{ fontWeight: s.revised_eta ? 700 : 500, color: s.revised_eta ? '#B91C1C' : '#475569' }}>
+                            {s.revised_eta ? new Date(s.revised_eta).toLocaleDateString() : etaStr}
+                          </span>
                         </div>
+                        {s.revised_eta && (s.original_estimated_delivery || s.estimated_delivery) && (
+                          <div style={{ fontSize: 10, color: '#64748B', marginTop: 2 }}>
+                            Orig: {new Date(s.original_estimated_delivery || s.estimated_delivery).toLocaleDateString()} (+{s.total_delay_hours || 0}h)
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '12px 16px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', gap: 6 }}>
@@ -930,7 +937,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 if (res.ok) {
                   showToast('Exception raised! Redirecting to Exception Queue...', 'success');
                   setExceptionModalShipment(null);
-                  fetchShipments();
+                  loadShipments();
                   if (onNavigate) onNavigate('exceptions');
                 } else {
                   showToast(res.data?.detail || res.data?.message || 'Failed to create exception.', 'error');
@@ -954,37 +961,39 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Severity *
                 </label>
-                <select
+                <CustomSelect
                   value={exceptionForm.severity}
                   onChange={(e) => setExceptionForm({ ...exceptionForm, severity: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                >
-                  <option value="CRITICAL">CRITICAL (SLA 2h)</option>
-                  <option value="HIGH">HIGH (SLA 4h)</option>
-                  <option value="MEDIUM">MEDIUM (SLA 12h)</option>
-                  <option value="LOW">LOW (SLA 24h)</option>
-                </select>
+                  options={[
+                    { value: 'CRITICAL', label: 'CRITICAL (SLA 2h)' },
+                    { value: 'HIGH', label: 'HIGH (SLA 4h)' },
+                    { value: 'MEDIUM', label: 'MEDIUM (SLA 12h)' },
+                    { value: 'LOW', label: 'LOW (SLA 24h)' },
+                  ]}
+                  style={{ width: '100%', height: 36, fontSize: 12 }}
+                />
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Exception Type *
                 </label>
-                <select
+                <CustomSelect
                   value={exceptionForm.exception_type}
                   onChange={(e) => setExceptionForm({ ...exceptionForm, exception_type: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-                >
-                  <option value="DELAY">Highway Closure / Transit Delay</option>
-                  <option value="VEHICLE_BREAKDOWN">Mechanical Tractor / Reefer Breakdown</option>
-                  <option value="TEMPERATURE_EXCURSION">Cold-Chain Thermal Excursion</option>
-                  <option value="ROUTE_DEVIATION">Unauthorized Route Deviation</option>
-                  <option value="WEATHER_DISRUPTION">Extreme Weather / Flash Flood</option>
-                  <option value="CUSTOMS_HOLD">Customs / Border Regulatory Hold</option>
-                  <option value="COMMUNICATION_LOSS">GPS / Telemetry Communication Loss</option>
-                  <option value="GEOFENCE_BREACH">Geofence Breach</option>
-                  <option value="UNAUTHORIZED_DWELL">Unauthorized Dwell</option>
-                  <option value="OTHER">Other Operational Disruption</option>
-                </select>
+                  options={[
+                    { value: 'DELAY', label: 'Highway Closure / Transit Delay' },
+                    { value: 'VEHICLE_BREAKDOWN', label: 'Mechanical Tractor / Reefer Breakdown' },
+                    { value: 'TEMPERATURE_EXCURSION', label: 'Cold-Chain Thermal Excursion' },
+                    { value: 'ROUTE_DEVIATION', label: 'Unauthorized Route Deviation' },
+                    { value: 'WEATHER_DISRUPTION', label: 'Extreme Weather / Flash Flood' },
+                    { value: 'CUSTOMS_HOLD', label: 'Customs / Border Regulatory Hold' },
+                    { value: 'COMMUNICATION_LOSS', label: 'GPS / Telemetry Communication Loss' },
+                    { value: 'GEOFENCE_BREACH', label: 'Geofence Breach' },
+                    { value: 'UNAUTHORIZED_DWELL', label: 'Unauthorized Dwell' },
+                    { value: 'OTHER', label: 'Other Operational Disruption' },
+                  ]}
+                  style={{ width: '100%', height: 36, fontSize: 12 }}
+                />
               </div>
             </div>
 

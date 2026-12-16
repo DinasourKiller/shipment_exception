@@ -959,16 +959,110 @@ class ApiService {
   // ==========================================================================
   // 14. MULTI-CHANNEL NOTIFICATIONS
   // ==========================================================================
-  async getNotifications() {
-    return this.request('/notifications');
+  async getNotifications(params = {}) {
+    const qs = new URLSearchParams();
+    qs.set('page', String(params?.page || 1));
+    qs.set('page_size', String(params?.pageSize || 20));
+    if (params?.status) qs.set('status', params.status);
+    if (params?.channel) qs.set('channel', params.channel);
+    if (params?.priority) qs.set('priority', params.priority);
+    if (params?.category) qs.set('category', params.category);
+    if (params?.readState) qs.set('read_state', params.readState);
+    if (params?.actionRequired !== undefined && params?.actionRequired !== null) {
+      qs.set('action_required', String(params.actionRequired));
+    }
+    if (params?.search) qs.set('search', params.search);
+    if (params?.dateFrom) qs.set('date_from', params.dateFrom);
+    if (params?.dateTo) qs.set('date_to', params.dateTo);
+    return this.request(`/notifications?${qs.toString()}`);
   }
 
   async markNotificationRead(id) {
     return this.request(`/notifications/${id}/read`, { method: 'PATCH' });
   }
 
+  async markNotificationUnread(id) {
+    return this.request(`/notifications/${id}/unread`, { method: 'PATCH' });
+  }
+
+  async archiveNotification(id) {
+    return this.request(`/notifications/${id}/archive`, { method: 'PATCH' });
+  }
+
   async markAllNotificationsRead() {
     return this.request('/notifications/mark-all-read', { method: 'POST' });
+  }
+
+  async getNotificationPreferences() {
+    return this.request('/notifications/preferences');
+  }
+
+  async updateNotificationPreferences(payload) {
+    return this.request('/notifications/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getNotificationWsTicket() {
+    return this.request('/notifications/ws-ticket', { method: 'POST' });
+  }
+
+  // Phase 9: Notification Administration & Gateway Enhancement
+  async getAdminNotificationStats() {
+    return this.request('/notifications/admin/stats');
+  }
+
+  async getAdminDeliveries(page = 1, pageSize = 20, statusFilter = '') {
+    const qs = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    if (statusFilter) qs.set('delivery_status', statusFilter);
+    return this.request(`/notifications/admin/deliveries?${qs.toString()}`);
+  }
+
+  async getDeadLetters(replayStatus = '') {
+    const qs = replayStatus ? `?replay_status=${encodeURIComponent(replayStatus)}` : '';
+    return this.request(`/notifications/dead-letters${qs}`);
+  }
+
+  async replayDeadLetter(id, notes = '') {
+    const qs = notes ? `?notes=${encodeURIComponent(notes)}` : '';
+    return this.request(`/notifications/dead-letters/${id}/replay${qs}`, { method: 'POST' });
+  }
+
+  async getNotificationTemplates() {
+    return this.request('/notifications/admin/templates');
+  }
+
+  async createNotificationTemplate(payload) {
+    return this.request('/notifications/admin/templates', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async publishNotificationTemplate(id) {
+    return this.request(`/notifications/admin/templates/${id}/publish`, { method: 'POST' });
+  }
+
+  async restoreNotificationTemplate(id) {
+    return this.request(`/notifications/admin/templates/${id}/restore`, { method: 'POST' });
+  }
+
+  async previewNotificationTemplate(payload) {
+    return this.request('/notifications/admin/templates/preview', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async getEscalationPolicies() {
+    return this.request('/notifications/admin/escalation-policies');
+  }
+
+  async updateEscalationPolicy(id, payload) {
+    return this.request(`/notifications/admin/escalation-policies/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+
+  async previewBroadcastAudience(payload) {
+    return this.request('/notifications/admin/broadcast/preview', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  async sendAdminBroadcast(payload) {
+    return this.request('/notifications/admin/broadcast', { method: 'POST', body: JSON.stringify(payload) });
   }
 
   // ==========================================================================

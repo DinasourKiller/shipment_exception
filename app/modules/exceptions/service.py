@@ -7,7 +7,7 @@ exception lifecycle state transitions, and upstream Mendix synchronization.
 import math
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
@@ -277,6 +277,11 @@ class ExceptionService:
                 )
                 return await self.repository.get_by_id(existing_exc.id)
 
+        now_ts = datetime.now(timezone.utc)
+        sla_rule, sla_snap = await self._resolve_carrier_sla_rule(shipment, request.severity.value)
+        if sla_snap:
+            meta_in["sla_rule_snapshot"] = sla_snap
+
         sla_deadline = request.sla_breach_at
         if not sla_deadline:
             sla_hours = DEFAULT_SLA_HOURS.get(request.severity.value, 12)
@@ -288,9 +293,11 @@ class ExceptionService:
                     sla_hours = int(rules[sla_key])
             except Exception:
                 pass
-            sla_deadline = datetime.now(timezone.utc) + timedelta(hours=sla_hours)
+            if sla_snap and sla_snap.get("delivery_deadline_hours") and request.severity.value == "LOW":
+                sla_hours = min(sla_hours, max(1, int(round(float(sla_snap["delivery_deadline_hours"])))))
+            sla_deadline = now_ts + timedelta(hours=sla_hours)
 
-        now_ts = datetime.now(timezone.utc)
+        est_resolve_at = now_ts + timedelta(hours=DEFAULT_SLA_HOURS.get(request.severity.value, 12))
         exception = ShipmentException(
             id=uuid.uuid4(),
             shipment_id=request.shipment_id,
@@ -302,6 +309,10 @@ class ExceptionService:
             assigned_to_user_id=None,
             sla_breach_at=sla_deadline,
             is_sla_breached=False,
+            linked_sla_rule_id=sla_rule.id if sla_rule else None,
+            estimated_resolve_at=est_resolve_at,
+            resolution_sla_status="ON_TRACK",
+            assessed_penalty_currency=(sla_snap.get("contractual_currency") if sla_snap else "USD") or "USD",
             metadata_payload=meta_in,
             correlation_id=str(corr_id) if corr_id else None,
             occurrence_count=1,
@@ -310,6 +321,15 @@ class ExceptionService:
         )
 
         await self.repository.create(exception)
+        if sla_snap:
+            await self.repository.add_audit_log(
+                exception_id=exception.id,
+                action="SLA_RULE_BOUND",
+                actor_id=actor_id,
+                carrier_code=shipment.carrier_code if shipment else None,
+                new_state=sla_snap,
+                comment=f"Bound carrier SLA rule {sla_snap.get('rule_code')} (grace {sla_snap.get('grace_period_minutes')}m, penalty {sla_snap.get('contractual_currency')} {sla_snap.get('delay_penalty_per_hour')}/hr).",
+            )
 
         await self.repository.add_audit_log(
             exception_id=exception.id,
@@ -369,31 +389,42 @@ class ExceptionService:
         except Exception as b_err:
             logger.debug("Real-time broadcast skipped: %s", b_err)
 
-        # Trigger automated action-based email notification
-        try:
-            from app.modules.notifications.email_service import EmailService
-            email_svc = EmailService(self.session)
-            action_code = "EXCEPTION_CRITICAL" if exception.severity == "CRITICAL" else "EXCEPTION_HIGH" if exception.severity == "HIGH" else None
-            if action_code:
-                carrier_name = shipment.carrier.name if shipment and hasattr(shipment, "carrier") and shipment.carrier else "Assigned Freight Carrier"
-                carrier_email = getattr(shipment.carrier, "contact_email", None) if shipment and hasattr(shipment, "carrier") and shipment.carrier else None
-                ref_num = getattr(shipment, "reference_number", None) or getattr(shipment, "tracking_number", None) or str(shipment.id)[:8]
-                origin_dest = f"{getattr(shipment, 'origin', 'Corridor')} -> {getattr(shipment, 'destination', 'Hub')}"
-                await email_svc.dispatch_action_email(
-                    action_event=action_code,
-                    context={
-                        "shipmentId": ref_num,
-                        "carrierName": carrier_name,
-                        "carrier_email": carrier_email,
-                        "exceptionTitle": exception.title,
-                        "severity": exception.severity,
-                        "financialImpact": "$125,000.00 (Estimated Exposure)" if exception.severity == "CRITICAL" else "$15,000.00",
-                        "corridor": origin_dest,
-                        "actionUrl": "http://localhost:3000",
-                    }
-                )
-        except Exception as email_err:
-            logger.debug("Action email dispatch skipped: %s", email_err)
+        # Enqueue transactional outbox event (no external I/O inside DB transaction)
+        from app.core.domain_events import DomainEvent
+        from app.modules.notifications.outbox import enqueue_domain_event
+
+        carrier_email = (
+            getattr(shipment.carrier, "contact_email", None)
+            if shipment and hasattr(shipment, "carrier") and shipment.carrier
+            else None
+        )
+        await enqueue_domain_event(
+            self.session,
+            DomainEvent(
+                event_type="EXCEPTION_CREATED",
+                source_module="exceptions",
+                aggregate_type="EXCEPTION",
+                aggregate_id=exception.id,
+                actor_id=actor_id,
+                payload={
+                    "exception_id": str(exception.id),
+                    "shipment_id": str(exception.shipment_id),
+                    "tracking_number": getattr(shipment, "tracking_number", None) if shipment else None,
+                    "reference_number": getattr(shipment, "external_reference", None) if shipment else None,
+                    "exception_type": exception.exception_type,
+                    "severity": exception.severity,
+                    "title": exception.title,
+                    "description": exception.description,
+                    "carrier_email": carrier_email,
+                    "customer_email": getattr(shipment, "customer_email", None) if shipment else None,
+                },
+            ),
+        )
+
+        # Schedule deterministic Response & Resolution SLA reminders in same transaction
+        from app.modules.notifications.sla_engine import SLANotificationEngine
+
+        await SLANotificationEngine(self.session).schedule_exception_reminders(exception, shipment)
 
         # Reload with all relationship data
         return await self.repository.get_by_id(exception.id)
@@ -525,7 +556,48 @@ class ExceptionService:
             comment=request.comment or "Exception reassigned",
         )
 
+        await self._emit_exception_event(exception, "EXCEPTION_ASSIGNED", actor_id=actor_id)
         return await self.repository.get_by_id(exception.id)
+
+    async def _emit_exception_event(
+        self,
+        exception: ShipmentException,
+        event_type: str,
+        actor_id: Optional[uuid.UUID] = None,
+        extra: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        from app.core.domain_events import DomainEvent
+        from app.modules.notifications.outbox import enqueue_domain_event
+
+        shp = getattr(exception, "shipment", None)
+        carrier_obj = getattr(shp, "carrier", None) if shp else None
+        payload: Dict[str, Any] = {
+            "exception_id": str(exception.id),
+            "shipment_id": str(exception.shipment_id),
+            "tracking_number": getattr(shp, "tracking_number", None) if shp else None,
+            "reference_number": getattr(shp, "external_reference", None) if shp else None,
+            "carrier_code": getattr(shp, "carrier_code", None) if shp else None,
+            "carrier_email": getattr(carrier_obj, "contact_email", None) if carrier_obj else None,
+            "customer_email": getattr(shp, "customer_email", None) if shp else None,
+            "assigned_to_user_id": str(exception.assigned_to_user_id) if exception.assigned_to_user_id else None,
+            "exception_type": exception.exception_type,
+            "severity": exception.severity,
+            "title": exception.title,
+            "description": exception.description,
+        }
+        if extra:
+            payload.update(extra)
+        await enqueue_domain_event(
+            self.session,
+            DomainEvent(
+                event_type=event_type,
+                source_module="exceptions",
+                aggregate_type="EXCEPTION",
+                aggregate_id=exception.id,
+                actor_id=actor_id,
+                payload=payload,
+            ),
+        )
 
     async def escalate_exception(
         self,
@@ -583,6 +655,19 @@ class ExceptionService:
             logger.debug("System audit recording skipped: %s", audit_err)
 
         await self._dispatch_upstream_notification(exception.shipment, exception)
+        await self._emit_exception_event(
+            exception,
+            "EXCEPTION_ESCALATED",
+            actor_id=actor_id,
+            extra={"old_severity": old_severity, "new_severity": new_severity, "reason": request.reason},
+        )
+        if old_severity != new_severity:
+            await self._emit_exception_event(
+                exception,
+                "EXCEPTION_SEVERITY_CHANGED",
+                actor_id=actor_id,
+                extra={"old_severity": old_severity, "new_severity": new_severity},
+            )
 
         # Broadcast real-time exception escalation to WebSocket subscribers
         try:
@@ -631,6 +716,7 @@ class ExceptionService:
         exception.resolved_by_name = actor_name
         exception.resolved_by_role = actor_role
         exception.resolved_at = now
+        await self.evaluate_resolution_sla(exception, now, actor_id=actor_id, actor_name=actor_name, actor_role=actor_role)
 
         await self.repository.update(exception)
 
@@ -670,6 +756,15 @@ class ExceptionService:
             logger.debug("System audit recording skipped: %s", audit_err)
 
         await self._dispatch_upstream_notification(exception.shipment, exception)
+        await self._emit_exception_event(
+            exception,
+            "EXCEPTION_RESOLVED",
+            actor_id=actor_id,
+            extra={"resolution_summary": request.resolution_notes},
+        )
+        from app.modules.notifications.sla_engine import SLANotificationEngine
+
+        await SLANotificationEngine(self.session).mark_sla_completed(exception, actor_id=actor_id)
 
         # Broadcast real-time exception resolution to WebSocket subscribers
         try:
@@ -943,7 +1038,9 @@ class ExceptionService:
                     drv = (await self.session.execute(select(FleetResource).where(FleetResource.id == uuid.UUID(str(drv_id))))).scalar_one_or_none()
                     if drv:
                         driver_name = drv.model or driver_name
-                        if drv.plate_number and "@" in drv.plate_number:
+                        if drv.capacity and "@" in drv.capacity:
+                            driver_email = drv.capacity.strip().lower()
+                        elif drv.plate_number and "@" in drv.plate_number:
                             driver_email = drv.plate_number.strip().lower()
                 except Exception:
                     pass
@@ -1027,6 +1124,7 @@ class ExceptionService:
         exception.resolved_by_name = actor_name
         exception.resolved_by_role = actor_role
         exception.resolution_notes = final_solution
+        await self.evaluate_resolution_sla(exception, now, actor_id=actor_id, actor_name=actor_name, actor_role=actor_role)
         await self.repository.update(exception)
 
         await self.repository.add_audit_log(
@@ -1104,6 +1202,10 @@ class ExceptionService:
 
         exception.status = ExceptionStatus.CLOSED.value
         exception.closed_at = now
+        if not exception.resolved_at:
+            exception.resolved_at = now
+        if not exception.resolution_sla_status or exception.resolution_sla_status in ("ON_TRACK", "EXCEEDED_ESTIMATE"):
+            await self.evaluate_resolution_sla(exception, exception.resolved_at, actor_id=actor_id, actor_name=actor_name, actor_role=actor_role)
         if request.resolution_notes:
             exception.resolution_notes = (
                 f"{exception.resolution_notes or ''}\nClosing Note: {request.resolution_notes}".strip()
@@ -1123,7 +1225,252 @@ class ExceptionService:
             comment=request.resolution_notes or "Exception closed permanently",
         )
 
+        from app.modules.notifications.sla_engine import SLANotificationEngine
+
+        await SLANotificationEngine(self.session).mark_sla_completed(exception, actor_id=actor_id)
+
         return await self.repository.get_by_id(exception.id)
+
+    async def _resolve_carrier_sla_rule(
+        self,
+        shipment: Optional[Shipment],
+        severity: str,
+    ) -> Tuple[Optional[Any], Optional[Dict[str, Any]]]:
+        """Resolve the active APPROVED SLARule for the shipment's carrier and severity."""
+        if not shipment:
+            return None, None
+        try:
+            from sqlalchemy import or_
+            from app.modules.sla.models import SLARule
+
+            c_code = (getattr(shipment, "carrier_code", None) or "").strip()
+            c_name = (getattr(shipment, "carrier_name", None) or "").strip()
+            if not c_code and not c_name:
+                return None, None
+
+            conds = []
+            if c_code:
+                conds.append(SLARule.carrier_code == c_code)
+            if c_name:
+                conds.append(SLARule.carrier_name.ilike(c_name))
+
+            rows = (
+                await self.session.execute(
+                    select(SLARule).where(
+                        SLARule.is_active.is_(True),
+                        SLARule.approval_status == "APPROVED",
+                        or_(*conds),
+                    )
+                )
+            ).scalars().all()
+            if not rows:
+                return None, None
+
+            sev_u = (severity or "MEDIUM").upper()
+            matched = next((r for r in rows if (r.priority or "").upper() == sev_u), None) or rows[0]
+            snap = {
+                "rule_id": str(matched.id),
+                "rule_code": matched.rule_code,
+                "name": matched.name,
+                "priority": matched.priority,
+                "delivery_deadline_hours": float(matched.delivery_deadline_hours),
+                "grace_period_minutes": int(matched.grace_period_minutes),
+                "delay_penalty_per_hour": float(matched.delay_penalty_per_hour),
+                "max_penalty_cap": float(matched.max_penalty_cap),
+                "target_compliance_pct": float(matched.target_compliance_pct),
+                "contractual_currency": matched.contractual_currency or "USD",
+            }
+            return matched, snap
+        except Exception as exc:
+            logger.debug("SLARule lookup skipped: %s", exc)
+            return None, None
+
+    async def recalculate_shipment_eta(
+        self,
+        shipment: Optional[Shipment],
+        delay_hours: float,
+        reason: str,
+        trigger_exception: Optional[ShipmentException] = None,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+    ) -> Optional[datetime]:
+        """Preserve original_estimated_delivery, compute revised_eta, check SLA impact, and append immutable ETA history."""
+        if not shipment:
+            return None
+        now = datetime.now(timezone.utc)
+        if not getattr(shipment, "original_estimated_delivery", None):
+            shipment.original_estimated_delivery = shipment.estimated_delivery
+
+        orig_eta = shipment.original_estimated_delivery or shipment.estimated_delivery
+        if orig_eta.tzinfo is None:
+            orig_eta = orig_eta.replace(tzinfo=timezone.utc)
+
+        prev_eta = shipment.revised_eta or shipment.estimated_delivery
+        if prev_eta and prev_eta.tzinfo is None:
+            prev_eta = prev_eta.replace(tzinfo=timezone.utc)
+
+        base_eta = max(now, orig_eta)
+        new_eta = base_eta + timedelta(hours=max(0.0, float(delay_hours or 0.0)))
+        total_delay = round(max(0.0, (new_eta - orig_eta).total_seconds() / 3600), 2)
+        delta_hrs = round((new_eta - prev_eta).total_seconds() / 3600, 2) if prev_eta else total_delay
+
+        shipment.revised_eta = new_eta
+        shipment.total_delay_hours = total_delay
+
+        meta = dict(getattr(shipment, "raw_metadata", None) or {})
+        eta_hist = list(meta.get("eta_history") or [])
+        eta_hist.append(
+            {
+                "timestamp": now.isoformat(),
+                "previous_eta": prev_eta.isoformat() if prev_eta else None,
+                "new_eta": new_eta.isoformat(),
+                "original_eta": orig_eta.isoformat(),
+                "delay_delta_hours": delta_hrs,
+                "total_delay_hours": total_delay,
+                "reason": reason,
+                "exception_id": str(trigger_exception.id) if trigger_exception else None,
+                "actor": actor_name or "Control Tower System",
+            }
+        )
+        meta["eta_history"] = eta_hist[-50:]
+        shipment.raw_metadata = meta
+
+        if trigger_exception is not None:
+            exc_meta = dict(trigger_exception.metadata_payload or {})
+            sla_snap = exc_meta.get("sla_rule_snapshot") or {}
+            grace_mins = int(sla_snap.get("grace_period_minutes") or 30)
+            pen_hr = float(sla_snap.get("delay_penalty_per_hour") or 500.0)
+            pen_cap = float(sla_snap.get("max_penalty_cap") or 10000.0)
+            currency = sla_snap.get("contractual_currency") or "USD"
+
+            sla_delivery_cutoff = orig_eta + timedelta(minutes=grace_mins)
+            sla_impacted = new_eta > sla_delivery_cutoff
+            exceeded_hrs = round(max(0.0, (new_eta - sla_delivery_cutoff).total_seconds() / 3600), 2) if sla_impacted else 0.0
+            proj_penalty = min(pen_cap, round(exceeded_hrs * pen_hr, 2)) if sla_impacted else 0.0
+
+            exc_meta["sla_eta_impact"] = {
+                "sla_impacted": sla_impacted,
+                "original_eta": orig_eta.isoformat(),
+                "revised_eta": new_eta.isoformat(),
+                "grace_period_minutes": grace_mins,
+                "exceeded_delivery_hours": exceeded_hrs,
+                "projected_penalty": proj_penalty,
+                "currency": currency,
+            }
+            trigger_exception.metadata_payload = exc_meta
+
+            await self.repository.add_audit_log(
+                exception_id=trigger_exception.id,
+                action="ETA_RECALCULATED",
+                actor_id=actor_id,
+                actor_name=actor_name,
+                carrier_code=shipment.carrier_code,
+                previous_state={"revised_eta": prev_eta.isoformat() if prev_eta else None},
+                new_state={
+                    "original_eta": orig_eta.isoformat(),
+                    "revised_eta": new_eta.isoformat(),
+                    "total_delay_hours": total_delay,
+                    "sla_impacted": sla_impacted,
+                    "projected_penalty": proj_penalty,
+                    "currency": currency,
+                },
+                comment=f"Shipment ETA recalculated to {new_eta.isoformat()} (+{total_delay}h vs original). SLA window {'IMPACTED' if sla_impacted else 'INTACT'}.",
+            )
+            eta_delta_mins = round((new_eta - prev_eta).total_seconds() / 60.0, 2) if prev_eta else round(delta_hrs * 60.0, 2)
+            await self._emit_exception_event(
+                trigger_exception,
+                "CONFIRMED_ETA_UPDATED",
+                actor_id=actor_id,
+                extra={
+                    "revised_eta": new_eta.isoformat(),
+                    "eta_delta_minutes": eta_delta_mins,
+                    "reason": reason,
+                },
+            )
+
+        return new_eta
+
+    async def evaluate_resolution_sla(
+        self,
+        exception: ShipmentException,
+        resolved_at: datetime,
+        actor_id: Optional[uuid.UUID] = None,
+        actor_name: Optional[str] = None,
+        actor_role: Optional[str] = None,
+    ) -> None:
+        """Compute actual_recovery_hours, variance vs estimated_resolve_at, and contractual SLA breach/penalty."""
+        created_at = exception.created_at or resolved_at
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        if resolved_at.tzinfo is None:
+            resolved_at = resolved_at.replace(tzinfo=timezone.utc)
+
+        actual_hrs = round(max(0.0, (resolved_at - created_at).total_seconds() / 3600), 2)
+        exception.actual_recovery_hours = actual_hrs
+
+        meta = dict(exception.metadata_payload or {})
+        sla_snap = meta.get("sla_rule_snapshot") or {}
+        grace_mins = int(sla_snap.get("grace_period_minutes") or 30)
+        pen_hr = float(sla_snap.get("delay_penalty_per_hour") or 500.0)
+        pen_cap = float(sla_snap.get("max_penalty_cap") or 10000.0)
+        currency = sla_snap.get("contractual_currency") or exception.assessed_penalty_currency or "USD"
+
+        est_at = exception.estimated_resolve_at
+        if est_at and est_at.tzinfo is None:
+            est_at = est_at.replace(tzinfo=timezone.utc)
+
+        sla_at = exception.sla_breach_at
+        if sla_at and sla_at.tzinfo is None:
+            sla_at = sla_at.replace(tzinfo=timezone.utc)
+
+        if est_at:
+            est_hrs = round(max(0.0, (est_at - created_at).total_seconds() / 3600), 2)
+        else:
+            est_hrs = float((exception.ai_analysis_report or {}).get("estimated_recovery_hours") or DEFAULT_SLA_HOURS.get(exception.severity, 12))
+            est_at = created_at + timedelta(hours=est_hrs)
+            exception.estimated_resolve_at = est_at
+
+        variance_hrs = round(actual_hrs - est_hrs, 2)
+        exception.sla_variance_hours = variance_hrs
+
+        if resolved_at <= est_at - timedelta(minutes=15):
+            outcome = "RESOLVED_EARLY"
+        elif resolved_at <= est_at:
+            outcome = "RESOLVED_ON_TIME"
+        elif sla_at and resolved_at <= sla_at + timedelta(minutes=grace_mins):
+            outcome = "RESOLVED_WITHIN_GRACE"
+        elif sla_at and resolved_at > sla_at + timedelta(minutes=grace_mins):
+            outcome = "SLA_BREACHED"
+            exception.is_sla_breached = True
+            exceeded_hrs = max(0.0, (resolved_at - (sla_at + timedelta(minutes=grace_mins))).total_seconds() / 3600)
+            exception.assessed_penalty_amount = min(pen_cap, round(max(0.25, exceeded_hrs) * pen_hr, 2))
+            exception.assessed_penalty_currency = currency
+        else:
+            outcome = "EXCEEDED_ESTIMATE"
+
+        exception.resolution_sla_status = outcome
+        if outcome != "SLA_BREACHED":
+            exception.assessed_penalty_amount = float(exception.assessed_penalty_amount or 0.0)
+            exception.assessed_penalty_currency = currency
+
+        await self.repository.add_audit_log(
+            exception_id=exception.id,
+            action="SLA_RESOLUTION_EVALUATED",
+            actor_id=actor_id,
+            actor_name=actor_name,
+            actor_role=actor_role,
+            carrier_code=exception.shipment.carrier_code if exception.shipment else None,
+            new_state={
+                "resolution_sla_status": outcome,
+                "actual_recovery_hours": actual_hrs,
+                "estimated_recovery_hours": est_hrs,
+                "sla_variance_hours": variance_hrs,
+                "is_sla_breached": exception.is_sla_breached,
+                "assessed_penalty_amount": exception.assessed_penalty_amount,
+                "assessed_penalty_currency": currency,
+            },
+            comment=f"Resolution SLA evaluated: {outcome} (actual {actual_hrs}h vs est {est_hrs}h, variance {variance_hrs:+.2f}h).",
+        )
 
     async def acknowledge_exception(
         self,
@@ -1156,6 +1503,11 @@ class ExceptionService:
             previous_state={"status": old_status},
             new_state={"status": exception.status, "acknowledged_at": now.isoformat()},
             comment=remarks or "Exception acknowledged by Control Tower.",
+        )
+        from app.modules.notifications.sla_engine import SLANotificationEngine
+
+        await SLANotificationEngine(self.session).cancel_reminders_for_exception(
+            exception.id, reason="Exception acknowledged", sla_type="RESPONSE"
         )
         return await self.repository.get_by_id(exception.id)
 
@@ -1210,6 +1562,19 @@ class ExceptionService:
                 "previous_analyses_count": len(prev_analyses),
             },
             comment=f"Reopened with expectation: {expectation}",
+        )
+        await self._emit_exception_event(
+            exception,
+            "EXCEPTION_REOPENED",
+            actor_id=actor_id,
+            extra={"reopen_reason": expectation},
+        )
+        from app.modules.notifications.sla_engine import SLANotificationEngine
+
+        await SLANotificationEngine(self.session).schedule_exception_reminders(
+            exception,
+            getattr(exception, "shipment", None),
+            reschedule_tag=f"reopen-{int(datetime.now(timezone.utc).timestamp())}",
         )
         return await self.repository.get_by_id(exception.id)
 

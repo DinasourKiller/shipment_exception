@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -169,6 +170,36 @@ class ShipmentException(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
         index=True,
         comment="Flag indicating if SLA deadline was violated",
+    )
+    linked_sla_rule_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+    )
+    estimated_resolve_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    actual_recovery_hours: Mapped[Optional[float]] = mapped_column(
+        Float,
+        nullable=True,
+    )
+    resolution_sla_status: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+    sla_variance_hours: Mapped[Optional[float]] = mapped_column(
+        Float,
+        nullable=True,
+    )
+    assessed_penalty_amount: Mapped[float] = mapped_column(
+        Float,
+        default=0.0,
+        nullable=False,
+    )
+    assessed_penalty_currency: Mapped[str] = mapped_column(
+        String(10),
+        default="USD",
+        nullable=False,
     )
     metadata_payload: Mapped[Dict[str, Any]] = mapped_column(
         JSONB,

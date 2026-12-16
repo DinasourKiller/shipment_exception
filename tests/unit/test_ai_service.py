@@ -364,3 +364,61 @@ async def test_exception_not_found(mock_db_session, mock_ollama_client):
     service = AIService(db=mock_db_session, ollama_client=mock_ollama_client)
     with pytest.raises(EntityNotFoundException):
         await service.analyze_root_cause(uuid.uuid4())
+
+
+@pytest.mark.asyncio
+async def test_recommend_recovery_blocks_air_expedite_for_ground_only_carrier(mock_db_session, mock_ollama_client):
+    exc = _create_mock_exception(exc_type=ExceptionType.WEATHER_DISRUPTION.value, is_temp=False)
+    exc.shipment.transport_mode = "ROAD"
+    carrier_row = MagicMock()
+    carrier_row.category = "Ground"
+
+    mock_db_result = MagicMock()
+    mock_db_result.scalar_one_or_none.side_effect = [exc, None]
+    mock_db_result.scalars.return_value.first.return_value = carrier_row
+    mock_db_session.execute.return_value = mock_db_result
+
+    # Even if LLM suggests AIR_EXPEDITE, backend must reject it for Ground-only carriers
+    mock_ollama_client.generate.return_value = json.dumps({
+        "recommended_strategy": "AIR_EXPEDITE",
+        "suggested_action_type": "Air Freight",
+        "rationale": "Expedite by air",
+        "estimated_cost_usd": 1500.0,
+        "estimated_turnaround_hours": 2.0,
+        "risk_tradeoffs": [],
+        "confidence_score": 0.9,
+    })
+
+    service = AIService(db=mock_db_session, ollama_client=mock_ollama_client)
+    res = await service.recommend_recovery(exc.id)
+
+    assert res.recommended_strategy != RecoveryStrategy.AIR_EXPEDITE
+    assert res.recommended_strategy == RecoveryStrategy.WAREHOUSE_HOLD
+
+
+@pytest.mark.asyncio
+async def test_recommend_recovery_allows_air_expedite_for_air_carrier(mock_db_session, mock_ollama_client):
+    exc = _create_mock_exception(exc_type=ExceptionType.WEATHER_DISRUPTION.value, is_temp=False)
+    exc.shipment.transport_mode = "ROAD"
+    carrier_row = MagicMock()
+    carrier_row.category = "Ground, Air"
+
+    mock_db_result = MagicMock()
+    mock_db_result.scalar_one_or_none.side_effect = [exc, None]
+    mock_db_result.scalars.return_value.first.return_value = carrier_row
+    mock_db_session.execute.return_value = mock_db_result
+
+    mock_ollama_client.generate.return_value = json.dumps({
+        "recommended_strategy": "AIR_EXPEDITE",
+        "suggested_action_type": "Air Freight",
+        "rationale": "Expedite by air",
+        "estimated_cost_usd": 1500.0,
+        "estimated_turnaround_hours": 2.0,
+        "risk_tradeoffs": [],
+        "confidence_score": 0.9,
+    })
+
+    service = AIService(db=mock_db_session, ollama_client=mock_ollama_client)
+    res = await service.recommend_recovery(exc.id)
+
+    assert res.recommended_strategy == RecoveryStrategy.AIR_EXPEDITE

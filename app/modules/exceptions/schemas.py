@@ -158,6 +158,13 @@ class ExceptionResponse(BaseModel):
     assigned_to: Optional[UserSummarySchema] = None
     sla_breach_at: Optional[datetime] = None
     is_sla_breached: bool = False
+    linked_sla_rule_id: Optional[uuid.UUID] = None
+    estimated_resolve_at: Optional[datetime] = None
+    actual_recovery_hours: Optional[float] = None
+    resolution_sla_status: Optional[str] = None
+    sla_variance_hours: Optional[float] = None
+    assessed_penalty_amount: float = 0.0
+    assessed_penalty_currency: str = "USD"
     metadata_payload: Dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime

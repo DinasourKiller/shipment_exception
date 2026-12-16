@@ -14,6 +14,7 @@ import {
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import DesignSelectorModal from '../common/DesignSelectorModal';
 
 export default function Header({ currentView, onNavigate }) {
@@ -31,57 +32,20 @@ export default function Header({ currentView, onNavigate }) {
   const searchContainerRef = useRef(null);
   const notificationContainerRef = useRef(null);
 
-  const [notificationItems, setNotificationItems] = useState([]);
+  const {
+    notifications: notificationItems,
+    unreadCount,
+    loading: notificationsLoading,
+    markAsRead,
+    markAllAsRead,
+  } = useNotifications();
 
-  const unreadCount = notificationItems.filter((n) => !n.read).length;
-
-  // Load live notifications dynamically from backend
-  useEffect(() => {
-    async function loadNotifications() {
-      try {
-        const res = await api.getNotifications();
-        if (res.ok && res.data) {
-          const payload = res.data?.data || res.data;
-          const items = Array.isArray(payload) ? payload : payload?.items || [];
-          if (items.length > 0) {
-            setNotificationItems(
-              items.map((n) => ({
-                id: n.id,
-                type: (n.severity || n.type || 'info').toLowerCase(),
-                title: n.title || 'System Notification',
-                time: n.created_at ? new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent',
-                desc: n.message || n.desc || 'Operational event recorded in database.',
-                read: !!n.read,
-                route: n.action_route || 'exceptions',
-              }))
-            );
-          }
-        }
-      } catch (err) {
-        console.warn('Error loading notifications:', err);
-      }
-    }
-    loadNotifications();
-  }, []);
-
-  // Monitor WebSocket status
+  // Monitor WebSocket status for live telemetry stream
   useEffect(() => {
     api.connectWebSocket(
       (msg) => {
         if (msg && msg.type === 'ALERT') {
           showToast(`Live Alert: ${msg.message || 'Exception detected'}`, 'warning');
-          setNotificationItems((prev) => [
-            {
-              id: Date.now(),
-              type: 'critical',
-              title: 'Live Telemetry Alert',
-              time: 'Just now',
-              desc: msg.message || 'Threshold breached on monitored consignment',
-              read: false,
-              route: 'investigation',
-            },
-            ...prev,
-          ]);
         }
       },
       (status) => {
@@ -527,7 +491,16 @@ export default function Header({ currentView, onNavigate }) {
                   <span style={{ fontSize: 10, color: '#64748B', fontWeight: 600 }}>{unreadCount} unread</span>
                   {unreadCount > 0 && (
                     <button
-                      onClick={() => setNotificationItems((prev) => prev.map((item) => ({ ...item, read: true })))}
+                      onClick={async () => {
+                        try {
+                          const res = await markAllAsRead();
+                          if (!res.ok) {
+                            showToast(res.error || 'Could not mark notifications as read.', 'error');
+                          }
+                        } catch (err) {
+                          showToast('Failed to update notification read status.', 'error');
+                        }
+                      }}
                       style={{
                         background: 'none',
                         border: 'none',
@@ -545,7 +518,11 @@ export default function Header({ currentView, onNavigate }) {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
-                {notificationItems.length === 0 ? (
+                {notificationsLoading && notificationItems.length === 0 ? (
+                  <div style={{ padding: '24px 12px', textAlign: 'center', color: '#94A3B8', fontSize: 12 }}>
+                    Loading notifications...
+                  </div>
+                ) : notificationItems.length === 0 ? (
                   <div style={{ padding: '24px 12px', textAlign: 'center', color: '#94A3B8', fontSize: 12 }}>
                     No unread notifications in database.
                   </div>
@@ -553,8 +530,17 @@ export default function Header({ currentView, onNavigate }) {
                   notificationItems.map((n) => (
                     <div
                       key={n.id}
-                      onClick={() => {
-                        setNotificationItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+                      onClick={async () => {
+                        if (!n.read) {
+                          try {
+                            const res = await markAsRead(n.id);
+                            if (!res.ok) {
+                              showToast(res.error || 'Could not mark notification as read.', 'error');
+                            }
+                          } catch (err) {
+                            showToast('Failed to mark notification as read.', 'error');
+                          }
+                        }
                         if (n.route) {
                           onNavigate(n.route);
                           setNotificationsOpen(false);
@@ -585,26 +571,45 @@ export default function Header({ currentView, onNavigate }) {
                 )}
               </div>
 
-              {/* Footer link to Notification Templates / Settings */}
-              <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #F1F5F9', textAlign: 'center' }}>
+              <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
                 <button
                   onClick={() => {
-                    onNavigate('notifications_config');
+                    onNavigate('notification_centre');
                     setNotificationsOpen(false);
                   }}
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: '#0F172A',
-                    fontSize: 11,
+                    color: '#2563EB',
+                    fontSize: 11.5,
                     fontWeight: 700,
                     cursor: 'pointer',
                     padding: '4px 8px',
                     borderRadius: 4,
                   }}
                 >
-                  Configure Notification Templates & Rules →
+                  Open Notification Centre →
                 </button>
+                {(user?.role === 'System Administrator' || user?.roles?.includes('System Administrator')) && (
+                  <button
+                    onClick={() => {
+                      onNavigate('notifications_config');
+                      setNotificationsOpen(false);
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#0F172A',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      padding: '4px 8px',
+                      borderRadius: 4,
+                    }}
+                  >
+                    Configure Notification Templates & Rules →
+                  </button>
+                )}
               </div>
             </div>
           )}

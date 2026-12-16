@@ -13,11 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import EntityNotFoundException, ValidationException
 from app.core.logging import get_logger
 from app.modules.notifications.models import (
+    DeliveryLifecycleStatus,
     Notification,
     NotificationChannel,
+    NotificationDelivery,
+    NotificationDeliveryAttempt,
     NotificationPreference,
     NotificationPriority,
+    NotificationRecipient,
     NotificationStatus,
+    RecipientReadState,
 )
 from app.modules.notifications.repository import NotificationRepository
 from app.modules.notifications.schemas import (
@@ -39,14 +44,26 @@ class NotificationService:
         self.repository = NotificationRepository(session)
 
     async def send_notification(self, request: NotificationCreateRequest) -> Notification:
-        """Dispatches an operational notification checking recipient preferences."""
-        # Preference check if user is targeted directly
+        """Dispatches an operational notification enforcing recipient channel and priority preferences."""
+        suppressed_reason: Optional[str] = None
         if request.recipient_id:
             pref = await self.repository.get_or_create_preference(request.recipient_id)
-            if request.channel == NotificationChannel.IN_APP and not pref.in_app_enabled:
-                logger.debug("In-app notifications disabled for user %s; skipping", request.recipient_id)
-            if request.channel == NotificationChannel.EMAIL and not pref.email_enabled:
-                logger.debug("Email notifications disabled for user %s; skipping", request.recipient_id)
+            prio_rank = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "URGENT": 4}
+            req_rank = prio_rank.get(request.priority.value, 2)
+            min_rank = prio_rank.get(str(pref.min_priority or "LOW").upper(), 1)
+
+            if req_rank < min_rank:
+                suppressed_reason = f"Below user minimum priority ({pref.min_priority})"
+            elif request.channel == NotificationChannel.IN_APP and not pref.in_app_enabled:
+                suppressed_reason = "In-app notifications disabled by user preference"
+            elif request.channel == NotificationChannel.EMAIL and not pref.email_enabled:
+                suppressed_reason = "Email notifications disabled by user preference"
+            elif request.channel == NotificationChannel.WEBHOOK and not pref.webhook_enabled:
+                suppressed_reason = "Webhook notifications disabled by user preference"
+
+        meta = dict(request.metadata_payload or {})
+        if suppressed_reason:
+            meta["suppressed_by_preference"] = suppressed_reason
 
         notification = Notification(
             id=uuid.uuid4(),
@@ -56,21 +73,158 @@ class NotificationService:
             priority=request.priority.value,
             title=request.title.strip(),
             message=request.message.strip(),
-            status=NotificationStatus.SENT.value,
+            status=NotificationStatus.FAILED.value if suppressed_reason else NotificationStatus.SENT.value,
             entity_type=request.entity_type,
             entity_id=request.entity_id,
-            metadata_payload=request.metadata_payload,
+            source_event_ref=request.source_event_ref,
+            category=request.category,
+            action_url=request.action_url,
+            action_required=request.action_required,
+            expires_at=request.expires_at,
+            metadata_payload=meta,
             sent_at=datetime.now(timezone.utc),
         )
 
         saved = await self.repository.create(notification)
+
+        rec_row: Optional[NotificationRecipient] = None
+        if request.recipient_id:
+            rec_row = NotificationRecipient(
+                id=uuid.uuid4(),
+                notification_id=saved.id,
+                recipient_user_id=request.recipient_id,
+                audience_type="DIRECT",
+                read_state=RecipientReadState.UNREAD.value,
+            )
+            self.session.add(rec_row)
+            await self.session.flush()
+
+        if rec_row or request.recipient_email:
+            deliv_status = (
+                DeliveryLifecycleStatus.SUPPRESSED.value
+                if suppressed_reason
+                else (
+                    DeliveryLifecycleStatus.DELIVERED.value
+                    if request.channel == NotificationChannel.IN_APP
+                    else DeliveryLifecycleStatus.QUEUED.value
+                )
+            )
+            delivery = NotificationDelivery(
+                id=uuid.uuid4(),
+                notification_id=saved.id,
+                notification_recipient_id=rec_row.id if rec_row else None,
+                external_destination=request.recipient_email,
+                channel=request.channel.value,
+                provider="IN_APP" if request.channel == NotificationChannel.IN_APP else request.channel.value,
+                delivery_status=deliv_status,
+                attempt_count=1 if request.channel == NotificationChannel.IN_APP else 0,
+                accepted_at=datetime.now(timezone.utc) if not suppressed_reason else None,
+                delivered_at=datetime.now(timezone.utc) if (not suppressed_reason and request.channel == NotificationChannel.IN_APP) else None,
+                failure_reason=suppressed_reason,
+            )
+            self.session.add(delivery)
+            await self.session.flush()
+
         logger.info(
             "Dispatched notification %s: [%s] '%s' -> %s",
             saved.id,
             saved.priority,
             saved.title,
-            saved.recipient_id or "BROADCAST",
+            saved.recipient_id or "UNASSIGNED",
         )
+        return saved
+
+    async def broadcast_to_audience(
+        self,
+        request: NotificationCreateRequest,
+        actor_id: Optional[uuid.UUID] = None,
+    ) -> Notification:
+        """Create ONE shared Notification content record and independent per-recipient NotificationRecipient/Delivery rows."""
+        from sqlalchemy import select
+        from app.modules.authentication.models import User
+        from app.modules.roles.models import Role, UserRole
+
+        target_roles = [
+            str(r).strip()
+            for r in (request.metadata_payload or {}).get("target_roles", [])
+            if str(r).strip()
+        ]
+        if target_roles:
+            stmt = (
+                select(User)
+                .join(UserRole, User.id == UserRole.user_id)
+                .join(Role, Role.id == UserRole.role_id)
+                .where(User.is_active.is_(True), Role.name.in_(target_roles))
+                .distinct()
+            )
+        else:
+            stmt = select(User).where(User.is_active.is_(True))
+
+        recipients = list((await self.session.execute(stmt)).scalars().all())
+        if not recipients:
+            raise ValidationException("No active users matched the broadcast audience.")
+
+        base_meta = dict(request.metadata_payload or {})
+        base_meta["broadcast"] = True
+        if actor_id:
+            base_meta["broadcast_by"] = str(actor_id)
+
+        shared_notif = Notification(
+            id=uuid.uuid4(),
+            recipient_id=None,
+            recipient_email=None,
+            channel=request.channel.value,
+            priority=request.priority.value,
+            title=request.title.strip(),
+            message=request.message.strip(),
+            status=NotificationStatus.SENT.value,
+            entity_type=request.entity_type,
+            entity_id=request.entity_id,
+            source_event_ref=request.source_event_ref or "ADMIN_BROADCAST",
+            category=request.category or "BROADCAST",
+            action_url=request.action_url,
+            action_required=request.action_required,
+            expires_at=request.expires_at,
+            metadata_payload=base_meta,
+            sent_at=datetime.now(timezone.utc),
+        )
+        saved = await self.repository.create(shared_notif)
+
+        prio_rank = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "URGENT": 4}
+        req_rank = prio_rank.get(request.priority.value, 2)
+        now = datetime.now(timezone.utc)
+
+        for user in recipients:
+            pref = await self.repository.get_or_create_preference(user.id)
+            min_rank = prio_rank.get(str(pref.min_priority or "LOW").upper(), 1)
+            suppressed = req_rank < min_rank or (request.channel == NotificationChannel.IN_APP and not pref.in_app_enabled)
+
+            rec = NotificationRecipient(
+                id=uuid.uuid4(),
+                notification_id=saved.id,
+                recipient_user_id=user.id,
+                audience_type="ROLE" if target_roles else "BROADCAST",
+                read_state=RecipientReadState.UNREAD.value,
+            )
+            self.session.add(rec)
+            await self.session.flush()
+
+            deliv = NotificationDelivery(
+                id=uuid.uuid4(),
+                notification_id=saved.id,
+                notification_recipient_id=rec.id,
+                external_destination=user.email,
+                channel=request.channel.value,
+                provider="IN_APP",
+                delivery_status=DeliveryLifecycleStatus.SUPPRESSED.value if suppressed else DeliveryLifecycleStatus.DELIVERED.value,
+                attempt_count=1,
+                accepted_at=None if suppressed else now,
+                delivered_at=None if suppressed else now,
+                failure_reason="Suppressed by user preference" if suppressed else None,
+            )
+            self.session.add(deliv)
+
+        await self.session.flush()
         return saved
 
     async def trigger_exception_alert(
@@ -177,8 +331,15 @@ class NotificationService:
         status: Optional[str] = None,
         channel: Optional[str] = None,
         priority: Optional[str] = None,
+        recipient_email: Optional[str] = None,
+        category: Optional[str] = None,
+        read_state: Optional[str] = None,
+        action_required: Optional[bool] = None,
+        search: Optional[str] = None,
+        date_from: Optional[datetime] = None,
+        date_to: Optional[datetime] = None,
     ) -> PaginatedNotificationResponse:
-        """Retrieve paginated notification feed for user with unread counter."""
+        """Retrieve paginated notification feed for user with search, filters, and unread counter."""
         items, total, unread_count = await self.repository.list_for_user(
             user_id=user_id,
             page=page,
@@ -186,10 +347,36 @@ class NotificationService:
             status=status,
             channel=channel,
             priority=priority,
+            recipient_email=recipient_email,
+            category=category,
+            read_state=read_state,
+            action_required=action_required,
+            search=search,
+            date_from=date_from,
+            date_to=date_to,
         )
         total_pages = math.ceil(total / page_size) if total > 0 else 0
+        resp_items: List[NotificationResponse] = []
+        for n in items:
+            dto = NotificationResponse.model_validate(n)
+            rec_match = next((r for r in (getattr(n, "recipients", None) or []) if r.recipient_user_id == user_id), None)
+            if rec_match:
+                dto.read_state = rec_match.read_state
+                dto.read_at = rec_match.read_at or dto.read_at
+                if rec_match.read_state == RecipientReadState.READ.value:
+                    dto.status = NotificationStatus.READ.value
+            else:
+                dto.read_state = RecipientReadState.READ.value if n.status == NotificationStatus.READ.value else RecipientReadState.UNREAD.value
+            deliv_match = next(
+                (d for d in (getattr(n, "deliveries", None) or []) if (rec_match and d.notification_recipient_id == rec_match.id)),
+                (getattr(n, "deliveries", None) or [None])[0],
+            )
+            if deliv_match:
+                dto.delivery_status = deliv_match.delivery_status
+            resp_items.append(dto)
+
         return PaginatedNotificationResponse(
-            items=[NotificationResponse.model_validate(n) for n in items],
+            items=resp_items,
             total=total,
             unread_count=unread_count,
             page=page,
@@ -201,16 +388,106 @@ class NotificationService:
         self,
         notification_id: uuid.UUID,
         user_id: uuid.UUID,
+        recipient_email: Optional[str] = None,
     ) -> Notification:
         """Mark a notification as read."""
-        notification = await self.repository.mark_as_read(notification_id, user_id=user_id)
+        notification = await self.repository.mark_as_read(
+            notification_id,
+            user_id=user_id,
+            recipient_email=recipient_email,
+        )
         if not notification:
             raise EntityNotFoundException("Notification", notification_id)
+
+        try:
+            from app.modules.notifications.ws_realtime import notification_pubsub
+
+            _, _, unread_count = await self.repository.list_for_user(
+                user_id=user_id, page=1, page_size=1, recipient_email=recipient_email
+            )
+            await notification_pubsub.publish_user_event(
+                user_id,
+                "notification.read",
+                {
+                    "id": str(notification.id),
+                    "read_at": (notification.read_at or datetime.now(timezone.utc)).isoformat(),
+                    "unread_count": unread_count,
+                },
+            )
+            await notification_pubsub.publish_user_event(
+                user_id,
+                "notification.unread_count",
+                {"unread_count": unread_count},
+            )
+        except Exception:
+            pass
+
         return notification
 
-    async def mark_all_as_read(self, user_id: uuid.UUID) -> int:
+    async def mark_all_as_read(self, user_id: uuid.UUID, recipient_email: Optional[str] = None) -> int:
         """Mark all unread notifications for a user as read."""
-        return await self.repository.mark_all_as_read(user_id=user_id)
+        updated_count = await self.repository.mark_all_as_read(user_id=user_id, recipient_email=recipient_email)
+        try:
+            from app.modules.notifications.ws_realtime import notification_pubsub
+
+            await notification_pubsub.publish_user_event(
+                user_id,
+                "notification.unread_count",
+                {"unread_count": 0, "all_read": True},
+            )
+        except Exception:
+            pass
+        return updated_count
+
+    async def mark_as_unread(
+        self,
+        notification_id: uuid.UUID,
+        user_id: uuid.UUID,
+        recipient_email: Optional[str] = None,
+    ) -> Notification:
+        """Mark a notification as UNREAD."""
+        notification = await self.repository.set_recipient_read_state(
+            notification_id, user_id, RecipientReadState.UNREAD.value, recipient_email
+        )
+        if not notification:
+            raise EntityNotFoundException("Notification", notification_id)
+        try:
+            from app.modules.notifications.ws_realtime import notification_pubsub
+
+            _, _, unread_count = await self.repository.list_for_user(
+                user_id=user_id, page=1, page_size=1, recipient_email=recipient_email
+            )
+            await notification_pubsub.publish_user_event(
+                user_id, "notification.unread", {"id": str(notification.id), "unread_count": unread_count}
+            )
+        except Exception:
+            pass
+        return notification
+
+    async def archive_notification(
+        self,
+        notification_id: uuid.UUID,
+        user_id: uuid.UUID,
+        recipient_email: Optional[str] = None,
+    ) -> Notification:
+        """Archive a notification for the current user."""
+        notification = await self.repository.set_recipient_read_state(
+            notification_id, user_id, RecipientReadState.ARCHIVED.value, recipient_email
+        )
+        if not notification:
+            raise EntityNotFoundException("Notification", notification_id)
+        try:
+            from app.modules.notifications.ws_realtime import notification_pubsub
+
+            _, _, unread_count = await self.repository.list_for_user(
+                user_id=user_id, page=1, page_size=1, recipient_email=recipient_email
+            )
+            await notification_pubsub.publish_user_event(
+                user_id, "notification.archived", {"id": str(notification.id), "unread_count": unread_count}
+            )
+        except Exception:
+            pass
+        return notification
 
     async def get_preferences(self, user_id: uuid.UUID) -> NotificationPreferenceResponse:
         """Get user delivery preferences."""
@@ -235,6 +512,18 @@ class NotificationService:
             pref.webhook_url = request.webhook_url
         if request.min_priority is not None:
             pref.min_priority = request.min_priority.value
+        if request.category_preferences is not None:
+            pref.category_preferences = dict(request.category_preferences)
+        if request.quiet_hours_enabled is not None:
+            pref.quiet_hours_enabled = request.quiet_hours_enabled
+        if request.quiet_hours_start is not None:
+            pref.quiet_hours_start = request.quiet_hours_start
+        if request.quiet_hours_end is not None:
+            pref.quiet_hours_end = request.quiet_hours_end
+        if request.timezone is not None:
+            pref.timezone = request.timezone
+        if request.delivery_frequency is not None:
+            pref.delivery_frequency = request.delivery_frequency
 
         updated = await self.repository.update_preference(pref)
         return NotificationPreferenceResponse.model_validate(updated)

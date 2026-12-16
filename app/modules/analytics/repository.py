@@ -44,7 +44,10 @@ class AnalyticsRepository:
                         (
                             (Shipment.status.in_(["DELIVERED", "COMPLETED", "CLOSED"]))
                             & (Shipment.actual_delivery.is_not(None))
-                            & (Shipment.actual_delivery <= Shipment.estimated_delivery),
+                            & (
+                                Shipment.actual_delivery
+                                <= func.coalesce(Shipment.original_estimated_delivery, Shipment.estimated_delivery)
+                            ),
                             Shipment.id,
                         ),
                         else_=None,
@@ -55,24 +58,46 @@ class AnalyticsRepository:
 
         shipment_rows = (await self.session.execute(shipment_stmt)).all()
 
-        # 2. Exceptions count per carrier
+        # 2. Exceptions & SLA resolution metrics per carrier
         exc_stmt = (
             select(
                 Shipment.carrier_code,
                 func.count(distinct(ShipmentException.id)).label("exceptions_count"),
+                func.count(distinct(case((ShipmentException.resolution_sla_status == "RESOLVED_EARLY", ShipmentException.id), else_=None))).label("resolved_early_count"),
+                func.count(distinct(case((ShipmentException.resolution_sla_status.in_(["RESOLVED_ON_TIME", "RESOLVED_WITHIN_GRACE"]), ShipmentException.id), else_=None))).label("resolved_on_time_count"),
+                func.count(distinct(case((ShipmentException.resolution_sla_status == "EXCEEDED_ESTIMATE", ShipmentException.id), else_=None))).label("exceeded_estimate_count"),
+                func.count(distinct(case((ShipmentException.is_sla_breached.is_(True), ShipmentException.id), else_=None))).label("sla_breach_count"),
+                func.avg(ShipmentException.actual_recovery_hours).label("actual_avg_rec_hours"),
+                func.avg(ShipmentException.sla_variance_hours).label("avg_variance_hours"),
             )
             .join(ShipmentException, Shipment.id == ShipmentException.shipment_id)
             .group_by(Shipment.carrier_code)
         )
-        exc_rows = dict((await self.session.execute(exc_stmt)).all())
+        exc_detail_rows = {row.carrier_code: row for row in (await self.session.execute(exc_stmt)).all()}
 
-        # 3. Average recovery turnaround hours per carrier
+        # 2b. Top recurring exception type per carrier
+        top_type_stmt = (
+            select(
+                Shipment.carrier_code,
+                ShipmentException.exception_type,
+                func.count(ShipmentException.id).label("cnt"),
+            )
+            .join(ShipmentException, Shipment.id == ShipmentException.shipment_id)
+            .group_by(Shipment.carrier_code, ShipmentException.exception_type)
+            .order_by(Shipment.carrier_code, func.count(ShipmentException.id).desc())
+        )
+        top_types: Dict[str, str] = {}
+        for r in (await self.session.execute(top_type_stmt)).all():
+            if r.carrier_code not in top_types:
+                top_types[r.carrier_code] = f"{r.exception_type} ({r.cnt})"
+
+        # 3. Average recovery turnaround hours per carrier (prefer actual_recovery_hours when available)
         rec_stmt = (
             select(
                 RecoveryPlan.carrier_code,
-                func.coalesce(func.avg(RecoveryPlan.estimated_recovery_hours), 0.0).label("avg_rec_hours"),
+                func.coalesce(func.avg(func.coalesce(RecoveryPlan.actual_recovery_hours, RecoveryPlan.estimated_recovery_hours)), 0.0).label("avg_rec_hours"),
             )
-            .where(RecoveryPlan.status.in_([RecoveryStatus.DISPATCHED.value, RecoveryStatus.COMPLETED.value]))
+            .where(RecoveryPlan.status.in_([RecoveryStatus.DISPATCHED.value, RecoveryStatus.COMPLETED.value, RecoveryStatus.ACCEPTED.value]))
             .group_by(RecoveryPlan.carrier_code)
         )
         rec_rows = dict((await self.session.execute(rec_stmt)).all())
@@ -82,8 +107,11 @@ class AnalyticsRepository:
             carrier_code = row.carrier_code
             tot = row.total_shipments
             on_time = row.on_time_count
-            exc_count = exc_rows.get(carrier_code, 0)
+            ex_row = exc_detail_rows.get(carrier_code)
+            exc_count = ex_row.exceptions_count if ex_row else 0
             avg_rec = float(rec_rows.get(carrier_code, 2.5))
+            actual_avg_rec = round(float(ex_row.actual_avg_rec_hours), 2) if (ex_row and ex_row.actual_avg_rec_hours is not None) else None
+            avg_var = round(float(ex_row.avg_variance_hours), 2) if (ex_row and ex_row.avg_variance_hours is not None) else None
 
             results.append({
                 "carrier_code": carrier_code,
@@ -92,7 +120,14 @@ class AnalyticsRepository:
                 "delivered_count": row.delivered_count,
                 "on_time_count": on_time,
                 "exceptions_count": exc_count,
-                "avg_recovery_hours": round(avg_rec, 1),
+                "resolved_early_count": ex_row.resolved_early_count if ex_row else 0,
+                "resolved_on_time_count": ex_row.resolved_on_time_count if ex_row else 0,
+                "exceeded_estimate_count": ex_row.exceeded_estimate_count if ex_row else 0,
+                "sla_breach_count": ex_row.sla_breach_count if ex_row else 0,
+                "actual_avg_recovery_hours": actual_avg_rec,
+                "avg_variance_hours": avg_var,
+                "top_exception_type": top_types.get(carrier_code),
+                "avg_recovery_hours": round(actual_avg_rec if actual_avg_rec is not None else avg_rec, 1),
             })
 
         return results

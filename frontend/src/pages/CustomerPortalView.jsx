@@ -34,10 +34,12 @@ import {
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 
 export default function CustomerPortalView({ onNavigate, activeTab: initialTab = 'customer_home' }) {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const { notifications: liveNotifications, markAsRead } = useNotifications();
 
   // Determine role perspective
   const isCS = initialTab.startsWith('cs_');
@@ -1809,6 +1811,16 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
       {/* Cust View 3: Notifications & Updates (Shipment status change alerts, delay notices, delivery confirmations) */}
       {!isCS && tab === 'customer_notifications' && (() => {
         const notificationItems = [
+          ...liveNotifications.map((n) => ({
+            id: `live-${n.id}`,
+            rawId: n.id,
+            title: n.title,
+            message: n.desc,
+            timestamp: n.timestamp ? new Date(n.timestamp).toLocaleString() : n.time,
+            consignment: '',
+            badge: n.read ? 'READ' : 'UNREAD',
+            read: n.read,
+          })),
           ...commHistory
             .filter((item) => item.channel !== 'AI_CHAT')
             .map((item) => ({
@@ -1841,7 +1853,22 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                 </div>
               ) : (
                 notificationItems.map((item) => (
-                  <div key={item.id} style={{ background: '#F8FAFC', padding: '14px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                  <div
+                    key={item.id}
+                    onClick={() => {
+                      if (item.rawId && !item.read) {
+                        markAsRead(item.rawId);
+                      }
+                    }}
+                    style={{
+                      background: '#F8FAFC',
+                      padding: '14px 16px',
+                      borderRadius: 8,
+                      border: '1px solid #E2E8F0',
+                      cursor: item.rawId && !item.read ? 'pointer' : 'default',
+                      opacity: item.read ? 0.8 : 1,
+                    }}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <strong style={{ fontSize: 13, color: '#2563EB' }}>{item.title}</strong>

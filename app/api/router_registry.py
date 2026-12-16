@@ -18,6 +18,7 @@ from app.modules.impact.router import router as impact_router
 from app.modules.intelligence.router import router as intelligence_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.realtime.router import router as realtime_router
+from app.modules.notifications.ws_realtime import ws_notifications_router
 from app.modules.recovery.router import router as recovery_router
 from app.modules.schedules.router import router as schedules_router
 from app.modules.resources.router import router as resources_router
@@ -60,7 +61,7 @@ def register_api_routers(app: FastAPI, settings: Settings) -> None:
     for router, sub_prefix, tags in prefixed_routes:
         app.include_router(router, prefix=f"{v1}{sub_prefix}", tags=tags)
 
-    for router in (claims_router, delivery_router, geofence_router, schedules_router, db_config_router, ai_config_router, integrations_config_router, realtime_router):
+    for router in (claims_router, delivery_router, geofence_router, schedules_router, db_config_router, ai_config_router, integrations_config_router, realtime_router, ws_notifications_router):
         app.include_router(router, prefix=v1)
 
     app.include_router(realtime_router, prefix=f"{v1}/realtime")

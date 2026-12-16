@@ -4,6 +4,7 @@ import AiGovernanceTab from './settings/AiGovernanceTab';
 import DatabaseConfigTab from './settings/DatabaseConfigTab';
 import IntegrationsStudioTab from './settings/IntegrationsStudioTab';
 import OperationalRulesTab from './settings/OperationalRulesTab';
+import NotificationAdminSuite from '../components/notifications/NotificationAdminSuite';
 import {
   Clock,
   ShieldCheck,
@@ -186,6 +187,12 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
   const [emailConfig, setEmailConfig] = useState({
     id: null,
     is_enabled: false,
+    delivery_mode: 'SMTP_GATEWAY',
+    api_provider: 'RESEND',
+    api_endpoint: '',
+    api_key: '',
+    api_key_configured: false,
+    fallback_to_in_app: true,
     smtp_host: 'smtp.sendgrid.net',
     smtp_port: 587,
     security_protocol: 'STARTTLS',
@@ -241,6 +248,12 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         setEmailConfig({
           id: d.id,
           is_enabled: !!d.is_enabled,
+          delivery_mode: d.delivery_mode || 'SMTP_GATEWAY',
+          api_provider: d.api_provider || 'RESEND',
+          api_endpoint: d.api_endpoint || '',
+          api_key: '',
+          api_key_configured: !!d.api_key_configured,
+          fallback_to_in_app: d.fallback_to_in_app !== undefined ? !!d.fallback_to_in_app : true,
           smtp_host: d.smtp_host || 'smtp.sendgrid.net',
           smtp_port: d.smtp_port || 587,
           security_protocol: d.security_protocol || 'STARTTLS',
@@ -279,9 +292,20 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
   // Save Email Configuration
   const handleSaveEmailConfig = async (e) => {
     e.preventDefault();
-    const portNum = parseInt(emailConfig.smtp_port, 10);
-    if (!emailConfig.smtp_host?.trim() || !Number.isFinite(portNum) || portNum < 1 || portNum > 65535) {
-      showToast('Please enter a valid SMTP host and port (1 - 65535).', 'warning');
+    if (emailConfig.delivery_mode === 'SMTP_GATEWAY') {
+      const portNum = parseInt(emailConfig.smtp_port, 10);
+      if (!emailConfig.smtp_host?.trim() || !Number.isFinite(portNum) || portNum < 1 || portNum > 65535) {
+        showToast('Please enter a valid SMTP host and port (1 - 65535).', 'warning');
+        return;
+      }
+    } else if (emailConfig.api_provider === 'WEBHOOK') {
+      const urlVal = (emailConfig.api_endpoint || '').trim();
+      if (!urlVal.startsWith('http://') && !urlVal.startsWith('https://')) {
+        showToast('Webhook Endpoint URL must start with http:// or https://.', 'warning');
+        return;
+      }
+    } else if (emailConfig.is_enabled && !emailConfig.api_key?.trim() && !emailConfig.api_key_configured) {
+      showToast(`Please enter an API Key for ${emailConfig.api_provider || 'HTTP API'}.`, 'warning');
       return;
     }
     if (!isValidEmail(emailConfig.sender_email) || (emailConfig.reply_to_email?.trim() && !isValidEmail(emailConfig.reply_to_email))) {
@@ -292,7 +316,12 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     try {
       const payload = {
         is_enabled: emailConfig.is_enabled,
-        smtp_host: emailConfig.smtp_host,
+        delivery_mode: emailConfig.delivery_mode || 'SMTP_GATEWAY',
+        api_provider: emailConfig.api_provider || 'RESEND',
+        api_endpoint: emailConfig.api_endpoint?.trim() || null,
+        api_key: emailConfig.api_key ? emailConfig.api_key : null,
+        fallback_to_in_app: !!emailConfig.fallback_to_in_app,
+        smtp_host: emailConfig.smtp_host || 'smtp.sendgrid.net',
         smtp_port: parseInt(emailConfig.smtp_port) || 587,
         security_protocol: emailConfig.security_protocol,
         smtp_username: emailConfig.smtp_username || null,
@@ -304,12 +333,18 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
 
       const res = await api.updateEmailConfig(payload);
       if (res.ok) {
-        showToast('SMTP Gateway configuration saved successfully!', 'success');
-        if (emailConfig.smtp_password) {
-          setEmailConfig((prev) => ({ ...prev, smtp_password: '', smtp_password_configured: true }));
+        showToast(`Email & Notification delivery (${payload.delivery_mode === 'HTTP_API' ? 'HTTPS Email API' : 'SMTP Gateway'}) saved!`, 'success');
+        if (emailConfig.smtp_password || emailConfig.api_key) {
+          setEmailConfig((prev) => ({
+            ...prev,
+            smtp_password: '',
+            smtp_password_configured: prev.smtp_password_configured || !!prev.smtp_password,
+            api_key: '',
+            api_key_configured: prev.api_key_configured || !!prev.api_key,
+          }));
         }
       } else {
-        showToast(res.data?.error?.message || 'Failed to save SMTP configuration', 'error');
+        showToast(res.data?.error?.message || 'Failed to save email configuration', 'error');
       }
     } catch (err) {
       showToast('Error saving email configuration: ' + err.message, 'error');
@@ -407,6 +442,10 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
     try {
       const payload = {
         recipient_email: testRecipient.trim(),
+        delivery_mode: emailConfig.delivery_mode || 'SMTP_GATEWAY',
+        api_provider: emailConfig.api_provider || 'RESEND',
+        api_endpoint: emailConfig.api_endpoint?.trim() || null,
+        api_key: emailConfig.api_key ? emailConfig.api_key : null,
         smtp_host: emailConfig.smtp_host,
         smtp_port: parseInt(emailConfig.smtp_port) || 587,
         security_protocol: emailConfig.security_protocol,
@@ -813,6 +852,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
       {/* 4. TAB: EMAIL GATEWAY & ACTION TRIGGERS */}
       {tab === 'notifications' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <NotificationAdminSuite emailConfig={emailConfig} />
           {/* SECTION A: SMTP GATEWAY CONFIGURATION */}
           <div className="panel" style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
@@ -843,35 +883,143 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                 </p>
               </div>
 
-              {/* Provider Quick-Fill Presets */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', marginRight: 2 }}>Quick Presets:</span>
-                {SMTP_PRESETS.map((preset) => (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    onClick={() => applyPreset(preset)}
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: 6,
-                      border: '1px solid #CBD5E1',
-                      background: '#F8FAFC',
-                      color: '#0F172A',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0F172A')}
-                    onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#CBD5E1')}
-                  >
-                    {preset.name}
-                  </button>
-                ))}
-              </div>
+              {/* Provider Quick-Fill Presets (Option 1 SMTP only) */}
+              {emailConfig.delivery_mode !== 'HTTP_API' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', marginRight: 2 }}>Quick Presets:</span>
+                  {SMTP_PRESETS.map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      onClick={() => applyPreset(preset)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #CBD5E1',
+                        background: '#F8FAFC',
+                        color: '#0F172A',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0F172A')}
+                      onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#CBD5E1')}
+                    >
+                      {preset.name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <form onSubmit={handleSaveEmailConfig}>
+              {/* 2-Option Delivery Mode Selector */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+                <button
+                  type="button"
+                  onClick={() => setEmailConfig({ ...emailConfig, delivery_mode: 'SMTP_GATEWAY' })}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    border: `2px solid ${emailConfig.delivery_mode === 'SMTP_GATEWAY' ? '#0F172A' : '#E2E8F0'}`,
+                    background: emailConfig.delivery_mode === 'SMTP_GATEWAY' ? '#F8FAFC' : '#FFFFFF',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A' }}>
+                    Option 1: SMTP Gateway (Gmail / Custom SMTP)
+                  </div>
+                  <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                    Classic STARTTLS / SSL SMTP relay using host, port, username, and app password.
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEmailConfig({ ...emailConfig, delivery_mode: 'HTTP_API' })}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    border: `2px solid ${emailConfig.delivery_mode === 'HTTP_API' ? '#0F172A' : '#E2E8F0'}`,
+                    background: emailConfig.delivery_mode === 'HTTP_API' ? '#F8FAFC' : '#FFFFFF',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A' }}>
+                    Option 2: HTTPS Email API / Webhook (No Gmail Limit)
+                  </div>
+                  <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                    Send via Resend, Brevo, SendGrid REST API, or a Custom Webhook over HTTPS.
+                  </div>
+                </button>
+              </div>
+
+              {/* Automatic In-App Fallback Toggle */}
+              <div style={{ padding: '10px 14px', background: '#EFF6FF', borderRadius: 8, border: '1px solid #BFDBFE', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: '#1E3A8A' }}>
+                    Automatic In-App Notification Fallback
+                  </div>
+                  <div style={{ fontSize: 11, color: '#1E40AF' }}>
+                    If external email delivery fails (e.g. Gmail 550 daily limit), automatically record an In-App Notification so alerts are never lost.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={!!emailConfig.fallback_to_in_app}
+                  onChange={(e) => setEmailConfig({ ...emailConfig, fallback_to_in_app: e.target.checked })}
+                  style={{ width: 18, height: 18, cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Option 2: HTTPS Email API / Webhook Fields */}
+              {emailConfig.delivery_mode === 'HTTP_API' && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 1.5fr', gap: 14, marginBottom: 14, padding: 14, background: '#F8FAFC', borderRadius: 8, border: '1px solid #CBD5E1' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                      API Provider *
+                    </label>
+                    <select
+                      value={emailConfig.api_provider || 'RESEND'}
+                      onChange={(e) => setEmailConfig({ ...emailConfig, api_provider: e.target.value })}
+                      style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box', cursor: 'pointer' }}
+                    >
+                      <option value="RESEND">Resend (api.resend.com)</option>
+                      <option value="BREVO">Brevo (api.brevo.com)</option>
+                      <option value="SENDGRID">SendGrid REST API</option>
+                      <option value="WEBHOOK">Custom HTTPS Webhook</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                      {emailConfig.api_provider === 'WEBHOOK' ? 'Webhook URL *' : 'Custom Endpoint URL (Optional)'}
+                    </label>
+                    <input
+                      type="url"
+                      required={emailConfig.api_provider === 'WEBHOOK'}
+                      value={emailConfig.api_endpoint || ''}
+                      onChange={(e) => setEmailConfig({ ...emailConfig, api_endpoint: e.target.value })}
+                      placeholder={emailConfig.api_provider === 'WEBHOOK' ? 'https://hooks.example.com/email' : 'Leave blank for default provider URL'}
+                      style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                      API Key / Bearer Token {emailConfig.api_key_configured ? '(Saved)' : ''}
+                    </label>
+                    <input
+                      type="password"
+                      value={emailConfig.api_key || ''}
+                      onChange={(e) => setEmailConfig({ ...emailConfig, api_key: e.target.value })}
+                      placeholder={emailConfig.api_key_configured ? '•••••••• (leave blank to keep)' : 're_xxxx / xkeysib-xxxx / SG.xxxx'}
+                      style={{ width: '100%', height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Master Gateway Toggle Switch */}
               <div style={{ padding: '12px 16px', background: '#F8FAFC', borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
                 <div>
@@ -919,8 +1067,11 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                 </label>
               </div>
 
-              {/* Grid 1: Host, Port, Protocol */}
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.5fr', gap: 14, marginBottom: 14 }}>
+              {/* Option 1: SMTP Host, Port, Protocol & Credentials (hidden in HTTP_API mode) */}
+              {emailConfig.delivery_mode !== 'HTTP_API' && (
+                <>
+                  {/* Grid 1: Host, Port, Protocol */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.5fr', gap: 14, marginBottom: 14 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     SMTP Host *
@@ -1009,6 +1160,8 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   </div>
                 </div>
               </div>
+                </>
+              )}
 
               {/* Grid 3: Sender Display Name, Sender Email, Reply-To */}
               <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 1fr', gap: 14, marginBottom: 18 }}>
@@ -1343,7 +1496,12 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             </div>
 
             <div style={{ background: '#F8FAFC', padding: 10, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 11.5, color: '#475569' }}>
-              <div><strong>Gateway Target:</strong> {emailConfig.smtp_host}:{emailConfig.smtp_port} ({emailConfig.security_protocol})</div>
+              <div>
+                <strong>Delivery Target:</strong>{' '}
+                {emailConfig.delivery_mode === 'HTTP_API'
+                  ? `HTTPS Email API (${emailConfig.api_provider || 'RESEND'})${emailConfig.api_endpoint ? ` — ${emailConfig.api_endpoint}` : ''}`
+                  : `${emailConfig.smtp_host}:${emailConfig.smtp_port} (${emailConfig.security_protocol})`}
+              </div>
               <div><strong>Sender Identity:</strong> {emailConfig.sender_name} &lt;{emailConfig.sender_email}&gt;</div>
             </div>
 

@@ -216,7 +216,12 @@ async def assert_notification_ownership(
 
     rec_id = getattr(notification, "recipient_id", None)
     rec_email = (getattr(notification, "recipient_email", None) or "").strip().lower()
-    if rec_id == current_user.id or (rec_email and rec_email == (current_user.email or "").strip().lower()):
+    channel = (getattr(notification, "channel", None) or "").strip().upper()
+    if rec_id == current_user.id:
+        return
+    if any(getattr(r, "recipient_user_id", None) == current_user.id for r in (getattr(notification, "recipients", None) or [])):
+        return
+    if rec_id is None and rec_email and rec_email == (current_user.email or "").strip().lower() and channel == "IN_APP":
         return
 
     logger.warning(

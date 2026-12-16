@@ -133,6 +133,19 @@ class Shipment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         index=True,
         nullable=False,
     )
+    original_estimated_delivery: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    revised_eta: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    total_delay_hours: Mapped[float] = mapped_column(
+        Float,
+        default=0.0,
+        nullable=False,
+    )
     actual_delivery: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,

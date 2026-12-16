@@ -267,47 +267,29 @@ class AuthenticationService:
         reset_link = f"{safe_origin.rstrip('/')}/?reset_token={raw_token}"
 
         try:
-            from app.modules.notifications.email_service import (
-                EmailService,
-                _send_smtp_sync,
-                render_corporate_html_email,
-            )
+            from app.modules.notifications.email_service import EmailService
 
             email_svc = EmailService(self.repo.session)
             smtp_cfg = await email_svc.get_or_create_config()
-            if smtp_cfg.is_enabled and smtp_cfg.smtp_host and smtp_cfg.sender_email:
-                subject = "Password Reset Request — BRIDGES Control Tower"
+            if smtp_cfg.is_enabled and smtp_cfg.sender_email:
+                subject = "Password Reset Request — TransitIQ Control Tower"
                 body_text = (
                     f"Hello {user.full_name},\n\n"
-                    f"We received a request to reset your BRIDGES Control Tower password. "
+                    f"We received a request to reset your TransitIQ Control Tower password. "
                     f"Use the single-use link below within 15 minutes:\n{reset_link}\n\n"
                     f"If you did not request this change, you can safely ignore this email."
                 )
-                html_content = render_corporate_html_email(
-                    title=subject,
-                    body_text=body_text,
-                    action_event="SECURITY_PASSWORD_RESET",
+                dispatch_res = await email_svc.send_direct_email(
+                    to_email=recipient_email,
+                    subject=subject,
+                    body=body_text,
+                    event_code="SECURITY_PASSWORD_RESET",
                     context={"actionUrl": reset_link},
                 )
-                ok, msg, _ = await asyncio.to_thread(
-                    _send_smtp_sync,
-                    host=smtp_cfg.smtp_host,
-                    port=smtp_cfg.smtp_port,
-                    security=smtp_cfg.security_protocol,
-                    username=smtp_cfg.smtp_username,
-                    password=smtp_cfg.smtp_password,
-                    from_name=smtp_cfg.sender_name,
-                    from_email=smtp_cfg.sender_email,
-                    to_emails=[recipient_email],
-                    subject=subject,
-                    html_content=html_content,
-                    text_content=body_text,
-                    reply_to=smtp_cfg.reply_to_email,
-                )
-                if not ok:
-                    logger.warning("Password reset email delivery failed for %s: %s", clean_email, msg)
+                if not dispatch_res.get("email_sent"):
+                    logger.warning("Password reset email delivery failed for %s: %s", clean_email, dispatch_res.get("message"))
             else:
-                logger.info("Password reset token issued for %s (SMTP disabled in EmailConfiguration).", clean_email)
+                logger.info("Password reset token issued for %s (Email delivery disabled in EmailConfiguration).", clean_email)
         except Exception as exc:
             logger.warning("Password reset email dispatch error for %s: %s", clean_email, exc)
 

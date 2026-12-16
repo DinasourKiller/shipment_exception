@@ -18,6 +18,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import api from '../services/api';
+import { isValidEmail } from '../utils/validators';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
@@ -292,6 +293,13 @@ export default function ResourcesView({ onNavigate, currentView }) {
     if (!formData.id.trim() || !formData.model.trim()) {
       showToast('Please provide an identifier and description/name.', 'error');
       return;
+    }
+    if (formData.type === 'Driver') {
+      const drvEmail = (formData.capacity || '').trim();
+      if (!drvEmail || !isValidEmail(drvEmail)) {
+        showToast('Please enter a valid Driver Email address so exception solutions can be sent.', 'error');
+        return;
+      }
     }
 
     try {
@@ -688,7 +696,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: formData.type === 'Driver' ? '1fr' : '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 {formData.type === 'Vehicle' ? 'License Plate #' : 'CDL License #'}
@@ -702,7 +710,21 @@ export default function ResourcesView({ onNavigate, currentView }) {
               />
             </div>
 
-            {formData.type !== 'Driver' && (
+            {formData.type === 'Driver' ? (
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                  Driver Email *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={formData.capacity || ''}
+                  onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
+                  placeholder="e.g. driver@carrier.com"
+                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+              </div>
+            ) : (
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                   Payload Capacity / Endorsement

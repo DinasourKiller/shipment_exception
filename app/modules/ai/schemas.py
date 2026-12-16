@@ -1,7 +1,7 @@
 """Pydantic schemas for AI-powered Root Cause, Recovery, and Customer Communication."""
 
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -39,6 +39,11 @@ class AIRecoveryRecommendationResponse(BaseModel):
     estimated_turnaround_hours: float = Field(..., ge=0.0, description="Estimated time to complete recovery")
     risk_tradeoffs: List[str] = Field(default_factory=list, description="Identified risk trade-offs")
     confidence_score: float = Field(..., ge=0.0, le=1.0, description="Confidence rating")
+    alternative_strategy: Optional[RecoveryStrategy] = Field(default=None, description="Context-aware secondary recovery strategy")
+    alternative_summary: Optional[str] = Field(default=None, description="Summary of secondary recovery option")
+    alternative_cost_usd: Optional[float] = Field(default=None, ge=0.0, description="Estimated cost of secondary option")
+    alternative_turnaround_hours: Optional[float] = Field(default=None, ge=0.0, description="Estimated hours for secondary option")
+    route_options: List[Dict[str, Any]] = Field(default_factory=list, description="Proposed alternative route options for carrier selection")
     provider: str = Field(..., description="Inference engine provider")
     generated_at: datetime = Field(default_factory=datetime.utcnow, description="Generation timestamp")
 

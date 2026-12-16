@@ -204,6 +204,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         { id: 'analyst_queue', label: 'Exception Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
         { id: 'analyst_carriers', label: 'Carrier Management', icon: Truck },
         { id: 'analytics', label: 'Analytics & Reports', icon: TrendingUp },
+        { id: 'notification_centre', label: 'Notification Centre', icon: Bell },
       ];
     }
 
@@ -218,6 +219,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         { id: 'carrier_gps', label: 'Live GPS Tracking', icon: MapPin },
         { id: 'carrier_disruptions', label: 'Disruption Reporting', icon: AlertOctagon },
         { id: 'carrier_history', label: 'Activity History', icon: Clock },
+        { id: 'notification_centre', label: 'Notification Centre', icon: Bell },
       ];
     }
 
@@ -245,6 +247,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         // { id: 'cs_compose', label: 'Compose Communication', icon: Mail }, // Commented out per SEM spec
         { id: 'cs_history', label: 'Communication History', icon: Clock },
         { id: 'cs_ai_assistant', label: 'AI Support', icon: Bot },
+        { id: 'notification_centre', label: 'Notification Centre', icon: Bell },
         // { id: 'cs_escalations', label: 'Escalate to Operations', icon: Flame }, // Commented out per SEM spec
       ];
     }
@@ -259,6 +262,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         { id: 'customer_support', label: 'Contact Support', icon: Mail },
         { id: 'cust_queries', label: 'My Support Queries', icon: FileText },
         { id: 'customer_history', label: 'Delivery History', icon: CheckCircle },
+        { id: 'notification_centre', label: 'Notification Centre', icon: Bell },
       ];
     }
 
@@ -270,6 +274,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
       { id: 'analytics', label: 'Analytics & Reports', icon: TrendingUp },
       { id: 'exceptions', label: 'Exception History', icon: Clock, badge: exceptionsBadge, badgeColor: '#EA341F' },
       { id: 'audit', label: 'Audit Log', icon: FileText },
+      { id: 'notification_centre', label: 'Notification Centre', icon: Bell },
     ];
   };
 

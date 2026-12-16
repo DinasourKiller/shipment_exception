@@ -77,6 +77,30 @@ class AnalyticsService:
             else:
                 grade = "D"
 
+            early_cnt = int(item.get("resolved_early_count") or 0)
+            on_time_res_cnt = int(item.get("resolved_on_time_count") or 0)
+            exceeded_cnt = int(item.get("exceeded_estimate_count") or 0)
+            breach_cnt = int(item.get("sla_breach_count") or 0)
+            actual_avg_rec = item.get("actual_avg_recovery_hours")
+            avg_var = item.get("avg_variance_hours")
+            sla_comp_pct = (
+                round(((exc_count - breach_cnt) / exc_count) * 100.0, 1)
+                if exc_count > 0
+                else None
+            )
+
+            improvement_areas: List[str] = []
+            if breach_cnt > 0:
+                improvement_areas.append(f"Reduce SLA breaches ({breach_cnt} of {exc_count} exceptions breached SLA deadline)")
+            if exceeded_cnt > 0:
+                improvement_areas.append(f"Improve resolution speed ({exceeded_cnt} exceeded estimated resolve time)")
+            if avg_var is not None and avg_var > 0.5:
+                improvement_areas.append(f"Average turnaround overrun (+{avg_var:.1f}h vs estimate)")
+            if item.get("top_exception_type"):
+                improvement_areas.append(f"Recurring incident focus: {item['top_exception_type']}")
+            if not improvement_areas and exc_count == 0:
+                improvement_areas.append("No recorded exceptions; maintain current SLA adherence.")
+
             metrics.append(
                 CarrierPerformanceMetric(
                     carrier_code=item["carrier_code"],
@@ -86,6 +110,14 @@ class AnalyticsService:
                     exception_rate_pct=exc_rate,
                     on_time_delivery_pct=on_time_pct,
                     avg_recovery_hours=avg_rec_hours,
+                    actual_avg_recovery_hours=actual_avg_rec,
+                    avg_variance_hours=avg_var,
+                    resolved_early_count=early_cnt,
+                    resolved_on_time_count=on_time_res_cnt,
+                    exceeded_estimate_count=exceeded_cnt,
+                    sla_breach_count=breach_cnt,
+                    sla_compliance_pct=sla_comp_pct,
+                    improvement_areas=improvement_areas,
                     performance_score=score,
                     rating_grade=grade,
                 )

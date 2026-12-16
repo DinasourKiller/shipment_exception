@@ -113,6 +113,13 @@ async def create_resource(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot create fleet resources under another carrier organization.")
         if not carrier_name_val:
             carrier_name_val = current_user.full_name or current_user.email
+    if payload.type == "Driver":
+        driver_email = (payload.capacity or "").strip() or (payload.plate_number or "").strip()
+        if not driver_email or "@" not in driver_email or "." not in driver_email.split("@")[-1]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Driver email is mandatory (provide a valid email address in capacity).",
+            )
     existing = (
         await session.execute(select(FleetResource).where(FleetResource.resource_code == payload.resource_code))
     ).scalar_one_or_none()

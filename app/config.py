@@ -114,6 +114,36 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = Field(default="INFO", description="Log level: DEBUG, INFO, WARNING, ERROR, CRITICAL")
     LOG_FORMAT: str = Field(default="json", description="Log format: json or text")
 
+    # Background Worker Infrastructure (Redis & Celery)
+    REDIS_URL: str = Field(default="redis://localhost:6379/0", description="Redis connection URL for Celery broker/backend")
+    CELERY_BROKER_URL: str = Field(default="", description="Optional Celery broker override (defaults to REDIS_URL)")
+    CELERY_RESULT_BACKEND: str = Field(default="", description="Optional Celery result backend override (defaults to REDIS_URL)")
+    CELERY_WORKER_CONCURRENCY: int = Field(default=4, description="Default Celery worker concurrency")
+    CELERY_TASK_SOFT_TIME_LIMIT: int = Field(default=45, description="Soft task timeout in seconds")
+    CELERY_TASK_TIME_LIMIT: int = Field(default=60, description="Hard task timeout in seconds")
+    NOTIFICATION_OUTBOX_LEASE_SECONDS: int = Field(default=60, description="Processing lease duration in seconds")
+    NOTIFICATION_RETRY_DELAYS_SECONDS: List[int] = Field(
+        default=[30, 120, 300, 900, 1800],
+        description="Configurable retry backoff schedule in seconds (30s, 2m, 5m, 15m, 30m)",
+    )
+    NOTIFICATION_SWEEP_INTERVAL_SECONDS: int = Field(default=15, description="Outbox recovery sweep interval in seconds")
+    NOTIFICATION_RETRY_SWEEP_INTERVAL_SECONDS: int = Field(default=30, description="Retry/lease recovery sweep interval in seconds")
+    NOTIFICATION_ALERT_COOLDOWN_MINUTES: int = Field(default=15, description="Cooldown window in minutes for repeated non-escalated alerts")
+    NOTIFICATION_ETA_THRESHOLD_MINUTES: int = Field(default=15, description="Minimum confirmed ETA delta in minutes before notifying customers")
+    NOTIFICATION_RETENTION_DAYS: int = Field(default=90, description="Retention days for read non-archived notifications")
+    NOTIFICATION_ARCHIVED_RETENTION_DAYS: int = Field(default=30, description="Retention days for archived notifications")
+    NOTIFICATION_OUTBOX_RETENTION_DAYS: int = Field(default=14, description="Retention days for PROCESSED outbox events")
+    NOTIFICATION_DELIVERY_ATTEMPT_RETENTION_DAYS: int = Field(default=60, description="Retention days for historical delivery attempts")
+    NOTIFICATION_DEAD_LETTER_RETENTION_DAYS: int = Field(default=180, description="Retention days for REPLAYED/DISCARDED dead letters")
+
+    @property
+    def celery_broker(self) -> str:
+        return (self.CELERY_BROKER_URL or "").strip() or self.REDIS_URL
+
+    @property
+    def celery_backend(self) -> str:
+        return (self.CELERY_RESULT_BACKEND or "").strip() or self.REDIS_URL
+
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
     def parse_allowed_origins(cls, v: Union[str, List[str]]) -> List[str]:

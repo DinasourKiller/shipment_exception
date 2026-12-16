@@ -154,6 +154,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
 
   // Activity History tab
   const [historyTab, setHistoryTab] = useState('assignments'); // assignments | decisions | fleet | execution
+  const [selectedRouteByPlan, setSelectedRouteByPlan] = useState({});
 
   const loadWorkspaceData = useCallback(async () => {
     setLoading(true);
@@ -526,9 +527,15 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   // Helper: find matching shipment for a recovery plan
   const getShipmentForPlan = (plan) => {
     if (plan.shipment) return plan.shipment;
-    return shipments.find(
+    const direct = shipments.find(
       (s) => s.id === plan.shipment_id || s.tracking_number === plan.shipment_ref
     );
+    if (direct) return direct;
+    const linkedExc = exceptions.find((e) => e.id === plan.exception_id);
+    if (linkedExc) {
+      return shipments.find((s) => s.id === linkedExc.shipment_id) || linkedExc.shipment || null;
+    }
+    return null;
   };
 
   // =========================================================================
@@ -537,9 +544,17 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
   const handleAcceptRequest = async (plan) => {
     setSubmittingAction(true);
     try {
+      const linkedExc = exceptions.find((e) => e.id === plan.exception_id);
+      const altRoutes = linkedExc?.ai_analysis_report?.route_plan?.alternative_routes || [];
+      const chosenId = selectedRouteByPlan[plan.id] || altRoutes.find((r) => r.recommended)?.id || altRoutes[0]?.id;
+      const chosenRoute = altRoutes.find((r) => r.id === chosenId);
+      const routeNote = chosenRoute
+        ? ` Selected Route: ${chosenRoute.route_name} (${chosenRoute.origin} -> ${chosenRoute.destination} via ${chosenRoute.via}).`
+        : '';
+
       const res = await api.respondToCarrierProposal(plan.id, {
         accepted: true,
-        carrier_notes: 'Carrier accepted recovery proposal from Control Tower.',
+        carrier_notes: `Carrier accepted recovery proposal from Control Tower.${routeNote}`,
       });
       if (res.ok) {
         showToast('Recovery proposal accepted! Recorded in workflow history.', 'success');
@@ -1157,6 +1172,37 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               <strong style={{ color: '#1E3A8A' }}>Recommended Solution:</strong>
               <div style={{ marginTop: 4, color: '#1E40AF', lineHeight: 1.5 }}>{excAnalysisModal.recommended_action || excAnalysisModal.ai_analysis_report?.primary_summary || 'Awaiting CTA solution proposal.'}</div>
             </div>
+            {excAnalysisModal.ai_analysis_report?.route_plan && (
+              <div style={{ background: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: 8, padding: 12, fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {excAnalysisModal.ai_analysis_report.route_plan.current_route && (
+                  <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 6, padding: '8px 10px' }}>
+                    <span style={{ fontSize: 9.5, fontWeight: 800, background: '#DC2626', color: '#FFFFFF', padding: '1px 6px', borderRadius: 9999, marginRight: 6 }}>
+                      CURRENT ROUTE
+                    </span>
+                    <strong style={{ color: '#7F1D1D' }}>
+                      {excAnalysisModal.ai_analysis_report.route_plan.current_route.origin} &rarr; {excAnalysisModal.ai_analysis_report.route_plan.current_route.destination}
+                    </strong>
+                    <span style={{ color: '#B91C1C', marginLeft: 6 }}>
+                      (At: {excAnalysisModal.ai_analysis_report.route_plan.current_route.current_location})
+                    </span>
+                  </div>
+                )}
+                {Array.isArray(excAnalysisModal.ai_analysis_report.route_plan.alternative_routes) && excAnalysisModal.ai_analysis_report.route_plan.alternative_routes.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <strong style={{ color: '#0F172A' }}>Alternative Routes Available:</strong>
+                    {excAnalysisModal.ai_analysis_report.route_plan.alternative_routes.map((rt) => (
+                      <div key={rt.id} style={{ background: rt.recommended ? '#F0FDF4' : '#FFFFFF', border: `1px solid ${rt.recommended ? '#86EFAC' : '#E2E8F0'}`, borderRadius: 6, padding: '6px 10px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#0F172A' }}>
+                          <span>{rt.route_name}{rt.recommended ? ' (Recommended)' : ''}</span>
+                          <span style={{ color: '#1E3A8A' }}>+{rt.estimated_additional_hours}h</span>
+                        </div>
+                        <div style={{ color: '#475569', marginTop: 2 }}>{rt.origin} &rarr; {rt.destination} &bull; {rt.via}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             {excAnalysisModal.ai_analysis_report?.shipment_parameters && (
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '10px 12px', borderRadius: 8, fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
@@ -1474,6 +1520,63 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                       </div>
                     )}
 
+                    {/* Current Route & Carrier Alternative Route Selector */}
+                    {(() => {
+                      const linkedExc = exceptions.find((e) => e.id === plan.exception_id);
+                      const rp = linkedExc?.ai_analysis_report?.route_plan;
+                      if (!rp) return null;
+                      const altRoutes = rp.alternative_routes || [];
+                      const activeChoice = selectedRouteByPlan[plan.id] || altRoutes.find((r) => r.recommended)?.id || altRoutes[0]?.id;
+                      return (
+                        <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '8px 10px', fontSize: 11, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {rp.current_route && (
+                            <div style={{ color: '#991B1B', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 6, padding: '4px 8px', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: 9, fontWeight: 800, background: '#DC2626', color: '#FFF', padding: '1px 5px', borderRadius: 9999 }}>CURRENT</span>
+                              <span style={{ fontWeight: 700 }}>{rp.current_route.origin} &rarr; {rp.current_route.destination}</span>
+                            </div>
+                          )}
+                          {altRoutes.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              <span style={{ fontWeight: 700, color: '#334155' }}>
+                                {isPending ? 'Select Alternative Route to Execute:' : 'Alternative Route Options:'}
+                              </span>
+                              {altRoutes.map((rt) => (
+                                <label
+                                  key={rt.id}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'flex-start',
+                                    gap: 6,
+                                    padding: '5px 7px',
+                                    borderRadius: 6,
+                                    background: activeChoice === rt.id ? '#EFF6FF' : '#FFFFFF',
+                                    border: `1px solid ${activeChoice === rt.id ? '#93C5FD' : '#E2E8F0'}`,
+                                    cursor: isPending ? 'pointer' : 'default',
+                                  }}
+                                >
+                                  {isPending && (
+                                    <input
+                                      type="radio"
+                                      name={`route-${plan.id}`}
+                                      checked={activeChoice === rt.id}
+                                      onChange={() => setSelectedRouteByPlan((prev) => ({ ...prev, [plan.id]: rt.id }))}
+                                      style={{ marginTop: 2 }}
+                                    />
+                                  )}
+                                  <div style={{ flex: 1 }}>
+                                    <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                                      {rt.route_name} <span style={{ color: '#1E3A8A' }}>(+{rt.estimated_additional_hours}h)</span>
+                                    </div>
+                                    <div style={{ color: '#64748B', fontSize: 10.5 }}>{rt.via}</div>
+                                  </div>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
                     {/* Card Footer Actions */}
                     <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {isPending && (
@@ -1693,19 +1796,52 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         >
           {detailsModalPlan && (() => {
             const ship = getShipmentForPlan(detailsModalPlan);
+            const linkedExc = exceptions.find((e) => e.id === detailsModalPlan.exception_id);
+            const sp = linkedExc?.ai_analysis_report?.shipment_parameters;
             const rawInstr = detailsModalPlan.instructions || detailsModalPlan.action_summary || '';
             const altSplit = rawInstr.split(/\n+Alternative Option|\n+Secondary Alternative/i);
             const mainInstr = (altSplit[0] || '').trim();
             const altInstr = altSplit[1] ? `Alternative Option${altSplit[1]}`.trim() : '';
+            const trackingRef = ship?.tracking_number || ship?.external_reference || sp?.tracking_number || detailsModalPlan.shipment_ref || detailsModalPlan.id?.slice(0, 8);
+            const originStr = ship?.origin_city ? `${ship.origin_city}${ship.origin_country ? `, ${ship.origin_country}` : ''}` : (sp?.origin_city || 'Origin');
+            const destStr = ship?.destination_city ? `${ship.destination_city}${ship.destination_country ? `, ${ship.destination_country}` : ''}` : (sp?.destination_city || 'Destination');
+            const driverLabel = sp?.driver_details
+              ? `${sp.driver_details.name || sp.driver_details.code}${sp.driver_details.contact ? ` (${sp.driver_details.contact})` : ''}`
+              : (ship?.raw_metadata?.assigned_driver_label || 'Not Assigned');
+            const vehicleLabel = sp?.vehicle_details
+              ? `${sp.vehicle_details.model || sp.vehicle_details.code}${sp.vehicle_details.plate_number ? ` (${sp.vehicle_details.plate_number})` : ''}`
+              : (ship?.raw_metadata?.assigned_vehicle_label || 'Not Assigned');
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }}>
-                  <div><strong>Tracking Ref:</strong> {ship?.tracking_number || detailsModalPlan.shipment_ref || detailsModalPlan.id?.slice(0, 8)}</div>
-                  <div><strong>Status:</strong> {detailsModalPlan.status}</div>
+                  <div><strong>Tracking Ref:</strong> {trackingRef}</div>
+                  <div><strong>Proposal Status:</strong> {detailsModalPlan.status}</div>
                   <div><strong>Est. Cost:</strong> ${Number(detailsModalPlan.estimated_cost || 0).toLocaleString()}</div>
                   <div><strong>Turnaround:</strong> {detailsModalPlan.estimated_recovery_hours || 0}h</div>
                   <div><strong>Carrier:</strong> {detailsModalPlan.carrier_name} ({detailsModalPlan.carrier_code})</div>
                   <div><strong>Required Delivery:</strong> {ship?.estimated_delivery ? new Date(ship.estimated_delivery).toLocaleString() : 'As scheduled'}</div>
+                </div>
+
+                {/* Shipment & Exception Details */}
+                <div style={{ background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: 8, padding: 12, fontSize: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', textTransform: 'uppercase' }}>
+                    Shipment &amp; Exception Details
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, color: '#334155' }}>
+                    <div><strong>Shipment Status:</strong> {ship?.status || 'IN_TRANSIT'}</div>
+                    <div><strong>Transport Mode:</strong> {(ship?.transport_mode || sp?.transport_mode || 'ROAD').toUpperCase()}</div>
+                    <div><strong>Route:</strong> {originStr} &rarr; {destStr}</div>
+                    <div><strong>Customer / Order:</strong> {ship?.customer_name || sp?.customer_name || ship?.order_number || 'N/A'}</div>
+                    <div><strong>Assigned Driver:</strong> {driverLabel}</div>
+                    <div><strong>Assigned Vehicle:</strong> {vehicleLabel}</div>
+                    <div><strong>Cargo:</strong> {sp ? `${sp.total_packages || 1} pkg • ${sp.total_weight_kg || 0} kg` : (ship?.raw_metadata?.cargo_description || 'Standard Freight')}</div>
+                    <div><strong>Exception:</strong> {linkedExc ? `${linkedExc.exception_type} (${linkedExc.severity})` : 'Active Disruption'}</div>
+                  </div>
+                  {(linkedExc?.description || sp?.delay_reason) && (
+                    <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 6, color: '#475569' }}>
+                      <strong>Exception Reason:</strong> {linkedExc?.description || sp?.delay_reason}
+                    </div>
+                  )}
                 </div>
                 {mainInstr && (
                   <div style={{ background: '#F8FAFC', borderLeft: '3px solid #2563EB', padding: '10px 12px', borderRadius: 6, fontSize: 12.5, color: '#1E293B', lineHeight: 1.5, whiteSpace: 'pre-line' }}>

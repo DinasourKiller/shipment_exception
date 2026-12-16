@@ -5,8 +5,9 @@ channel delivery preferences, and manual operational broadcasts with RBAC author
 """
 
 import uuid
-from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Body, Depends, Header, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
@@ -59,6 +60,12 @@ async def list_notifications(
     status: Optional[str] = Query(default=None),
     channel: Optional[str] = Query(default=None),
     priority: Optional[str] = Query(default=None),
+    category: Optional[str] = Query(default=None),
+    read_state: Optional[str] = Query(default=None),
+    action_required: Optional[bool] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+    date_from: Optional[datetime] = Query(default=None),
+    date_to: Optional[datetime] = Query(default=None),
     service: NotificationService = Depends(get_notification_service),
     current_user: User = Depends(require_permissions("notifications:read")),
 ) -> ApiResponse[PaginatedNotificationResponse]:
@@ -69,6 +76,13 @@ async def list_notifications(
         status=status,
         channel=channel,
         priority=priority,
+        recipient_email=current_user.email,
+        category=category,
+        read_state=read_state,
+        action_required=action_required,
+        search=search,
+        date_from=date_from,
+        date_to=date_to,
     )
     return ApiResponse(
         success=True,
@@ -101,7 +115,11 @@ async def mark_notification_read(
     if not existing:
         raise EntityNotFoundException("Notification", notification_id)
     await assert_notification_ownership(service.repository.session, current_user, existing)
-    notification = await service.mark_as_read(notification_id=notification_id, user_id=current_user.id)
+    notification = await service.mark_as_read(
+        notification_id=notification_id,
+        user_id=current_user.id,
+        recipient_email=current_user.email,
+    )
     return ApiResponse(
         success=True,
         data=NotificationResponse.model_validate(notification),
@@ -121,11 +139,81 @@ async def mark_all_notifications_read(
     service: NotificationService = Depends(get_notification_service),
     current_user: User = Depends(require_permissions("notifications:read")),
 ) -> ApiResponse[dict]:
-    count = await service.mark_all_as_read(user_id=current_user.id)
+    count = await service.mark_all_as_read(user_id=current_user.id, recipient_email=current_user.email)
     return ApiResponse(
         success=True,
         data={"marked_read_count": count},
         message=f"Marked {count} notifications as read.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.patch(
+    "/{notification_id}/unread",
+    response_model=ApiResponse[NotificationResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Mark notification as unread",
+)
+async def mark_notification_unread(
+    notification_id: uuid.UUID,
+    service: NotificationService = Depends(get_notification_service),
+    current_user: User = Depends(require_permissions("notifications:read")),
+) -> ApiResponse[NotificationResponse]:
+    from sqlalchemy import select
+    from app.modules.notifications.models import Notification
+
+    existing = (
+        await service.repository.session.execute(
+            select(Notification).where(Notification.id == notification_id)
+        )
+    ).scalar_one_or_none()
+    if not existing:
+        raise EntityNotFoundException("Notification", notification_id)
+    await assert_notification_ownership(service.repository.session, current_user, existing)
+    notification = await service.mark_as_unread(
+        notification_id=notification_id,
+        user_id=current_user.id,
+        recipient_email=current_user.email,
+    )
+    return ApiResponse(
+        success=True,
+        data=NotificationResponse.model_validate(notification),
+        message="Notification marked as unread.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.patch(
+    "/{notification_id}/archive",
+    response_model=ApiResponse[NotificationResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Archive notification",
+)
+async def archive_notification(
+    notification_id: uuid.UUID,
+    service: NotificationService = Depends(get_notification_service),
+    current_user: User = Depends(require_permissions("notifications:read")),
+) -> ApiResponse[NotificationResponse]:
+    from sqlalchemy import select
+    from app.modules.notifications.models import Notification
+
+    existing = (
+        await service.repository.session.execute(
+            select(Notification).where(Notification.id == notification_id)
+        )
+    ).scalar_one_or_none()
+    if not existing:
+        raise EntityNotFoundException("Notification", notification_id)
+    await assert_notification_ownership(service.repository.session, current_user, existing)
+    notification = await service.archive_notification(
+        notification_id=notification_id,
+        user_id=current_user.id,
+        recipient_email=current_user.email,
+    )
+    return ApiResponse(
+        success=True,
+        data=NotificationResponse.model_validate(notification),
+        message="Notification archived.",
         correlation_id=get_correlation_id(),
     )
 
@@ -176,14 +264,14 @@ async def update_preferences(
     response_model=ApiResponse[NotificationResponse],
     status_code=status.HTTP_201_CREATED,
     summary="Broadcast operational alert",
-    description="Sends a broadcast notification to all control tower operators.",
+    description="Sends a targeted broadcast notification creating independent per-recipient records (System Administrator only).",
 )
 async def broadcast_alert(
     payload: NotificationCreateRequest,
     service: NotificationService = Depends(get_notification_service),
-    _: User = Depends(require_permissions("exceptions:manage")),
+    current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[NotificationResponse]:
-    notification = await service.send_notification(payload)
+    notification = await service.broadcast_to_audience(payload, actor_id=current_user.id)
     return ApiResponse(
         success=True,
         data=NotificationResponse.model_validate(notification),
@@ -211,6 +299,11 @@ async def get_email_config(
     resp = EmailConfigResponse(
         id=config.id,
         is_enabled=config.is_enabled,
+        delivery_mode=getattr(config, "delivery_mode", "SMTP_GATEWAY"),
+        api_provider=getattr(config, "api_provider", "RESEND"),
+        api_endpoint=getattr(config, "api_endpoint", None),
+        api_key_configured=bool(getattr(config, "api_key", None)),
+        fallback_to_in_app=bool(getattr(config, "fallback_to_in_app", True)),
         smtp_host=config.smtp_host,
         smtp_port=config.smtp_port,
         security_protocol=config.security_protocol,
@@ -219,6 +312,23 @@ async def get_email_config(
         sender_name=config.sender_name,
         sender_email=config.sender_email,
         reply_to_email=config.reply_to_email,
+        secondary_enabled=bool(getattr(config, "secondary_enabled", False)),
+        secondary_delivery_mode=getattr(config, "secondary_delivery_mode", None),
+        secondary_api_provider=getattr(config, "secondary_api_provider", None),
+        secondary_api_endpoint=getattr(config, "secondary_api_endpoint", None),
+        secondary_api_key_configured=bool(getattr(config, "secondary_api_key", None)),
+        secondary_smtp_host=getattr(config, "secondary_smtp_host", None),
+        secondary_smtp_port=getattr(config, "secondary_smtp_port", None),
+        secondary_security_protocol=getattr(config, "secondary_security_protocol", None),
+        secondary_smtp_username=getattr(config, "secondary_smtp_username", None),
+        secondary_smtp_password_configured=bool(getattr(config, "secondary_smtp_password", None)),
+        provider_health_status=getattr(config, "provider_health_status", "HEALTHY"),
+        consecutive_failures=int(getattr(config, "consecutive_failures", 0) or 0),
+        circuit_open_until=getattr(config, "circuit_open_until", None),
+        last_success_at=getattr(config, "last_success_at", None),
+        last_failure_at=getattr(config, "last_failure_at", None),
+        last_failure_reason=getattr(config, "last_failure_reason", None),
+        rate_limit_per_minute=int(getattr(config, "rate_limit_per_minute", 60) or 60),
         updated_at=config.updated_at,
     )
     return ApiResponse(
@@ -245,6 +355,11 @@ async def update_email_config(
     resp = EmailConfigResponse(
         id=config.id,
         is_enabled=config.is_enabled,
+        delivery_mode=getattr(config, "delivery_mode", "SMTP_GATEWAY"),
+        api_provider=getattr(config, "api_provider", "RESEND"),
+        api_endpoint=getattr(config, "api_endpoint", None),
+        api_key_configured=bool(getattr(config, "api_key", None)),
+        fallback_to_in_app=bool(getattr(config, "fallback_to_in_app", True)),
         smtp_host=config.smtp_host,
         smtp_port=config.smtp_port,
         security_protocol=config.security_protocol,
@@ -253,6 +368,23 @@ async def update_email_config(
         sender_name=config.sender_name,
         sender_email=config.sender_email,
         reply_to_email=config.reply_to_email,
+        secondary_enabled=bool(getattr(config, "secondary_enabled", False)),
+        secondary_delivery_mode=getattr(config, "secondary_delivery_mode", None),
+        secondary_api_provider=getattr(config, "secondary_api_provider", None),
+        secondary_api_endpoint=getattr(config, "secondary_api_endpoint", None),
+        secondary_api_key_configured=bool(getattr(config, "secondary_api_key", None)),
+        secondary_smtp_host=getattr(config, "secondary_smtp_host", None),
+        secondary_smtp_port=getattr(config, "secondary_smtp_port", None),
+        secondary_security_protocol=getattr(config, "secondary_security_protocol", None),
+        secondary_smtp_username=getattr(config, "secondary_smtp_username", None),
+        secondary_smtp_password_configured=bool(getattr(config, "secondary_smtp_password", None)),
+        provider_health_status=getattr(config, "provider_health_status", "HEALTHY"),
+        consecutive_failures=int(getattr(config, "consecutive_failures", 0) or 0),
+        circuit_open_until=getattr(config, "circuit_open_until", None),
+        last_success_at=getattr(config, "last_success_at", None),
+        last_failure_at=getattr(config, "last_failure_at", None),
+        last_failure_reason=getattr(config, "last_failure_reason", None),
+        rate_limit_per_minute=int(getattr(config, "rate_limit_per_minute", 60) or 60),
         updated_at=config.updated_at,
     )
     return ApiResponse(
@@ -351,4 +483,427 @@ async def update_action_rule(
         message=f"Action rule '{rule.action_event}' updated successfully.",
         correlation_id=get_correlation_id(),
     )
+
+
+@router.get(
+    "/dead-letters",
+    response_model=ApiResponse[List[dict]],
+    status_code=status.HTTP_200_OK,
+    summary="List Notification Dead Letters",
+    description="Lists exhausted or permanently failed notification/delivery dead letters for System Administrator review.",
+)
+async def list_dead_letters(
+    replay_status: Optional[str] = Query(None, description="Filter by replay status (PENDING_REVIEW, REPLAYED, REJECTED_STALE, DISCARDED)"),
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[List[dict]]:
+    from app.modules.notifications.dead_letter import DeadLetterService
+
+    svc = DeadLetterService(db)
+    rows = await svc.list_dead_letters(replay_status=replay_status, limit=limit)
+    data = [
+        {
+            "id": str(r.id),
+            "source_type": r.source_type,
+            "outbox_id": str(r.outbox_id) if r.outbox_id else None,
+            "delivery_id": str(r.delivery_id) if r.delivery_id else None,
+            "event_id": str(r.event_id) if r.event_id else None,
+            "event_type": r.event_type,
+            "failure_reason": r.failure_reason,
+            "error_classification": r.error_classification,
+            "attempt_count": r.attempt_count,
+            "failed_at": r.failed_at.isoformat() if r.failed_at else None,
+            "replay_status": r.replay_status,
+            "replayed_at": r.replayed_at.isoformat() if r.replayed_at else None,
+            "replay_notes": r.replay_notes,
+        }
+        for r in rows
+    ]
+    return ApiResponse(
+        success=True,
+        data=data,
+        message=f"Retrieved {len(data)} dead letter record(s).",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/dead-letters/{dead_letter_id}/replay",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Replay Notification Dead Letter",
+    description="Revalidates recipient authorization and business relevance, then safely re-queues the dead-lettered job.",
+)
+async def replay_dead_letter(
+    dead_letter_id: uuid.UUID,
+    notes: Optional[str] = Query(None, max_length=500),
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.dead_letter import DeadLetterService
+
+    svc = DeadLetterService(db)
+    result = await svc.replay_dead_letter(
+        dead_letter_id=dead_letter_id,
+        actor_id=current_user.id,
+        notes=notes,
+    )
+    return ApiResponse(
+        success=True,
+        data=result,
+        message="Dead letter replay processed.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/ws-ticket",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Issue Short-Lived WebSocket Ticket",
+    description="Issues a single-use 30-second ticket for authenticating WS /api/v1/ws/notifications without exposing JWTs in URLs.",
+)
+async def issue_ws_notification_ticket(
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.ws_realtime import TICKET_TTL_SECONDS, ticket_store
+
+    ticket = await ticket_store.issue_ticket(current_user.id)
+    return ApiResponse(
+        success=True,
+        data={
+            "ticket": ticket,
+            "expires_in": TICKET_TTL_SECONDS,
+            "ws_path": "/api/v1/ws/notifications",
+        },
+        message="WebSocket connection ticket issued.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.get(
+    "/admin/stats",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Notification Admin Dashboard Stats",
+)
+async def get_admin_notification_stats(
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.admin_service import NotificationAdminService
+
+    stats = await NotificationAdminService(db).get_dashboard_stats()
+    return ApiResponse(success=True, data=stats, message="Admin notification statistics retrieved.", correlation_id=get_correlation_id())
+
+
+@router.get(
+    "/admin/deliveries",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="List Notification Deliveries & Attempts",
+)
+async def list_admin_deliveries(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    delivery_status: Optional[str] = Query(None),
+    channel: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.admin_service import NotificationAdminService
+
+    res = await NotificationAdminService(db).list_deliveries(
+        page=page, page_size=page_size, delivery_status=delivery_status, channel=channel
+    )
+    return ApiResponse(success=True, data=res, message="Delivery history retrieved.", correlation_id=get_correlation_id())
+
+
+@router.get(
+    "/admin/templates",
+    response_model=ApiResponse[List[dict]],
+    status_code=status.HTTP_200_OK,
+    summary="List Versioned Notification Templates",
+)
+async def list_admin_templates(
+    template_key: Optional[str] = Query(None),
+    channel: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[List[dict]]:
+    from app.modules.notifications.templates import NotificationTemplateService
+
+    rows = await NotificationTemplateService(db).list_templates(template_key=template_key, channel=channel)
+    data = [
+        {
+            "id": str(t.id),
+            "template_key": t.template_key,
+            "channel": t.channel,
+            "role_scope": t.role_scope,
+            "locale": t.locale,
+            "version": t.version,
+            "status": t.status,
+            "subject_template": t.subject_template,
+            "body_template": t.body_template,
+            "allowed_variables": t.allowed_variables or [],
+            "published_at": t.published_at.isoformat() if t.published_at else None,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+        }
+        for t in rows
+    ]
+    return ApiResponse(success=True, data=data, message=f"Retrieved {len(data)} template version(s).", correlation_id=get_correlation_id())
+
+
+@router.post(
+    "/admin/templates",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Draft Notification Template Version",
+)
+async def create_admin_template(
+    payload: Dict[str, Any] = Body(...),
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.templates import NotificationTemplateService
+
+    tpl = await NotificationTemplateService(db).create_draft(
+        template_key=str(payload.get("template_key") or "CUSTOM_TEMPLATE"),
+        channel=str(payload.get("channel") or "EMAIL"),
+        role_scope=str(payload.get("role_scope") or "ALL"),
+        locale=str(payload.get("locale") or "en"),
+        subject_template=str(payload.get("subject_template") or ""),
+        body_template=str(payload.get("body_template") or ""),
+        allowed_variables=payload.get("allowed_variables"),
+        actor_id=current_user.id,
+    )
+    await db.commit()
+    return ApiResponse(
+        success=True,
+        data={"id": str(tpl.id), "template_key": tpl.template_key, "version": tpl.version, "status": tpl.status},
+        message="Draft template version created.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/admin/templates/{template_id}/publish",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Publish Notification Template Version",
+)
+async def publish_admin_template(
+    template_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.templates import NotificationTemplateService
+
+    tpl = await NotificationTemplateService(db).publish_version(template_id)
+    await db.commit()
+    return ApiResponse(
+        success=True,
+        data={"id": str(tpl.id), "version": tpl.version, "status": tpl.status},
+        message="Template version published.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/admin/templates/{template_id}/restore",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Restore Previous Notification Template Version",
+)
+async def restore_admin_template(
+    template_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.templates import NotificationTemplateService
+
+    tpl = await NotificationTemplateService(db).restore_version(template_id, actor_id=current_user.id)
+    await db.commit()
+    return ApiResponse(
+        success=True,
+        data={"id": str(tpl.id), "version": tpl.version, "status": tpl.status},
+        message="Previous template version restored and published.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/admin/templates/preview",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Preview Restricted Template Rendering",
+)
+async def preview_admin_template(
+    payload: Dict[str, Any] = Body(...),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.templates import NotificationTemplateService
+
+    rendered = NotificationTemplateService.preview(
+        subject_template=str(payload.get("subject_template") or ""),
+        body_template=str(payload.get("body_template") or ""),
+        variables=dict(payload.get("variables") or {}),
+        channel=str(payload.get("channel") or "EMAIL"),
+    )
+    return ApiResponse(success=True, data=rendered, message="Template preview rendered.", correlation_id=get_correlation_id())
+
+
+@router.get(
+    "/admin/escalation-policies",
+    response_model=ApiResponse[List[dict]],
+    status_code=status.HTTP_200_OK,
+    summary="List SLA Escalation Policies",
+)
+async def list_escalation_policies(
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[List[dict]]:
+    from app.modules.notifications.admin_service import NotificationAdminService
+
+    rows = await NotificationAdminService(db).list_escalation_policies()
+    await db.commit()
+    data = [
+        {
+            "id": str(p.id),
+            "policy_code": p.policy_code,
+            "name": p.name,
+            "warning_thresholds": p.warning_thresholds,
+            "escalation_roles": p.escalation_roles,
+            "reminder_interval_minutes": p.reminder_interval_minutes,
+            "channels": p.channels,
+            "is_active": p.is_active,
+        }
+        for p in rows
+    ]
+    return ApiResponse(success=True, data=data, message="Escalation policies retrieved.", correlation_id=get_correlation_id())
+
+
+@router.put(
+    "/admin/escalation-policies/{policy_id}",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Update SLA Escalation Policy",
+)
+async def update_escalation_policy(
+    policy_id: uuid.UUID,
+    payload: Dict[str, Any] = Body(...),
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.admin_service import NotificationAdminService
+
+    pol = await NotificationAdminService(db).update_escalation_policy(policy_id, payload)
+    await db.commit()
+    return ApiResponse(
+        success=True,
+        data={"id": str(pol.id), "policy_code": pol.policy_code, "is_active": pol.is_active},
+        message="Escalation policy updated.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/admin/broadcast/preview",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Preview Broadcast Audience",
+)
+async def preview_broadcast_audience(
+    payload: Dict[str, Any] = Body(...),
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.admin_service import NotificationAdminService
+
+    users = await NotificationAdminService(db).resolve_broadcast_audience(
+        audience_type=str(payload.get("audience_type") or "GLOBAL"),
+        target_roles=payload.get("target_roles"),
+        carrier_code=payload.get("carrier_code"),
+        customer_email=payload.get("customer_email"),
+    )
+    return ApiResponse(
+        success=True,
+        data={"recipient_count": len(users), "sample_emails": [u.email for u in users[:10]]},
+        message=f"Audience resolves to {len(users)} active user(s).",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/admin/broadcast",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Authorized Operational Broadcast",
+)
+async def create_admin_broadcast(
+    payload: Dict[str, Any] = Body(...),
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.admin_service import NotificationAdminService
+
+    scheduled_at = datetime.fromisoformat(payload["scheduled_at"]) if payload.get("scheduled_at") else None
+    expires_at = datetime.fromisoformat(payload["expires_at"]) if payload.get("expires_at") else None
+    res = await NotificationAdminService(db).create_broadcast(
+        title=str(payload.get("title") or ""),
+        message=str(payload.get("message") or ""),
+        priority=str(payload.get("priority") or "MEDIUM"),
+        audience_type=str(payload.get("audience_type") or "GLOBAL"),
+        target_roles=payload.get("target_roles"),
+        carrier_code=payload.get("carrier_code"),
+        customer_email=payload.get("customer_email"),
+        scheduled_at=scheduled_at,
+        expires_at=expires_at,
+        actor_id=current_user.id,
+    )
+    await db.commit()
+    return ApiResponse(success=True, data=res, message="Broadcast announcement processed.", correlation_id=get_correlation_id())
+
+
+@router.post(
+    "/callbacks/{provider}",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Provider Delivery Status Callback",
+)
+async def receive_provider_callback(
+    provider: str,
+    request: Request,
+    x_webhook_signature: Optional[str] = Header(default=None, alias="X-Webhook-Signature"),
+    db: AsyncSession = Depends(get_db_session),
+) -> ApiResponse[dict]:
+    from app.modules.notifications.callbacks import DeliveryCallbackService
+
+    raw_body = await request.body()
+    payload = await request.json()
+    res = await DeliveryCallbackService(db).process_callback(
+        provider=provider,
+        payload=payload if isinstance(payload, dict) else {},
+        raw_body=raw_body,
+        signature_header=x_webhook_signature,
+    )
+    await db.commit()
+    return ApiResponse(success=True, data=res, message="Delivery callback processed.", correlation_id=get_correlation_id())
+
+
+@router.get(
+    "/metrics",
+    summary="Prometheus Operational Metrics",
+    description="Exposes Prometheus-compatible notification operational metrics for System Administrators.",
+)
+async def get_notification_metrics(
+    db: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(require_roles("System Administrator")),
+):
+    from fastapi.responses import PlainTextResponse
+    from app.modules.notifications.observability import collect_prometheus_metrics
+
+    text_body = await collect_prometheus_metrics(db)
+    return PlainTextResponse(content=text_body, media_type="text/plain; version=0.0.4")
 
