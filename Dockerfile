@@ -12,7 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip wheel --no-cache-dir --no-deps --wheel-dir /build/wheels -r requirements.txt
+    && pip wheel --no-cache-dir \
+    --wheel-dir /build/wheels -r requirements.txt
 
 # Stage 2: Production Runtime image
 FROM python:3.13-slim AS runner
@@ -28,8 +29,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
 
 COPY --from=builder /build/wheels /wheels
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir /wheels/* \
+COPY requirements.txt .
+
+RUN pip install --no-index --find-links=/wheels \
+    -r requirements.txt \
+    && pip check \
     && rm -rf /wheels
 
 # Copy application source code
