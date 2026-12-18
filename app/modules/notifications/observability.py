@@ -87,7 +87,7 @@ async def collect_prometheus_metrics(session: AsyncSession) -> str:
         (
             await session.execute(
                 select(func.count(NotificationOutbox.id)).where(
-                    NotificationOutbox.status.in_([OutboxStatus.PENDING.value, OutboxStatus.RETRY_SCHEDULED.value])
+                    NotificationOutbox.processing_status.in_([OutboxStatus.PENDING.value, OutboxStatus.RETRY_SCHEDULED.value])
                 )
             )
         ).scalar()

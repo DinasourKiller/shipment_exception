@@ -3,7 +3,7 @@
 import uuid
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
@@ -38,6 +38,7 @@ router = APIRouter()
 async def list_resources(
     type: Optional[str] = Query(None, description="Filter by type (Vehicle or Driver)"),
     status_filter: Optional[str] = Query(None, alias="status", description="Filter by status (Active, Maintenance, Inactive)"),
+    limit: int = Query(500, ge=1, le=1000, description="Maximum number of resources to return"),
     session: AsyncSession = Depends(get_db_session),
     current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor")),
 ) -> ApiResponse[List[FleetResourceResponse]]:
@@ -46,7 +47,7 @@ async def list_resources(
         stmt = stmt.where(FleetResource.type == type)
     if status_filter and status_filter.upper() != "ALL":
         stmt = stmt.where(FleetResource.status == status_filter)
-    rows = (await session.execute(stmt)).scalars().all()
+    rows = (await session.execute(stmt.limit(limit))).scalars().all()
     roles = await get_user_roles_set(session, current_user.id)
     if not is_global_operator(roles) and "Carrier" in roles:
         tokens = await get_carrier_identity_tokens(session, current_user)
@@ -61,8 +62,30 @@ async def list_resources(
             )
         ]
     user_rows = []
-    if any(r.type == "Carrier" for r in rows):
-        user_rows = (await session.execute(select(User.email, User.full_name, User.is_active))).all()
+    carrier_rows = [r for r in rows if r.type == "Carrier"]
+    if carrier_rows:
+        candidate_emails = sorted({
+            (r.plate_number or "").strip().lower()
+            for r in carrier_rows
+            if (r.plate_number or "").strip()
+        })
+        candidate_names = sorted({
+            (r.carrier_name or r.model or "").strip().lower()
+            for r in carrier_rows
+            if (r.carrier_name or r.model or "").strip()
+        })
+        user_filters = []
+        if candidate_emails:
+            user_filters.append(func.lower(User.email).in_(candidate_emails))
+        for cname in candidate_names:
+            user_filters.append(func.lower(User.full_name) == cname)
+            user_filters.append(func.lower(User.full_name).startswith(f"{cname} (", autoescape=True))
+        if user_filters:
+            user_rows = (
+                await session.execute(
+                    select(User.email, User.full_name, User.is_active).where(or_(*user_filters))
+                )
+            ).all()
 
     response_items: List[FleetResourceResponse] = []
     for r in rows:

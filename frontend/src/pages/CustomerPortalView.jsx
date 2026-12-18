@@ -600,7 +600,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
         <div className="cs-search-bar" style={{ display: 'flex', alignItems: 'center', background: '#F8FAFC', padding: '6px 14px', borderRadius: 9999, border: '1px solid #CBD5E1', gap: 8 }}>
           <Search size={14} color="#64748B" />
-          <input placeholder="e.g. TRK-001"
+          <input
             type="text"
             value={trackingInput}
             onChange={(e) => setTrackingInput(e.target.value)}

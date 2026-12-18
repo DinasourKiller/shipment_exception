@@ -74,6 +74,7 @@ async def list_documents(
     entity_type: Optional[str] = Query(None),
     entity_id: Optional[str] = Query(None),
     document_type: Optional[str] = Query(None),
+    limit: int = Query(200, ge=1, le=1000),
     current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier")),
     session: AsyncSession = Depends(get_db_session),
 ) -> ApiResponse[List[EntityDocumentResponse]]:
@@ -86,7 +87,7 @@ async def list_documents(
     if document_type:
         stmt = stmt.where(EntityDocument.document_type == document_type.strip().upper())
 
-    rows = (await session.execute(stmt)).scalars().all()
+    rows = (await session.execute(stmt.limit(limit))).scalars().all()
     if not is_global_operator(roles) and "Carrier" in roles:
         tokens = await get_carrier_identity_tokens(session, current_user)
         rows = [

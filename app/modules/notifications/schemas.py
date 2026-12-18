@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.notifications.models import (
     NotificationChannel,
@@ -115,6 +115,37 @@ class NotificationPreferenceResponse(BaseModel):
     delivery_frequency: str = "IMMEDIATE"
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coalesce_none_defaults(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            d = dict(data)
+            if d.get("category_preferences") is None:
+                d["category_preferences"] = {}
+            if d.get("quiet_hours_enabled") is None:
+                d["quiet_hours_enabled"] = False
+            if d.get("timezone") is None:
+                d["timezone"] = "UTC"
+            if d.get("delivery_frequency") is None:
+                d["delivery_frequency"] = "IMMEDIATE"
+            return d
+        # ORM instance
+        return {
+            "id": getattr(data, "id", None),
+            "user_id": getattr(data, "user_id", None),
+            "in_app_enabled": getattr(data, "in_app_enabled", True),
+            "email_enabled": getattr(data, "email_enabled", True),
+            "webhook_enabled": getattr(data, "webhook_enabled", False),
+            "webhook_url": getattr(data, "webhook_url", None),
+            "min_priority": getattr(data, "min_priority", "LOW") or "LOW",
+            "category_preferences": getattr(data, "category_preferences", None) or {},
+            "quiet_hours_enabled": bool(getattr(data, "quiet_hours_enabled", False) or False),
+            "quiet_hours_start": getattr(data, "quiet_hours_start", None) or "22:00",
+            "quiet_hours_end": getattr(data, "quiet_hours_end", None) or "07:00",
+            "timezone": getattr(data, "timezone", None) or "UTC",
+            "delivery_frequency": getattr(data, "delivery_frequency", None) or "IMMEDIATE",
+        }
 
 
 class PaginatedNotificationResponse(BaseModel):

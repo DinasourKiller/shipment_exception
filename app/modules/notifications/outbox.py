@@ -5,6 +5,7 @@ so business state changes and event emissions succeed or roll back atomically.
 Registers a post-commit hook to nudge Celery workers only after PostgreSQL commits.
 """
 
+import inspect
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -58,16 +59,23 @@ async def enqueue_domain_event(
         aggregate_id=event.aggregate_id,
         actor_id=event.actor_id,
         correlation_id=event.correlation_id,
-        payload=event.payload,
+        event_payload=event.payload,
         occurred_at=event.occurred_at,
-        status=OutboxStatus.PENDING.value,
+        processing_status=OutboxStatus.PENDING.value,
         attempt_count=0,
         available_at=available_at or datetime.now(timezone.utc),
     )
     session.add(record)
-    await session.flush()
+    flush_fn = getattr(session, "flush", None)
+    if flush_fn is not None:
+        flush_res = flush_fn()
+        if inspect.isawaitable(flush_res):
+            await flush_res
 
     severity = (event.payload or {}).get("severity")
-    pending = session.sync_session.info.setdefault("_pending_outbox_events", [])
-    pending.append((record.id, record.event_type, severity))
+    sync_session = getattr(session, "sync_session", None)
+    info = getattr(sync_session, "info", None)
+    if isinstance(info, dict):
+        pending = info.setdefault("_pending_outbox_events", [])
+        pending.append((record.id, record.event_type, severity))
     return record

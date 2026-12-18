@@ -18,6 +18,8 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
       - POSTGRES_DB=shipment_control_tower
+      - TRANSITIQ_DB_CONFIG_SOURCE=${TRANSITIQ_DB_CONFIG_SOURCE:-environment}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in environment}
       - OLLAMA_BASE_URL=http://ollama:11434
       - OLLAMA_MODEL=gemma2:2b
       - MENDIX_BASE_URL=http://api:8000/api/v1/mock/mendix
@@ -55,7 +57,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d shipment_control_tower"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-control_tower_app} -d shipment_control_tower"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -111,6 +113,7 @@ services:
     container_name: control_tower_notification_critical_worker
     restart: unless-stopped
     stop_grace_period: 30s
+    entrypoint: []
     command: >
       celery -A app.workers.celery_app:celery_app worker
       --loglevel=INFO
@@ -124,6 +127,8 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
       - POSTGRES_DB=shipment_control_tower
+      - TRANSITIQ_DB_CONFIG_SOURCE=${TRANSITIQ_DB_CONFIG_SOURCE:-environment}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in environment}
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       postgres:
@@ -148,6 +153,7 @@ services:
     container_name: control_tower_notification_email_worker
     restart: unless-stopped
     stop_grace_period: 30s
+    entrypoint: []
     command: >
       celery -A app.workers.celery_app:celery_app worker
       --loglevel=INFO
@@ -161,6 +167,8 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
       - POSTGRES_DB=shipment_control_tower
+      - TRANSITIQ_DB_CONFIG_SOURCE=${TRANSITIQ_DB_CONFIG_SOURCE:-environment}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in environment}
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       postgres:
@@ -180,6 +188,7 @@ services:
     container_name: control_tower_notification_worker
     restart: unless-stopped
     stop_grace_period: 30s
+    entrypoint: []
     command: >
       celery -A app.workers.celery_app:celery_app worker
       --loglevel=INFO
@@ -193,6 +202,8 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
       - POSTGRES_DB=shipment_control_tower
+      - TRANSITIQ_DB_CONFIG_SOURCE=${TRANSITIQ_DB_CONFIG_SOURCE:-environment}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in environment}
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       postgres:
@@ -211,6 +222,7 @@ services:
       dockerfile: Dockerfile
     container_name: control_tower_notification_scheduler
     restart: unless-stopped
+    entrypoint: []
     command: >
       celery -A app.workers.celery_app:celery_app beat
       --loglevel=INFO
@@ -223,6 +235,8 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-control_tower_app}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
       - POSTGRES_DB=shipment_control_tower
+      - TRANSITIQ_DB_CONFIG_SOURCE=${TRANSITIQ_DB_CONFIG_SOURCE:-environment}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in environment}
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       postgres:

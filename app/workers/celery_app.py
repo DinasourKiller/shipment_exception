@@ -55,8 +55,14 @@ celery_app.conf.update(
     worker_cancel_long_running_tasks_on_connection_loss=True,
     task_soft_time_limit=settings.CELERY_TASK_SOFT_TIME_LIMIT,
     task_time_limit=settings.CELERY_TASK_TIME_LIMIT,
+    broker_connection_retry=False,
     broker_connection_retry_on_startup=True,
-    broker_transport_options={"visibility_timeout": max(120, settings.NOTIFICATION_OUTBOX_LEASE_SECONDS * 2)},
+    broker_connection_max_retries=1,
+    broker_transport_options={
+        "visibility_timeout": max(120, settings.NOTIFICATION_OUTBOX_LEASE_SECONDS * 2),
+        "socket_connect_timeout": 1,
+        "socket_timeout": 1,
+    },
     result_expires=3600,
     beat_schedule={
         "sweep-pending-outbox-every-15s": {

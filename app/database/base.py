@@ -69,3 +69,14 @@ class TimestampMixin:
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+class UUIDPrimaryKeyOnlyMixin(UUIDPrimaryKeyMixin):
+    """UUID primary key without a redundant secondary index."""
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        nullable=False,
+        index=False,
+    )

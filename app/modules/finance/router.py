@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -66,10 +66,11 @@ class ResolveLocationRequest(BaseModel):
 
 @router.get("/exchange-rates", response_model=ApiResponse[List[Dict[str, Any]]], status_code=status.HTTP_200_OK)
 async def list_exchange_rates(
+    limit: int = Query(200, ge=1, le=500),
     session: AsyncSession = Depends(get_db_session),
     _: User = Depends(get_current_user),
 ) -> ApiResponse[List[Dict[str, Any]]]:
-    rows = (await session.execute(select(ExchangeRateRecord).order_by(ExchangeRateRecord.currency_code))).scalars().all()
+    rows = (await session.execute(select(ExchangeRateRecord).order_by(ExchangeRateRecord.currency_code).limit(limit))).scalars().all()
     data = [
         {
             "id": str(r.id),
@@ -143,10 +144,11 @@ async def convert_currency(
 
 @router.get("/regional-rates", response_model=ApiResponse[List[Dict[str, Any]]], status_code=status.HTTP_200_OK)
 async def list_regional_rates(
+    limit: int = Query(200, ge=1, le=500),
     session: AsyncSession = Depends(get_db_session),
     _: User = Depends(get_current_user),
 ) -> ApiResponse[List[Dict[str, Any]]]:
-    rows = (await session.execute(select(RegionalRateConfig).order_by(RegionalRateConfig.country_code))).scalars().all()
+    rows = (await session.execute(select(RegionalRateConfig).order_by(RegionalRateConfig.country_code).limit(limit))).scalars().all()
     data = [
         {
             "id": str(r.id),

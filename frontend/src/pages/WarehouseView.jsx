@@ -630,7 +630,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 New Appointment Time
               </label>
-              <input placeholder="e.g. 14:30 UTC"
+              <input
                 type="text"
                 value={rescheduleForm.new_time}
                 onChange={(e) => setRescheduleForm({ ...rescheduleForm, new_time: e.target.value })}
@@ -644,7 +644,7 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Reschedule Reason
               </label>
-              <textarea placeholder="Enter reason for dock appointment reschedule..."
+              <textarea
                 value={rescheduleForm.reason}
                 onChange={(e) => setRescheduleForm({ ...rescheduleForm, reason: e.target.value })}
                 placeholder="Operational justification for slot amendment..."

@@ -126,12 +126,61 @@ async def test_database_connection(cfg: Dict[str, Any]) -> Tuple[bool, float, st
         await probe_engine.dispose()
 
 
-async def reconfigure_database_engine(cfg: Dict[str, Any]) -> None:
-    """Atomically swap the live SQLAlchemy async engine and rebind AsyncSessionLocal."""
-    global async_engine
-    old_engine = async_engine
-    new_engine = _build_engine_from_config(cfg)
-    async_engine = new_engine
-    AsyncSessionLocal.configure(bind=new_engine)
-    await old_engine.dispose()
-    logger.info("Database engine hot-reconfigured for host=%s db=%s", cfg["host"], cfg["database"])
+async def reconfigure_database_engine(
+    cfg: Dict[str, Any],
+) -> None:
+    """Prevent runtime database engine switching.
+
+    Database configuration changes must be applied through
+    a controlled application restart after validating the
+    target database.
+    """
+
+    raise RuntimeError(
+        "Runtime database engine switching is disabled. "
+        "Validate the target database configuration and "
+        "schema, then restart the application and all "
+        "background workers to activate the new database."
+    )
+
+
+async def validate_target_database_for_activation(cfg: Dict[str, Any]):
+    """Validate target PostgreSQL connectivity, Alembic revision, and schema readiness using NullPool."""
+    from app.database.schema_readiness import assert_schema_ready
+
+    db_type = str(cfg.get("db_type") or "").strip().lower()
+    if db_type != "postgresql":
+        raise ValueError(f"Unsupported database engine '{db_type}' for activation. Only PostgreSQL is supported.")
+
+    probe_engine = create_async_engine(
+        build_async_db_url(cfg),
+        poolclass=NullPool,
+        connect_args=build_connect_args(cfg),
+    )
+    try:
+        return await assert_schema_ready(probe_engine)
+    finally:
+        await probe_engine.dispose()
+
+
+async def check_target_writes_since(cfg: Dict[str, Any], since_iso: str) -> int:
+    """Count audit or business writes recorded in target DB since activation timestamp."""
+    from datetime import datetime
+
+    since_dt = datetime.fromisoformat(since_iso)
+    probe_engine = create_async_engine(
+        build_async_db_url(cfg),
+        poolclass=NullPool,
+        connect_args=build_connect_args(cfg),
+    )
+    try:
+        async with probe_engine.connect() as conn:
+            cnt = (
+                await conn.execute(
+                    text("SELECT COUNT(*) FROM public.system_audit_logs WHERE timestamp >= :since_dt"),
+                    {"since_dt": since_dt},
+                )
+            ).scalar()
+            return int(cnt or 0)
+    finally:
+        await probe_engine.dispose()

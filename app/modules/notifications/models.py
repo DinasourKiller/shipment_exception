@@ -24,7 +24,12 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.database.base import (
+    Base,
+    TimestampMixin,
+    UUIDPrimaryKeyMixin,
+    UUIDPrimaryKeyOnlyMixin,
+)
 from app.modules.authentication.models import User
 
 
@@ -243,7 +248,7 @@ class Notification(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
 
 
-class NotificationRecipient(Base, UUIDPrimaryKeyMixin):
+class NotificationRecipient(Base, UUIDPrimaryKeyOnlyMixin):
     """Independent per-recipient ownership and read-state record."""
 
     __tablename__ = "notification_recipients"
@@ -292,7 +297,7 @@ class NotificationRecipient(Base, UUIDPrimaryKeyMixin):
     )
 
 
-class NotificationDelivery(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+class NotificationDelivery(Base, UUIDPrimaryKeyOnlyMixin, TimestampMixin):
     """Channel-specific delivery tracking record independent of recipient read state."""
 
     __tablename__ = "notification_deliveries"
@@ -347,7 +352,7 @@ class NotificationDelivery(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
 
 
-class NotificationDeliveryAttempt(Base, UUIDPrimaryKeyMixin):
+class NotificationDeliveryAttempt(Base, UUIDPrimaryKeyOnlyMixin):
     """Historical attempt log for a NotificationDelivery."""
 
     __tablename__ = "notification_delivery_attempts"
@@ -377,12 +382,15 @@ class NotificationDeliveryAttempt(Base, UUIDPrimaryKeyMixin):
     )
 
 
-class NotificationOutbox(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+class NotificationOutbox(Base, UUIDPrimaryKeyOnlyMixin, TimestampMixin):
     """Transactional outbox record persisted atomically with domain state changes."""
 
     __tablename__ = "notification_outbox"
 
-    event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True, index=True, nullable=False)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=False,
+    )
     event_type: Mapped[str] = mapped_column(String(120), index=True, nullable=False)
     event_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     source_module: Mapped[str] = mapped_column(String(80), nullable=False)
@@ -415,6 +423,10 @@ class NotificationOutbox(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     processed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
+        UniqueConstraint(
+            "event_id",
+            name="notification_outbox_event_id_key",
+        ),
         Index("ix_notif_outbox_claim", "processing_status", "available_at"),
         Index("ix_notif_outbox_lease", "processing_status", "lease_expires_at"),
     )
@@ -481,7 +493,7 @@ class NotificationPreference(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
 
 
-class NotificationDigestItem(Base, UUIDPrimaryKeyMixin):
+class NotificationDigestItem(Base, UUIDPrimaryKeyOnlyMixin):
     """Buffered non-critical notification item awaiting scheduled Hourly/Daily digest aggregation."""
 
     __tablename__ = "notification_digest_items"
@@ -573,7 +585,7 @@ class ActionEmailRule(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     cooldown_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
 
-class NotificationDeadLetter(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+class NotificationDeadLetter(Base, UUIDPrimaryKeyOnlyMixin, TimestampMixin):
     """Persistent dead letter record for exhausted or permanently failed notification/delivery jobs."""
 
     __tablename__ = "notification_dead_letters"
@@ -635,7 +647,7 @@ class NotificationDeadLetter(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
 
 
-class SLAReminderSchedule(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+class SLAReminderSchedule(Base, UUIDPrimaryKeyOnlyMixin, TimestampMixin):
     """Persistent scheduled SLA threshold reminder and post-breach escalation record."""
 
     __tablename__ = "sla_reminder_schedules"
@@ -677,7 +689,7 @@ class SLAReminderSchedule(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
 
 
-class NotificationTemplate(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+class NotificationTemplate(Base, UUIDPrimaryKeyOnlyMixin, TimestampMixin):
     """Versioned, role- and locale-scoped notification template with safe variable rendering."""
 
     __tablename__ = "notification_templates"
@@ -699,7 +711,7 @@ class NotificationTemplate(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
 
 
-class SLAEscalationPolicy(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+class SLAEscalationPolicy(Base, UUIDPrimaryKeyOnlyMixin, TimestampMixin):
     """Configurable SLA escalation thresholds, roles, intervals, and channels."""
 
     __tablename__ = "sla_escalation_policies"
@@ -713,7 +725,7 @@ class SLAEscalationPolicy(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
-class DeliveryCallbackEvent(Base, UUIDPrimaryKeyMixin):
+class DeliveryCallbackEvent(Base, UUIDPrimaryKeyOnlyMixin):
     """Idempotent provider delivery callback audit log with replay protection."""
 
     __tablename__ = "delivery_callback_events"

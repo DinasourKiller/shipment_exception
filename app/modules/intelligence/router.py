@@ -3,7 +3,7 @@
 from typing import Any, Dict, List
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -85,10 +85,11 @@ async def submit_analysis_feedback(
 
 @router.get("/models", response_model=ApiResponse[List[Dict[str, Any]]], status_code=status.HTTP_200_OK)
 async def list_registered_models(
+    limit: int = Query(100, ge=1, le=500),
     session: AsyncSession = Depends(get_db_session),
     _: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
 ) -> ApiResponse[List[Dict[str, Any]]]:
-    rows = (await session.execute(select(MLModelRegistry).order_by(MLModelRegistry.created_at.desc()))).scalars().all()
+    rows = (await session.execute(select(MLModelRegistry).order_by(MLModelRegistry.created_at.desc()).limit(limit))).scalars().all()
     data = [
         {
             "id": str(m.id),

@@ -579,11 +579,11 @@ class ExceptionService:
             "carrier_code": getattr(shp, "carrier_code", None) if shp else None,
             "carrier_email": getattr(carrier_obj, "contact_email", None) if carrier_obj else None,
             "customer_email": getattr(shp, "customer_email", None) if shp else None,
-            "assigned_to_user_id": str(exception.assigned_to_user_id) if exception.assigned_to_user_id else None,
-            "exception_type": exception.exception_type,
-            "severity": exception.severity,
-            "title": exception.title,
-            "description": exception.description,
+            "assigned_to_user_id": str(getattr(exception, "assigned_to_user_id", None)) if getattr(exception, "assigned_to_user_id", None) else None,
+            "exception_type": getattr(exception, "exception_type", None),
+            "severity": getattr(exception, "severity", None),
+            "title": getattr(exception, "title", None),
+            "description": getattr(exception, "description", None),
         }
         if extra:
             payload.update(extra)
@@ -1202,13 +1202,13 @@ class ExceptionService:
 
         exception.status = ExceptionStatus.CLOSED.value
         exception.closed_at = now
-        if not exception.resolved_at:
+        if not getattr(exception, "resolved_at", None):
             exception.resolved_at = now
-        if not exception.resolution_sla_status or exception.resolution_sla_status in ("ON_TRACK", "EXCEEDED_ESTIMATE"):
+        if not getattr(exception, "resolution_sla_status", None) or exception.resolution_sla_status in ("ON_TRACK", "EXCEEDED_ESTIMATE"):
             await self.evaluate_resolution_sla(exception, exception.resolved_at, actor_id=actor_id, actor_name=actor_name, actor_role=actor_role)
         if request.resolution_notes:
             exception.resolution_notes = (
-                f"{exception.resolution_notes or ''}\nClosing Note: {request.resolution_notes}".strip()
+                f"{getattr(exception, 'resolution_notes', None) or ''}\nClosing Note: {request.resolution_notes}".strip()
             )
 
         await self.repository.update(exception)
@@ -1399,7 +1399,7 @@ class ExceptionService:
         actor_role: Optional[str] = None,
     ) -> None:
         """Compute actual_recovery_hours, variance vs estimated_resolve_at, and contractual SLA breach/penalty."""
-        created_at = exception.created_at or resolved_at
+        created_at = getattr(exception, "created_at", None) or resolved_at
         if created_at.tzinfo is None:
             created_at = created_at.replace(tzinfo=timezone.utc)
         if resolved_at.tzinfo is None:
@@ -1408,25 +1408,25 @@ class ExceptionService:
         actual_hrs = round(max(0.0, (resolved_at - created_at).total_seconds() / 3600), 2)
         exception.actual_recovery_hours = actual_hrs
 
-        meta = dict(exception.metadata_payload or {})
+        meta = dict(getattr(exception, "metadata_payload", None) or {})
         sla_snap = meta.get("sla_rule_snapshot") or {}
         grace_mins = int(sla_snap.get("grace_period_minutes") or 30)
         pen_hr = float(sla_snap.get("delay_penalty_per_hour") or 500.0)
         pen_cap = float(sla_snap.get("max_penalty_cap") or 10000.0)
-        currency = sla_snap.get("contractual_currency") or exception.assessed_penalty_currency or "USD"
+        currency = sla_snap.get("contractual_currency") or getattr(exception, "assessed_penalty_currency", None) or "USD"
 
-        est_at = exception.estimated_resolve_at
+        est_at = getattr(exception, "estimated_resolve_at", None)
         if est_at and est_at.tzinfo is None:
             est_at = est_at.replace(tzinfo=timezone.utc)
 
-        sla_at = exception.sla_breach_at
+        sla_at = getattr(exception, "sla_breach_at", None)
         if sla_at and sla_at.tzinfo is None:
             sla_at = sla_at.replace(tzinfo=timezone.utc)
 
         if est_at:
             est_hrs = round(max(0.0, (est_at - created_at).total_seconds() / 3600), 2)
         else:
-            est_hrs = float((exception.ai_analysis_report or {}).get("estimated_recovery_hours") or DEFAULT_SLA_HOURS.get(exception.severity, 12))
+            est_hrs = float((getattr(exception, "ai_analysis_report", None) or {}).get("estimated_recovery_hours") or DEFAULT_SLA_HOURS.get(getattr(exception, "severity", "MEDIUM"), 12))
             est_at = created_at + timedelta(hours=est_hrs)
             exception.estimated_resolve_at = est_at
 
@@ -1450,23 +1450,24 @@ class ExceptionService:
 
         exception.resolution_sla_status = outcome
         if outcome != "SLA_BREACHED":
-            exception.assessed_penalty_amount = float(exception.assessed_penalty_amount or 0.0)
+            exception.assessed_penalty_amount = float(getattr(exception, "assessed_penalty_amount", None) or 0.0)
             exception.assessed_penalty_currency = currency
 
+        shipment_obj = getattr(exception, "shipment", None)
         await self.repository.add_audit_log(
             exception_id=exception.id,
             action="SLA_RESOLUTION_EVALUATED",
             actor_id=actor_id,
             actor_name=actor_name,
             actor_role=actor_role,
-            carrier_code=exception.shipment.carrier_code if exception.shipment else None,
+            carrier_code=shipment_obj.carrier_code if shipment_obj else None,
             new_state={
                 "resolution_sla_status": outcome,
                 "actual_recovery_hours": actual_hrs,
                 "estimated_recovery_hours": est_hrs,
                 "sla_variance_hours": variance_hrs,
-                "is_sla_breached": exception.is_sla_breached,
-                "assessed_penalty_amount": exception.assessed_penalty_amount,
+                "is_sla_breached": bool(getattr(exception, "is_sla_breached", False)),
+                "assessed_penalty_amount": getattr(exception, "assessed_penalty_amount", 0.0),
                 "assessed_penalty_currency": currency,
             },
             comment=f"Resolution SLA evaluated: {outcome} (actual {actual_hrs}h vs est {est_hrs}h, variance {variance_hrs:+.2f}h).",

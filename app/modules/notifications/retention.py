@@ -49,7 +49,7 @@ class NotificationRetentionService:
         # 1. Processed outbox events older than retention window
         res_outbox = await self.session.execute(
             delete(NotificationOutbox).where(
-                NotificationOutbox.status == OutboxStatus.PROCESSED.value,
+                NotificationOutbox.processing_status == OutboxStatus.PROCESSED.value,
                 NotificationOutbox.processed_at.is_not(None),
                 NotificationOutbox.processed_at < outbox_cutoff,
             )

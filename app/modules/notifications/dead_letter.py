@@ -164,12 +164,12 @@ class DeadLetterService:
             ).scalar_one_or_none()
             if outbox is None:
                 raise ValidationException("Source outbox record no longer exists.")
-            outbox.status = OutboxStatus.PENDING.value
+            outbox.processing_status = OutboxStatus.PENDING.value
             outbox.attempt_count = 0
             outbox.available_at = now
             outbox.lease_expires_at = None
             outbox.last_error = None
-            requeued_target = ("OUTBOX", outbox.id, outbox.event_type, (outbox.payload or {}).get("severity"))
+            requeued_target = ("OUTBOX", outbox.id, outbox.event_type, (outbox.event_payload or {}).get("severity"))
 
         elif dl.source_type == "DELIVERY" and dl.delivery_id is not None:
             delivery = (

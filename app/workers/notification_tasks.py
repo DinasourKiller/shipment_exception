@@ -24,6 +24,23 @@ def resolve_outbox_queue(event_type: str, severity: Optional[str] = None) -> str
     return "notifications.standard"
 
 
+def _is_broker_reachable(timeout_seconds: float = 0.15) -> bool:
+    """Fast non-blocking reachability check for Redis broker to avoid multi-second Kombu stalls."""
+    import socket
+    from urllib.parse import urlparse
+
+    broker_url = str(celery_app.conf.broker_url or "")
+    parsed = urlparse(broker_url)
+    if parsed.scheme in {"redis", "rediss"} and parsed.hostname:
+        port = parsed.port or 6379
+        try:
+            with socket.create_connection((parsed.hostname, port), timeout=timeout_seconds):
+                return True
+        except OSError:
+            return False
+    return True
+
+
 def dispatch_outbox_event_async(
     outbox_id: uuid.UUID,
     event_type: str,
@@ -34,12 +51,16 @@ def dispatch_outbox_event_async(
     Never raises if Redis/broker is temporarily unavailable because PostgreSQL
     remains authoritative and periodic beat sweeps recover pending events.
     """
+    if not _is_broker_reachable():
+        logger.debug("Broker unreachable; outbox %s queued in PostgreSQL for sweep.", outbox_id)
+        return False
     try:
         queue = resolve_outbox_queue(event_type, severity)
         process_outbox_event_task.apply_async(
             args=[str(outbox_id)],
             queue=queue,
             retry=False,
+            retry_policy={"max_retries": 0},
         )
         return True
     except Exception as exc:

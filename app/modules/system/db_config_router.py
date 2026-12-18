@@ -1,31 +1,31 @@
 """System Administrator Database Configuration Endpoints.
 
 Allows authorized System Administrators (`System Administrator` role) to
-inspect non-secret database connection metadata, test connectivity across
-supported SQL dialects (PostgreSQL, SQLite, MySQL/MariaDB), migrate existing
-data automatically when switching databases, and hot-reload the live pool.
+inspect non-secret database connection metadata and test connectivity.
+Live configuration updates are temporarily disabled while controlled
+maintenance and restart-based switching is implemented.
 """
 
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.db_config_store import (
     ALLOWED_DB_TYPES,
     ALLOWED_SSL_MODES,
+    activate_runtime_db_config,
     check_driver_available,
-    is_same_database_target,
+    get_database_config_source,
+    has_rollback_db_config,
+    load_rollback_db_config,
     load_runtime_db_config,
-    save_runtime_db_config,
+    rollback_runtime_db_config,
 )
-from app.core.db_migrator import migrate_database_data
 from app.core.logging import get_correlation_id
 from app.core.permissions import require_roles
 from app.database import connection as db_connection
-from app.modules.audit.service import AuditService
 from app.modules.authentication.models import User
 
 router = APIRouter(prefix="/system", tags=["System Configuration"])
@@ -191,105 +191,119 @@ async def test_database_config(
 
 @router.put(
     "/database-config",
-    response_model=ApiResponse[DatabaseConfigResponse],
+    response_model=ApiResponse[dict],
     status_code=status.HTTP_200_OK,
-    summary="Encrypt, migrate data (if target changed), save, and hot-reload DB connection",
+    summary="Validate and Stage Target Database for Restart-Based Activation",
 )
 async def update_database_config(
     payload: DatabaseConfigTestRequest,
-    request: Request,
-    session: AsyncSession = Depends(db_connection.get_db_session),
     current_user: User = Depends(require_roles("System Administrator")),
-) -> ApiResponse[DatabaseConfigResponse]:
-    driver_ok, driver_msg = check_driver_available(payload.db_type)
-    if not driver_ok:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=driver_msg)
-
-    previous = load_runtime_db_config()
-    cfg = _merge_with_active_password(payload)
-
-    # 1. Verify target database is reachable before migrating or saving
-    ok, latency_ms, msg = await db_connection.test_database_connection(cfg)
-    if not ok:
+) -> ApiResponse[dict]:
+    """Validate target PostgreSQL schema & revision, persist encrypted config, and require controlled restart."""
+    if get_database_config_source() != "runtime":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Database configuration writes are disabled when TRANSITIQ_DB_CONFIG_SOURCE=environment.",
+        )
+    if payload.db_type != "postgresql":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Connection verification failed; configuration not saved ({msg}).",
+            detail=f"Unsupported database engine '{payload.db_type}'. Only PostgreSQL is supported.",
         )
 
-    # 2. If switching to a different database target, create schema & migrate existing rows
-    migrated_tables = 0
-    migrated_rows = 0
-    if payload.migrate_data and not is_same_database_target(previous, cfg):
-        try:
-            migrated_tables, migrated_rows = await migrate_database_data(
-                db_connection.async_engine,
-                cfg,
-            )
-        except Exception as mig_exc:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Data migration to target database failed ({type(mig_exc).__name__}). Active database unchanged.",
-            )
+    cfg = _merge_with_active_password(payload)
+    ok, latency_ms, msg = await db_connection.test_database_connection(cfg)
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=msg)
 
-    # 3. Persist encrypted config & hot-swap live engine
-    save_runtime_db_config(cfg)
-    await db_connection.reconfigure_database_engine(cfg)
-
-    # 4. Audit log without any secret/password fields
     try:
-        audit_service = AuditService(session=session)
-        await audit_service.log_event(
-            actor=current_user,
-            action="DATABASE_CONFIG_UPDATED",
-            resource_type="SYSTEM_CONFIG",
-            resource_id=cfg["db_type"],
-            state_before={
-                "db_type": previous.get("db_type", "postgresql"),
-                "host": previous["host"],
-                "port": previous["port"],
-                "database": previous["database"],
-                "schema_name": previous["schema_name"],
-            },
-            state_after={
-                "db_type": cfg["db_type"],
-                "host": cfg["host"],
-                "port": cfg["port"],
-                "database": cfg["database"],
-                "schema_name": cfg["schema_name"],
-                "migrated_tables": migrated_tables,
-                "migrated_rows": migrated_rows,
-            },
-            ip_address=request.client.host if request.client else None,
-            user_agent=request.headers.get("user-agent"),
-            correlation_id=get_correlation_id(),
+        readiness = await db_connection.validate_target_database_for_activation(cfg)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Target database failed schema readiness validation: {exc}",
         )
-    except Exception:
-        pass
 
-    migration_note = (
-        f" Migrated {migrated_rows} rows across {migrated_tables} tables."
-        if migrated_rows > 0
-        else (" Target schema initialized." if not is_same_database_target(previous, cfg) else "")
-    )
+    meta = activate_runtime_db_config(cfg)
     return ApiResponse(
         success=True,
-        data=DatabaseConfigResponse(
-            db_type=cfg["db_type"],
-            host=cfg["host"],
-            port=cfg["port"],
-            database=cfg["database"],
-            schema_name=cfg["schema_name"],
-            username=cfg["username"],
-            password_configured=bool(cfg.get("password")),
-            pool_size=cfg["pool_size"],
-            max_overflow=cfg["max_overflow"],
-            pool_timeout=cfg["pool_timeout"],
-            ssl_mode=cfg["ssl_mode"],
-            source="encrypted_store",
-            connected=True,
-            migrated_tables=migrated_tables,
-            migrated_rows=migrated_rows,
-        ),
-        message=f"Database configuration encrypted and applied ({latency_ms}ms handshake).{migration_note}",
+        data={
+            "activated_for_restart": True,
+            "restart_required": True,
+            "previous_database": meta["previous_database"],
+            "target_database": meta["target_database"],
+            "target_revisions": list(readiness.current_revisions),
+            "target_table_count": readiness.existing_table_count,
+            "rollback_available": has_rollback_db_config(),
+            "maintenance_procedure": (
+                "Stop FastAPI API server and all Celery workers/Beat, then restart them so every process "
+                "loads the validated target database configuration."
+            ),
+        },
+        message="Target database validated and staged. Controlled restart of API and workers is required.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+class DatabaseRollbackRequest(BaseModel):
+    """Controlled rollback request requiring reconciliation acknowledgement if target writes occurred."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reconcile_acknowledged: bool = False
+    reconciliation_strategy: Optional[str] = Field(default=None, max_length=500)
+
+
+@router.post(
+    "/database-config/rollback",
+    response_model=ApiResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Rollback to Previous Validated Database Configuration",
+)
+async def rollback_database_config(
+    payload: DatabaseRollbackRequest,
+    current_user: User = Depends(require_roles("System Administrator")),
+) -> ApiResponse[dict]:
+    """Restore previous encrypted database configuration after checking for post-activation writes."""
+    if get_database_config_source() != "runtime":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Rollback is disabled when TRANSITIQ_DB_CONFIG_SOURCE=environment.",
+        )
+    prev = load_rollback_db_config()
+    if not prev:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No previous database configuration snapshot is available for rollback.",
+        )
+
+    activated_at = prev.get("activated_at")
+    if activated_at and not payload.reconcile_acknowledged:
+        try:
+            active_cfg = load_runtime_db_config()
+            write_count = await db_connection.check_target_writes_since(active_cfg, activated_at)
+            if write_count > 0:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        f"Detected {write_count} write(s) on target database '{active_cfg.get('database')}' "
+                        f"since activation. Set reconcile_acknowledged=true with a reconciliation_strategy before rollback."
+                    ),
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+    restored = rollback_runtime_db_config()
+    return ApiResponse(
+        success=True,
+        data={
+            "rolled_back_for_restart": True,
+            "restart_required": True,
+            "restored_database": restored.get("database"),
+            "reconciliation_strategy": payload.reconciliation_strategy,
+        },
+        message="Previous database configuration restored. Controlled restart of API and workers is required.",
         correlation_id=get_correlation_id(),
     )

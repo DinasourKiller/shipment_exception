@@ -58,7 +58,12 @@ async def test_create_exception_with_default_sla():
     shipment_id = uuid.uuid4()
     shipment = Shipment(id=shipment_id, external_reference="MDX-101", source_system="INTERNAL")
 
+    mock_exec_result = MagicMock()
+    mock_exec_result.scalar_one_or_none.return_value = None
+    mock_exec_result.scalars.return_value.all.return_value = []
     mock_session = MagicMock()
+    mock_session.execute = AsyncMock(return_value=mock_exec_result)
+    mock_session.flush = AsyncMock()
     mock_mendix = MagicMock()
     mock_mendix.push_exception_notification = AsyncMock()
 
@@ -110,7 +115,12 @@ async def test_update_status_illegal_transition_raises_validation_exception():
         description="Already resolved and closed",
     )
 
+    mock_exec_result = MagicMock()
+    mock_exec_result.scalar_one_or_none.return_value = None
+    mock_exec_result.scalars.return_value.all.return_value = []
     mock_session = MagicMock()
+    mock_session.execute = AsyncMock(return_value=mock_exec_result)
+    mock_session.flush = AsyncMock()
     service = ExceptionService(session=mock_session)
     service.repository.get_by_id = AsyncMock(return_value=exception)
 
@@ -140,7 +150,12 @@ async def test_escalate_exception_tightens_sla():
         metadata_payload={},
     )
 
+    mock_exec_result = MagicMock()
+    mock_exec_result.scalar_one_or_none.return_value = None
+    mock_exec_result.scalars.return_value.all.return_value = []
     mock_session = MagicMock()
+    mock_session.execute = AsyncMock(return_value=mock_exec_result)
+    mock_session.flush = AsyncMock()
     mock_mendix = MagicMock()
     mock_mendix.push_exception_notification = AsyncMock()
 
@@ -178,7 +193,12 @@ async def test_resolve_and_close_exception_lifecycle():
         metadata_payload={},
     )
 
+    mock_exec_result = MagicMock()
+    mock_exec_result.scalar_one_or_none.return_value = None
+    mock_exec_result.scalars.return_value.all.return_value = []
     mock_session = MagicMock()
+    mock_session.execute = AsyncMock(return_value=mock_exec_result)
+    mock_session.flush = AsyncMock()
     service = ExceptionService(session=mock_session)
     service.repository.get_by_id = AsyncMock(return_value=exception)
     service.repository.update = AsyncMock()
@@ -224,7 +244,12 @@ async def test_detect_milestone_delay_anomalies_triggers_exception():
         milestones=[delayed_milestone],
     )
 
+    mock_exec_result = MagicMock()
+    mock_exec_result.scalar_one_or_none.return_value = None
+    mock_exec_result.scalars.return_value.all.return_value = []
     mock_session = MagicMock()
+    mock_session.execute = AsyncMock(return_value=mock_exec_result)
+    mock_session.flush = AsyncMock()
     service = ExceptionService(session=mock_session)
     service.shipment_repo.get_by_id = AsyncMock(return_value=shipment)
     service.repository.list_by_shipment_id = AsyncMock(return_value=[])  # no existing exceptions
@@ -268,7 +293,12 @@ async def test_detect_milestone_delay_anomalies_avoids_duplicate():
         metadata_payload={"milestone_id": str(milestone_id)},
     )
 
+    mock_exec_result = MagicMock()
+    mock_exec_result.scalar_one_or_none.return_value = None
+    mock_exec_result.scalars.return_value.all.return_value = []
     mock_session = MagicMock()
+    mock_session.execute = AsyncMock(return_value=mock_exec_result)
+    mock_session.flush = AsyncMock()
     service = ExceptionService(session=mock_session)
     service.shipment_repo.get_by_id = AsyncMock(return_value=shipment)
     service.repository.list_by_shipment_id = AsyncMock(return_value=[existing_exception])

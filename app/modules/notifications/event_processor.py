@@ -7,7 +7,7 @@ executes deduplicated in-app fallback, and dispatches emails via reusable provid
 strictly outside database locks.
 """
 
-import random
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -66,7 +66,7 @@ def compute_retry_delay_seconds(
     delays = schedule or get_settings().NOTIFICATION_RETRY_DELAYS_SECONDS or [30, 120, 300, 900, 1800]
     idx = max(0, min(attempt_number - 1, len(delays) - 1))
     base = int(delays[idx])
-    jitter = random.uniform(-0.15, 0.15) * base
+    jitter = ((secrets.randbelow(3001) - 1500) / 10000.0) * base
     computed = max(5, int(round(base + jitter)))
     if retry_after_seconds is not None and retry_after_seconds > 0:
         return max(computed, int(retry_after_seconds))
@@ -261,7 +261,7 @@ class OutboxEventProcessor:
                 (
                     await session.execute(
                         select(NotificationOutbox).where(
-                            NotificationOutbox.status == OutboxStatus.PROCESSING.value,
+                            NotificationOutbox.processing_status == OutboxStatus.PROCESSING.value,
                             NotificationOutbox.lease_expires_at.is_not(None),
                             NotificationOutbox.lease_expires_at <= now,
                             NotificationOutbox.attempt_count >= self.max_attempts,
@@ -272,7 +272,7 @@ class OutboxEventProcessor:
                 .all()
             )
             for row in exhausted_rows:
-                row.status = OutboxStatus.FAILED.value
+                row.processing_status = OutboxStatus.FAILED.value
                 row.last_error = "Lease expired after maximum processing attempts"
                 row.lease_expires_at = None
                 await self._record_dead_letter(
@@ -284,19 +284,19 @@ class OutboxEventProcessor:
                     failure_reason=row.last_error,
                     error_classification="EXHAUSTED_RETRIES",
                     attempt_count=row.attempt_count,
-                    payload_snapshot=row.payload or {},
+                    payload_snapshot=row.event_payload or {},
                 )
 
             requeue_stmt = (
                 update(NotificationOutbox)
                 .where(
-                    NotificationOutbox.status == OutboxStatus.PROCESSING.value,
+                    NotificationOutbox.processing_status == OutboxStatus.PROCESSING.value,
                     NotificationOutbox.lease_expires_at.is_not(None),
                     NotificationOutbox.lease_expires_at <= now,
                     NotificationOutbox.attempt_count < self.max_attempts,
                 )
                 .values(
-                    status=OutboxStatus.RETRY_SCHEDULED.value,
+                    processing_status=OutboxStatus.RETRY_SCHEDULED.value,
                     available_at=now,
                     last_error="Recovered from abandoned processing lease",
                     lease_expires_at=None,
@@ -316,8 +316,8 @@ class OutboxEventProcessor:
         async with self.session_factory() as session:
             filters = [
                 or_(
-                    NotificationOutbox.status == OutboxStatus.PENDING.value,
-                    NotificationOutbox.status == OutboxStatus.RETRY_SCHEDULED.value,
+                    NotificationOutbox.processing_status == OutboxStatus.PENDING.value,
+                    NotificationOutbox.processing_status == OutboxStatus.RETRY_SCHEDULED.value,
                 ),
                 NotificationOutbox.available_at <= now,
             ]
@@ -325,8 +325,8 @@ class OutboxEventProcessor:
                 filters = [
                     NotificationOutbox.id == outbox_id,
                     or_(
-                        NotificationOutbox.status == OutboxStatus.PENDING.value,
-                        NotificationOutbox.status == OutboxStatus.RETRY_SCHEDULED.value,
+                        NotificationOutbox.processing_status == OutboxStatus.PENDING.value,
+                        NotificationOutbox.processing_status == OutboxStatus.RETRY_SCHEDULED.value,
                     ),
                 ]
 
@@ -343,7 +343,7 @@ class OutboxEventProcessor:
 
             claimed: List[Dict[str, Any]] = []
             for row in rows:
-                row.status = OutboxStatus.PROCESSING.value
+                row.processing_status = OutboxStatus.PROCESSING.value
                 row.processing_started_at = now
                 row.lease_expires_at = lease_until
                 row.attempt_count = (row.attempt_count or 0) + 1
@@ -360,7 +360,7 @@ class OutboxEventProcessor:
                             aggregate_id=row.aggregate_id,
                             actor_id=row.actor_id,
                             correlation_id=row.correlation_id,
-                            payload=row.payload or {},
+                            payload=row.event_payload or {},
                             occurred_at=row.occurred_at,
                         ),
                     }
@@ -389,7 +389,7 @@ class OutboxEventProcessor:
                     )
                 ).scalar_one_or_none()
                 if outbox_row is not None:
-                    outbox_row.status = OutboxStatus.PROCESSED.value
+                    outbox_row.processing_status = OutboxStatus.PROCESSED.value
                     outbox_row.processed_at = datetime.now(timezone.utc)
                     outbox_row.lease_expires_at = None
                     outbox_row.last_error = None
@@ -421,7 +421,7 @@ class OutboxEventProcessor:
                     outbox_row.lease_expires_at = None
                     outbox_row.last_error = str(exc)[:500]
                     if attempt_count >= self.max_attempts:
-                        outbox_row.status = OutboxStatus.FAILED.value
+                        outbox_row.processing_status = OutboxStatus.FAILED.value
                         await self._record_dead_letter(
                             err_session,
                             source_type="OUTBOX",
@@ -431,11 +431,11 @@ class OutboxEventProcessor:
                             failure_reason=str(exc),
                             error_classification="EXHAUSTED_RETRIES",
                             attempt_count=attempt_count,
-                            payload_snapshot=outbox_row.payload or {},
+                            payload_snapshot=outbox_row.event_payload or {},
                         )
                     else:
                         delay = compute_retry_delay_seconds(attempt_count, schedule=self.retry_schedule)
-                        outbox_row.status = OutboxStatus.RETRY_SCHEDULED.value
+                        outbox_row.processing_status = OutboxStatus.RETRY_SCHEDULED.value
                         outbox_row.available_at = now + timedelta(seconds=delay)
                 await err_session.commit()
         return queued_emails
@@ -765,7 +765,7 @@ class OutboxEventProcessor:
             pending_outbox = (
                 await session.execute(
                     select(func.count(NotificationOutbox.id)).where(
-                        NotificationOutbox.status.in_(
+                        NotificationOutbox.processing_status.in_(
                             [OutboxStatus.PENDING.value, OutboxStatus.RETRY_SCHEDULED.value]
                         )
                     )

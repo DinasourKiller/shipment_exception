@@ -648,7 +648,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Asset Identifier *
               </label>
-              <input placeholder="e.g. VEH-001"
+              <input
                 type="text"
                 required
                 value={formData.id}
@@ -685,7 +685,7 @@ export default function ResourcesView({ onNavigate, currentView }) {
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 {formData.type === 'Vehicle' ? 'Vehicle Model' : 'Driver Full Name'} *
               </label>
-              <input placeholder="e.g. Volvo FH16 Reefer"
+              <input
                 type="text"
                 required
                 value={formData.model}

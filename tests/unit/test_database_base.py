@@ -2,14 +2,19 @@
 
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy import String
 
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 
-class SampleEntity(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Test model inheriting from Base and core mixins."""
+class _LocalTestBase(DeclarativeBase):
+    """Isolated declarative base so test models do not pollute app Base.metadata."""
+    to_dict = Base.to_dict
+
+
+class SampleEntity(_LocalTestBase, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Test model inheriting from Base.to_dict and core mixins."""
     __tablename__ = "sample_entities"
 
     name: Mapped[str] = mapped_column(String(50), nullable=False)

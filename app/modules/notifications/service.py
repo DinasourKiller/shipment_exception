@@ -142,7 +142,7 @@ class NotificationService:
         """Create ONE shared Notification content record and independent per-recipient NotificationRecipient/Delivery rows."""
         from sqlalchemy import select
         from app.modules.authentication.models import User
-        from app.modules.roles.models import Role, UserRole
+        from app.modules.roles.models import Role, user_roles
 
         target_roles = [
             str(r).strip()
@@ -152,8 +152,8 @@ class NotificationService:
         if target_roles:
             stmt = (
                 select(User)
-                .join(UserRole, User.id == UserRole.user_id)
-                .join(Role, Role.id == UserRole.role_id)
+                .join(user_roles, User.id == user_roles.c.user_id)
+                .join(Role, Role.id == user_roles.c.role_id)
                 .where(User.is_active.is_(True), Role.name.in_(target_roles))
                 .distinct()
             )

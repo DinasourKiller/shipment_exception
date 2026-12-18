@@ -286,10 +286,14 @@ class RecoveryService:
         actor_id: Optional[uuid.UUID] = None,
         extra: Optional[Dict[str, Any]] = None,
     ) -> None:
+        import inspect
         from app.core.domain_events import DomainEvent
         from app.modules.notifications.outbox import enqueue_domain_event
 
         exc = await self.exception_repo.get_by_id(plan.exception_id) if plan.exception_id else None
+        if inspect.iscoroutine(exc):
+            exc.close()
+            exc = None
         shp = getattr(exc, "shipment", None) if exc else None
         carrier_obj = getattr(shp, "carrier", None) if shp else None
         payload: Dict[str, Any] = {

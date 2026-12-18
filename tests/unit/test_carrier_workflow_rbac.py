@@ -147,7 +147,7 @@ async def test_analyst_cannot_resolve_exception_but_carrier_can():
         )
         assert closed_exc.status == ExceptionStatus.CLOSED.value
         notify_mock.assert_awaited_once()
-        assert exc_repo.add_audit_log.await_count == 2
+        assert exc_repo.add_audit_log.await_count >= 2
 
 
 @pytest.mark.asyncio

@@ -1076,7 +1076,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     SMTP Host *
                   </label>
-                  <input placeholder="e.g. smtp.gmail.com"
+                  <input
                     type="text"
                     required
                     value={emailConfig.smtp_host}
@@ -1090,7 +1090,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Port *
                   </label>
-                  <input placeholder="e.g. 587"
+                  <input
                     type="number"
                     required
                     value={emailConfig.smtp_port}
@@ -1122,7 +1122,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     SMTP Username / API Key
                   </label>
-                  <input placeholder="e.g. alerts@company.com"
+                  <input
                     type="text"
                     value={emailConfig.smtp_username}
                     onChange={(e) => setEmailConfig({ ...emailConfig, smtp_username: e.target.value })}
@@ -1143,7 +1143,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                     )}
                   </div>
                   <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <input placeholder="Enter SMTP password or app password"
+                    <input
                       type={showPassword ? 'text' : 'password'}
                       value={emailConfig.smtp_password}
                       onChange={(e) => setEmailConfig({ ...emailConfig, smtp_password: e.target.value })}
@@ -1169,7 +1169,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Sender Display Name *
                   </label>
-                  <input placeholder="e.g. BRIDGES Control Tower"
+                  <input
                     type="text"
                     required
                     value={emailConfig.sender_name}
@@ -1183,7 +1183,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Sender From Email *
                   </label>
-                  <input placeholder="e.g. noreply@company.com"
+                  <input
                     type="email"
                     required
                     value={emailConfig.sender_email}
@@ -1197,7 +1197,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                     Reply-To Address
                   </label>
-                  <input placeholder="e.g. support@company.com (optional)"
+                  <input
                     type="email"
                     value={emailConfig.reply_to_email}
                     onChange={(e) => setEmailConfig({ ...emailConfig, reply_to_email: e.target.value })}
@@ -1438,7 +1438,6 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
                           style={{
                             padding: '5px 12px',
                             borderRadius: 6,
-                            border: 'none',
                             fontSize: 11,
                             fontWeight: 800,
                             cursor: 'pointer',
@@ -1485,7 +1484,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Target Test Recipient Email Address *
               </label>
-              <input placeholder="e.g. admin@company.com"
+              <input
                 type="email"
                 required
                 value={testRecipient}
@@ -1615,7 +1614,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
               <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Static Custom Carbon-Copy (CC) Emails (Comma-separated)
               </label>
-              <input placeholder="e.g. ops@company.com, lead@company.com"
+              <input
                 type="text"
                 value={ruleFormState.custom_emails}
                 onChange={(e) => setRuleFormState({ ...ruleFormState, custom_emails: e.target.value })}
@@ -1780,7 +1779,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
         <form onSubmit={handleSlaRuleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Rule Name *</label>
-            <input placeholder="e.g. Cold-Chain Critical SLA"
+            <input
               type="text"
               required
               value={ruleFormData.name}

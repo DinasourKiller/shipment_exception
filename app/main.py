@@ -33,54 +33,100 @@ from app.core.logging import (
 )
 from app.core.middleware import CorrelationIdMiddleware, DenyByDefaultAuthMiddleware
 from app.core.rate_limit import RequestProtectionMiddleware
-from app.database.connection import async_engine, check_database_health
-from app.modules.authentication.models import ensure_user_preferences_schema
-from app.modules.documents.models import ensure_documents_schema
-from app.modules.exceptions.models import ensure_exceptions_schema
-from app.modules.recovery.models import ensure_recovery_schema
-from app.modules.sla.models import ensure_sla_schema
+from app.database.connection import check_database_health
 
 settings = get_settings()
 logger = get_logger("control_tower.main")
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Application lifespan context manager for startup and shutdown hooks."""
-    # Startup
-    setup_logging(log_level=settings.LOG_LEVEL, log_format=settings.LOG_FORMAT)
-    apply_ai_config_to_settings(load_runtime_ai_config())
-    logger.info(
-        f"Starting {settings.APP_NAME} v{settings.APP_VERSION} "
-        f"[Environment: {settings.ENVIRONMENT}, Debug: {settings.DEBUG}]"
+async def lifespan(
+    app: FastAPI,
+) -> AsyncGenerator[None, None]:
+    """Application lifespan context manager.
+
+    Responsibilities:
+    - Configure application logging.
+    - Load runtime AI configuration.
+    - Verify database connectivity.
+    - Start notification subscription.
+    - Stop notification subscription during shutdown.
+
+    Database schema creation and modification are managed
+    separately through Alembic migrations.
+    """
+
+    # ---------------------------------------------------------
+    # Application logging
+    # ---------------------------------------------------------
+
+    setup_logging(
+        log_level=settings.LOG_LEVEL,
+        log_format=settings.LOG_FORMAT,
     )
 
-    # Test database connectivity
-    db_healthy, db_detail = await check_database_health()
-    if db_healthy:
-        logger.info("Database connection established successfully.")
-        try:
-            await ensure_sla_schema(async_engine)
-            await ensure_user_preferences_schema(async_engine)
-            await ensure_documents_schema(async_engine)
-            await ensure_exceptions_schema(async_engine)
-            await ensure_recovery_schema(async_engine)
-        except Exception as schema_err:
-            logger.warning(f"SLA schema sync warning: {schema_err}")
-    else:
-        logger.warning(f"Database connection warning on startup: {db_detail}")
+    # ---------------------------------------------------------
+    # Load runtime AI configuration
+    # ---------------------------------------------------------
 
-    from app.modules.notifications.ws_realtime import notification_pubsub
+    apply_ai_config_to_settings(
+        load_runtime_ai_config()
+    )
+
+    logger.info(
+        f"Starting {settings.APP_NAME} v{settings.APP_VERSION} "
+        f"[Environment: {settings.ENVIRONMENT}, "
+        f"Debug: {settings.DEBUG}]"
+    )
+
+    # ---------------------------------------------------------
+    # Database connectivity verification
+    # No runtime schema modifications are performed.
+    # ---------------------------------------------------------
+
+    db_healthy, db_detail = await check_database_health()
+
+    if db_healthy:
+        logger.info(
+            "Database connection established successfully."
+        )
+        from app.database.schema_readiness import assert_schema_ready
+        from app.database.connection import async_engine
+
+        await assert_schema_ready(async_engine)
+        logger.info(
+            "Database schema readiness verified; schema management is delegated to Alembic migrations."
+        )
+
+    else:
+        logger.warning(
+            "Database connection unavailable on startup."
+        )
+
+    # ---------------------------------------------------------
+    # Notification real-time subscriber
+    # ---------------------------------------------------------
+
+    from app.modules.notifications.ws_realtime import (
+        notification_pubsub,
+    )
 
     notification_pubsub.start_subscriber()
+
     try:
         yield
+
     finally:
+
+        # -----------------------------------------------------
+        # Stop notification subscription
+        # -----------------------------------------------------
+
         await notification_pubsub.stop_subscriber()
 
-    # Shutdown
-    logger.info(f"Shutting down {settings.APP_NAME} cleanly.")
-
+        logger.info(
+            f"Shutting down {settings.APP_NAME} cleanly."
+        )
 
 OPENAPI_TAGS = [
     {

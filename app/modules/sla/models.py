@@ -1,8 +1,18 @@
 """SLA Rules & RAG Document Chunk Database Models."""
 
 from datetime import datetime
-from typing import Any, List, Optional
-from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, Text, text
+# from typing import Any, List, Optional
+from typing import List, Optional
+# from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, Text, text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -57,34 +67,34 @@ class SLADocumentChunk(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     embedding: Mapped[List[float]] = mapped_column(JSON, nullable=False)
 
 
-_SLA_NEW_COLUMNS = [
-    ("priority", "VARCHAR(32) NOT NULL DEFAULT 'MEDIUM'"),
-    ("fleet_type", "VARCHAR(32) NOT NULL DEFAULT 'All'"),
-    ("cargo_category", "VARCHAR(64) NOT NULL DEFAULT 'Normal'"),
-    ("carrier_code", "VARCHAR(64)"),
-    ("carrier_name", "VARCHAR(200)"),
-    ("customer_tier", "VARCHAR(64) DEFAULT 'Standard'"),
-    ("customer_expectations", "TEXT"),
-    ("source_document", "VARCHAR(255)"),
-    ("rag_extracted", "BOOLEAN NOT NULL DEFAULT FALSE"),
-]
+# _SLA_NEW_COLUMNS = [
+#     ("priority", "VARCHAR(32) NOT NULL DEFAULT 'MEDIUM'"),
+#     ("fleet_type", "VARCHAR(32) NOT NULL DEFAULT 'All'"),
+#     ("cargo_category", "VARCHAR(64) NOT NULL DEFAULT 'Normal'"),
+#     ("carrier_code", "VARCHAR(64)"),
+#     ("carrier_name", "VARCHAR(200)"),
+#     ("customer_tier", "VARCHAR(64) DEFAULT 'Standard'"),
+#     ("customer_expectations", "TEXT"),
+#     ("source_document", "VARCHAR(255)"),
+#     ("rag_extracted", "BOOLEAN NOT NULL DEFAULT FALSE"),
+# ]
 
 
-async def ensure_sla_schema(engine: Any) -> None:
-    """Idempotently ensure new SLARule columns and sla_document_chunks table exist."""
-    async with engine.begin() as conn:
-        await conn.run_sync(
-            lambda sync_conn: SLADocumentChunk.__table__.create(sync_conn, checkfirst=True)
-        )
-        dialect = conn.dialect.name
-        for col_name, col_ddl in _SLA_NEW_COLUMNS:
-            try:
-                if dialect == "postgresql":
-                    await conn.execute(
-                        text(f"ALTER TABLE sla_rules ADD COLUMN IF NOT EXISTS {col_name} {col_ddl}")
-                    )
-                else:
-                    await conn.execute(text(f"ALTER TABLE sla_rules ADD COLUMN {col_name} {col_ddl}"))
-            except Exception:
-                # Column already exists (SQLite) or table not yet created
-                pass
+# async def ensure_sla_schema(engine: Any) -> None:
+#     """Idempotently ensure new SLARule columns and sla_document_chunks table exist."""
+#     async with engine.begin() as conn:
+#         await conn.run_sync(
+#             lambda sync_conn: SLADocumentChunk.__table__.create(sync_conn, checkfirst=True)
+#         )
+#         dialect = conn.dialect.name
+#         for col_name, col_ddl in _SLA_NEW_COLUMNS:
+#             try:
+#                 if dialect == "postgresql":
+#                     await conn.execute(
+#                         text(f"ALTER TABLE sla_rules ADD COLUMN IF NOT EXISTS {col_name} {col_ddl}")
+#                     )
+#                 else:
+#                     await conn.execute(text(f"ALTER TABLE sla_rules ADD COLUMN {col_name} {col_ddl}"))
+#             except Exception:
+#                 # Column already exists (SQLite) or table not yet created
+#                 pass

@@ -9,6 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.schemas import ApiResponse
 from app.core.file_security import save_isolated_upload, validate_uploaded_file
 from app.core.logging import get_correlation_id
+from app.core.object_auth import (
+    _carrier_matches,
+    get_carrier_identity_tokens,
+    get_user_roles_set,
+    is_global_operator,
+)
 from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.modules.authentication.models import User
@@ -32,7 +38,6 @@ router = APIRouter()
     "",
     response_model=ApiResponse[List[SLARuleResponse]],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_permissions("exceptions:read"))],
     summary="List all SLA policy rules",
     description="Retrieves configured Service Level Agreement thresholds by priority, transport mode, category, customer, and carrier.",
 )
@@ -41,6 +46,8 @@ async def list_sla_rules(
     fleet_type: Optional[str] = Query(None),
     cargo_category: Optional[str] = Query(None),
     carrier_code: Optional[str] = Query(None),
+    limit: int = Query(200, ge=1, le=1000),
+    current_user: User = Depends(require_permissions("exceptions:read")),
     session: AsyncSession = Depends(get_db_session),
 ) -> ApiResponse[List[SLARuleResponse]]:
     stmt = select(SLARule)
@@ -52,7 +59,15 @@ async def list_sla_rules(
         stmt = stmt.where(SLARule.cargo_category == cargo_category)
     if carrier_code:
         stmt = stmt.where(SLARule.carrier_code == carrier_code)
-    rows = (await session.execute(stmt.order_by(SLARule.created_at.desc()))).scalars().all()
+    rows = (await session.execute(stmt.order_by(SLARule.created_at.desc()).limit(limit))).scalars().all()
+    roles = await get_user_roles_set(session, current_user.id)
+    if not is_global_operator(roles) and "Carrier" in roles:
+        tokens = await get_carrier_identity_tokens(session, current_user)
+        rows = [
+            r for r in rows
+            if (not r.carrier_code and not r.carrier_name)
+            or _carrier_matches(tokens, r.carrier_name, r.carrier_code)
+        ]
     return ApiResponse(
         success=True,
         data=[SLARuleResponse.model_validate(r) for r in rows],
@@ -308,6 +323,7 @@ async def create_sla_rule(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"SLA rule '{payload.rule_code}' already exists.",
         )
+    is_rag_draft = bool(payload.rag_extracted) and (getattr(payload, "approval_status", None) or "").upper() != "APPROVED"
     rule = SLARule(
         rule_code=payload.rule_code,
         name=payload.name,
@@ -329,7 +345,8 @@ async def create_sla_rule(
         description=payload.description,
         source_document=payload.source_document,
         rag_extracted=payload.rag_extracted,
-        is_active=payload.is_active,
+        approval_status="DRAFT" if is_rag_draft else "APPROVED",
+        is_active=False if is_rag_draft else payload.is_active,
     )
     session.add(rule)
     await session.commit()

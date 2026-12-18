@@ -1234,7 +1234,7 @@ export default function RecoveryView({ onNavigate }) {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Rejection Rationale
               </label>
-              <textarea placeholder="Explain why this recovery plan is being rejected..."
+              <textarea
                 rows={3}
                 required
                 value={rejectionReason}

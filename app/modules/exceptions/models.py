@@ -16,6 +16,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -276,6 +277,22 @@ class ShipmentException(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         Index("ix_exceptions_shipment_status", "shipment_id", "status"),
         Index("ix_exceptions_severity_status", "severity", "status"),
         Index("ix_exceptions_sla_breach", "is_sla_breached", "sla_breach_at"),
+        Index(
+            "uq_active_exception_correlation",
+            "shipment_id",
+            "correlation_id",
+            unique=True,
+            postgresql_where=text(
+                "correlation_id IS NOT NULL "
+                "AND status NOT IN "
+                "('RESOLVED', 'CLOSED', 'DISMISSED')"
+            ),
+            sqlite_where=text(
+                "correlation_id IS NOT NULL "
+                "AND status NOT IN "
+                "('RESOLVED', 'CLOSED', 'DISMISSED')"
+            ),
+        ),
     )
 
 
@@ -342,22 +359,22 @@ class ExceptionAuditLog(Base, UUIDPrimaryKeyMixin):
     )
 
 
-async def ensure_exceptions_schema(engine: Any) -> None:
-    """Idempotently ensure deduplication and acknowledgement columns exist on shipment_exceptions."""
-    from sqlalchemy import text
-    stmts = [
-        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(120)",
-        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS occurrence_count INTEGER NOT NULL DEFAULT 1",
-        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS first_detected_at TIMESTAMPTZ",
-        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS last_detected_at TIMESTAMPTZ",
-        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS acknowledged_by VARCHAR(255)",
-        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS acknowledged_at TIMESTAMPTZ",
-        "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS reopen_reason TEXT",
-        "CREATE INDEX IF NOT EXISTS ix_shipment_exceptions_correlation_id ON shipment_exceptions (correlation_id)",
-    ]
-    async with engine.begin() as conn:
-        for sql in stmts:
-            try:
-                await conn.execute(text(sql))
-            except Exception:
-                pass
+# async def ensure_exceptions_schema(engine: Any) -> None:
+#     """Idempotently ensure deduplication and acknowledgement columns exist on shipment_exceptions."""
+#     from sqlalchemy import text
+#     stmts = [
+#         "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(120)",
+#         "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS occurrence_count INTEGER NOT NULL DEFAULT 1",
+#         "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS first_detected_at TIMESTAMPTZ",
+#         "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS last_detected_at TIMESTAMPTZ",
+#         "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS acknowledged_by VARCHAR(255)",
+#         "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS acknowledged_at TIMESTAMPTZ",
+#         "ALTER TABLE shipment_exceptions ADD COLUMN IF NOT EXISTS reopen_reason TEXT",
+#         "CREATE INDEX IF NOT EXISTS ix_shipment_exceptions_correlation_id ON shipment_exceptions (correlation_id)",
+#     ]
+#     async with engine.begin() as conn:
+#         for sql in stmts:
+#             try:
+#                 await conn.execute(text(sql))
+#             except Exception:
+#                 pass

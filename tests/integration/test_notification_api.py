@@ -14,7 +14,13 @@ from app.database.connection import get_db_session
 from app.main import create_application
 from app.modules.authentication.models import User
 from app.modules.authentication.repository import AuthenticationRepository
-from app.modules.notifications.models import Notification, NotificationPriority, NotificationStatus
+from app.modules.notifications.models import (
+    Notification,
+    NotificationPriority,
+    NotificationRecipient,
+    NotificationStatus,
+    RecipientReadState,
+)
 from app.modules.roles.repository import RoleRepository
 
 
@@ -84,7 +90,14 @@ async def notification_test_setup():
             priority=NotificationPriority.LOW.value,
             status=NotificationStatus.SENT.value,
         )
-        session.add_all([n1, n2])
+        n2_rec = NotificationRecipient(
+            id=uuid.uuid4(),
+            notification_id=n2.id,
+            recipient_user_id=admin.id,
+            audience_type="BROADCAST",
+            read_state=RecipientReadState.UNREAD.value,
+        )
+        session.add_all([n1, n2, n2_rec])
         await session.commit()
 
         admin_token = create_access_token(admin.id, admin.email, roles=["System Administrator"])

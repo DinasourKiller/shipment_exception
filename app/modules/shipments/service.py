@@ -223,13 +223,13 @@ class ShipmentService:
 
         payload = {
             "shipment_id": str(shipment.id),
-            "tracking_number": shipment.tracking_number,
-            "reference_number": shipment.external_reference,
-            "carrier_code": shipment.carrier_code,
-            "customer_email": shipment.customer_email,
-            "origin": shipment.origin_city,
-            "destination": shipment.destination_city,
-            "status": shipment.status,
+            "tracking_number": getattr(shipment, "tracking_number", None),
+            "reference_number": getattr(shipment, "external_reference", None),
+            "carrier_code": getattr(shipment, "carrier_code", None),
+            "customer_email": getattr(shipment, "customer_email", None),
+            "origin": getattr(shipment, "origin_city", None),
+            "destination": getattr(shipment, "destination_city", None),
+            "status": getattr(shipment, "status", None),
         }
         if extra:
             payload.update(extra)

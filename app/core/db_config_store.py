@@ -6,6 +6,7 @@ MySQL/MariaDB) encrypted at rest with Fernet (AES + HMAC-SHA256) in
 """
 
 import importlib.util
+import os
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
@@ -19,6 +20,7 @@ logger = get_logger("control_tower.db_config")
 
 _ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 _ENC_CONFIG_PATH = _ROOT_DIR / "keys" / "db_config.enc"
+_PREV_ENC_CONFIG_PATH = _ROOT_DIR / "keys" / "db_config.prev.enc"
 _DB_KEY_NAMESPACE = "bridges-db-cfg-v1"
 
 ALLOWED_DB_TYPES = ("postgresql", "sqlite", "mysql")
@@ -64,33 +66,101 @@ def _env_defaults() -> Dict[str, Any]:
     }
 
 
+def get_database_config_source() -> str:
+    """Choose one configuration source for the application and migrations."""
+    source = os.environ.get(
+        "TRANSITIQ_DB_CONFIG_SOURCE", "runtime"
+    ).strip().lower()
+
+    if source not in ("runtime", "environment"):
+        raise RuntimeError(
+            "TRANSITIQ_DB_CONFIG_SOURCE must be runtime or environment."
+        )
+
+    return source
+
+
 def load_runtime_db_config() -> Dict[str, Any]:
-    """Load decrypted database configuration if present, else `.env` defaults."""
+    """Resolve the database configuration without silently switching targets."""
     defaults = _env_defaults()
-    data = load_encrypted_json(_ENC_CONFIG_PATH, _DB_KEY_NAMESPACE)
-    if not data:
+
+    # Explicit isolation mode: never read the encrypted store.
+    if get_database_config_source() == "environment":
         return defaults
-    db_type = str(data.get("db_type") or "postgresql").lower()
+
+    if not _ENC_CONFIG_PATH.exists():
+        return defaults
+
+    data = load_encrypted_json(_ENC_CONFIG_PATH, _DB_KEY_NAMESPACE)
+
+    # The store exists but cannot be read: fail rather than connect elsewhere.
+    if not data:
+        raise RuntimeError(
+            "The encrypted database configuration exists but could not "
+            "be loaded. Restore the correct configuration and encryption "
+            "key, or explicitly select environment mode."
+        )
+
+    db_type = str(data.get("db_type") or "").strip().lower()
+
     if db_type not in ALLOWED_DB_TYPES:
-        db_type = "postgresql"
+        raise RuntimeError("Invalid stored database type.")
+
+    required = (
+        "host", "port", "username", "password", "database", "schema_name"
+    )
+
+    if any(key not in data or data[key] is None for key in required):
+        raise RuntimeError(
+            "Stored database configuration is incomplete. "
+            "Automatic fallback to a different database is disabled."
+        )
+
+    if not str(data["database"]).strip():
+        raise RuntimeError("Stored database name is empty.")
+
+    if db_type != "sqlite" and (
+        not str(data["host"]).strip()
+        or not str(data["username"]).strip()
+        or not str(data["schema_name"]).strip()
+    ):
+        raise RuntimeError("Stored network database target is incomplete.")
+
+    port = int(data["port"])
+    if not 1 <= port <= 65535:
+        raise RuntimeError("Stored database port is invalid.")
+
+    ssl_mode = str(data.get("ssl_mode") or "prefer").lower()
+    if ssl_mode not in ALLOWED_SSL_MODES:
+        raise RuntimeError("Stored SSL mode is invalid.")
+
     return {
         "db_type": db_type,
-        "host": str(data.get("host") if data.get("host") is not None else defaults["host"]),
-        "port": int(data.get("port") or defaults["port"]),
-        "username": str(data.get("username") if data.get("username") is not None else defaults["username"]),
-        "password": str(data.get("password") if data.get("password") is not None else defaults["password"]),
-        "database": str(data.get("database") or defaults["database"]),
-        "schema_name": str(data.get("schema_name") or defaults["schema_name"]),
+        "host": str(data["host"]),
+        "port": port,
+        "username": str(data["username"]),
+        "password": str(data["password"]),
+        "database": str(data["database"]),
+        "schema_name": str(data["schema_name"]),
         "pool_size": int(data.get("pool_size") or defaults["pool_size"]),
-        "max_overflow": int(data.get("max_overflow") if data.get("max_overflow") is not None else defaults["max_overflow"]),
+        "max_overflow": int(
+            data["max_overflow"]
+            if data.get("max_overflow") is not None
+            else defaults["max_overflow"]
+        ),
         "pool_timeout": int(data.get("pool_timeout") or defaults["pool_timeout"]),
-        "ssl_mode": str(data.get("ssl_mode") or "prefer"),
+        "ssl_mode": ssl_mode,
         "source": "encrypted_store",
     }
 
 
 def save_runtime_db_config(cfg: Dict[str, Any]) -> None:
     """Encrypt and persist database configuration to `keys/db_config.enc`."""
+    if get_database_config_source() != "runtime":
+        raise RuntimeError(
+            "Encrypted configuration writes are disabled in environment mode."
+        )
+
     payload = {
         "db_type": str(cfg.get("db_type") or "postgresql").lower(),
         "host": str(cfg.get("host") or ""),
@@ -105,6 +175,58 @@ def save_runtime_db_config(cfg: Dict[str, Any]) -> None:
         "ssl_mode": str(cfg.get("ssl_mode") or "prefer"),
     }
     save_encrypted_json(_ENC_CONFIG_PATH, _DB_KEY_NAMESPACE, payload)
+
+
+def has_rollback_db_config() -> bool:
+    """Return True if a previous encrypted database configuration snapshot exists."""
+    return _PREV_ENC_CONFIG_PATH.exists()
+
+
+def load_rollback_db_config() -> Dict[str, Any] | None:
+    """Load the previous database configuration snapshot if present."""
+    if not _PREV_ENC_CONFIG_PATH.exists():
+        return None
+    return load_encrypted_json(_PREV_ENC_CONFIG_PATH, _DB_KEY_NAMESPACE)
+
+
+def activate_runtime_db_config(new_cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Persist previous config for rollback and save new validated config for restart activation."""
+    from datetime import datetime, timezone
+
+    if get_database_config_source() != "runtime":
+        raise RuntimeError(
+            "Restart-based runtime database activation is disabled when TRANSITIQ_DB_CONFIG_SOURCE=environment."
+        )
+    current = load_runtime_db_config()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    prev_payload = {
+        k: current.get(k)
+        for k in (
+            "db_type", "host", "port", "username", "password", "database",
+            "schema_name", "pool_size", "max_overflow", "pool_timeout", "ssl_mode",
+        )
+    }
+    prev_payload["activated_at"] = now_iso
+    save_encrypted_json(_PREV_ENC_CONFIG_PATH, _DB_KEY_NAMESPACE, prev_payload)
+    save_runtime_db_config(new_cfg)
+    return {"activated_at": now_iso, "previous_database": current.get("database"), "target_database": new_cfg.get("database")}
+
+
+def rollback_runtime_db_config() -> Dict[str, Any]:
+    """Restore the previous encrypted database configuration for restart activation."""
+    if get_database_config_source() != "runtime":
+        raise RuntimeError(
+            "Database rollback is disabled when TRANSITIQ_DB_CONFIG_SOURCE=environment."
+        )
+    prev = load_rollback_db_config()
+    if not prev:
+        raise RuntimeError("No previous database configuration snapshot is available for rollback.")
+    save_runtime_db_config(prev)
+    try:
+        _PREV_ENC_CONFIG_PATH.unlink(missing_ok=True)
+    except Exception:
+        pass
+    return prev
 
 
 def build_async_db_url(cfg: Dict[str, Any]) -> URL:
@@ -148,8 +270,13 @@ def build_connect_args(cfg: Dict[str, Any]) -> Dict[str, Any]:
         elif ssl_mode in ("require", "verify-ca", "verify-full"):
             args["ssl"] = ssl_mode
         schema_name = str(cfg.get("schema_name") or "public").strip()
-        if schema_name and schema_name != "public":
-            args["server_settings"] = {"search_path": schema_name}
+        if not schema_name or "\x00" in schema_name:
+            raise ValueError("Invalid PostgreSQL schema name.")
+
+        # Explicitly select the intended schema, including public.
+        # Quote as one identifier rather than a search-path list.
+        quoted_schema = '"' + schema_name.replace('"', '""') + '"'
+        args["server_settings"] = {"search_path": quoted_schema}
     return args
 
 

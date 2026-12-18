@@ -20,7 +20,12 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.database.base import (
+    Base,
+    TimestampMixin,
+    UUIDPrimaryKeyMixin,
+    UUIDPrimaryKeyOnlyMixin,
+)
 from app.modules.authentication.models import User
 from app.modules.exceptions.models import ShipmentException
 
@@ -71,53 +76,145 @@ class RecoveryActionItemStatus(str, enum.Enum):
     EXPIRED = "EXPIRED"
 
 
-class RecoveryActionItem(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+class RecoveryActionItem(
+    Base,
+    UUIDPrimaryKeyOnlyMixin,
+    TimestampMixin,
+):
     """Independent operational recovery action task under a RecoveryPlan."""
 
     __tablename__ = "recovery_action_items"
 
+    __table_args__ = (
+        Index(
+            "ix_recovery_action_items_plan_id",
+            "recovery_plan_id",
+        ),
+    )
+
     recovery_plan_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("recovery_plans.id", ondelete="CASCADE"),
-        index=True,
         nullable=False,
     )
+
     exception_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("shipment_exceptions.id", ondelete="CASCADE"),
         index=True,
         nullable=False,
     )
-    action_description: Mapped[str] = mapped_column(Text, nullable=False)
+
+    action_description: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
     status: Mapped[str] = mapped_column(
         String(32),
         default=RecoveryActionItemStatus.PROPOSED.value,
         index=True,
         nullable=False,
     )
-    proposed_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    approved_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    assigned_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+
+    proposed_by: Mapped[Optional[str]] = mapped_column(
+        String(200),
+        nullable=True,
+    )
+
+    approved_by: Mapped[Optional[str]] = mapped_column(
+        String(200),
+        nullable=True,
+    )
+
+    assigned_by: Mapped[Optional[str]] = mapped_column(
+        String(200),
+        nullable=True,
+    )
+
     assigned_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
-    assigned_role: Mapped[str] = mapped_column(String(80), nullable=False, default="Carrier")
-    assigned_organization: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    estimated_resolve_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    actual_recovery_hours: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    actual_cost: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
-    supporting_evidence: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    failure_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    execution_outcome: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    verification_status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
+
+    assigned_role: Mapped[str] = mapped_column(
+        String(80),
+        nullable=False,
+        default="Carrier",
+    )
+
+    assigned_organization: Mapped[Optional[str]] = mapped_column(
+        String(200),
+        nullable=True,
+    )
+
+    due_date: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    estimated_resolve_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    actual_recovery_hours: Mapped[Optional[float]] = mapped_column(
+        Float,
+        nullable=True,
+    )
+
+    accepted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    started_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    verified_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    actual_cost: Mapped[Optional[float]] = mapped_column(
+        Float,
+        nullable=True,
+    )
+
+    currency: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False,
+        default="USD",
+    )
+
+    supporting_evidence: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    failure_reason: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    execution_outcome: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    verification_status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="PENDING",
+    )
 
 
 class RecoveryAction(str, enum.Enum):
@@ -145,6 +242,10 @@ class RecoveryPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     __tablename__ = "recovery_plans"
 
+    # ---------------------------------------------------------
+    # Exception Association
+    # ---------------------------------------------------------
+
     exception_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("shipment_exceptions.id", ondelete="CASCADE"),
@@ -152,6 +253,7 @@ class RecoveryPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
         comment="Associated shipment exception",
     )
+
     plan_type: Mapped[str] = mapped_column(
         String(50),
         default=RecoveryPlanType.VEHICLE_REPLACEMENT.value,
@@ -159,6 +261,7 @@ class RecoveryPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
         comment="Recovery method / strategy",
     )
+
     status: Mapped[str] = mapped_column(
         String(50),
         default=RecoveryStatus.DRAFT.value,
@@ -167,31 +270,40 @@ class RecoveryPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         comment="Lifecycle status (DRAFT, REQUESTED, ACCEPTED, DISPATCHED, COMPLETED, CANCELLED)",
     )
 
+    # ---------------------------------------------------------
     # Carrier Identification
+    # ---------------------------------------------------------
+
     carrier_code: Mapped[str] = mapped_column(
         String(50),
         index=True,
         nullable=False,
         comment="Carrier assigned to execute recovery",
     )
+
     carrier_name: Mapped[str] = mapped_column(
         String(200),
         nullable=False,
         comment="Carrier commercial name",
     )
 
+    # ---------------------------------------------------------
     # Cost & Time Estimates
+    # ---------------------------------------------------------
+
     estimated_cost: Mapped[float] = mapped_column(
         Float,
         default=0.0,
         nullable=False,
         comment="Estimated cost in currency",
     )
+
     currency: Mapped[str] = mapped_column(
         String(10),
         default="USD",
         nullable=False,
     )
+
     estimated_recovery_hours: Mapped[float] = mapped_column(
         Float,
         default=0.0,
@@ -199,57 +311,88 @@ class RecoveryPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         comment="Estimated turnaround duration in hours",
     )
 
+    # ---------------------------------------------------------
     # Allocated Resources
+    # ---------------------------------------------------------
+
     driver_name: Mapped[Optional[str]] = mapped_column(
         String(100),
         nullable=True,
         comment="Designated recovery driver",
     )
+
     driver_phone: Mapped[Optional[str]] = mapped_column(
         String(50),
         nullable=True,
         comment="Contact phone for dispatched driver",
     )
+
     vehicle_plate: Mapped[Optional[str]] = mapped_column(
         String(50),
         nullable=True,
         comment="Dispatched vehicle registration/license plate",
     )
 
+    # ---------------------------------------------------------
     # Instructions & Feedback
+    # ---------------------------------------------------------
+
     instructions: Mapped[Optional[str]] = mapped_column(
         Text,
         nullable=True,
         comment="Standard operating instructions for carrier and driver",
     )
+
     carrier_notes: Mapped[Optional[str]] = mapped_column(
         Text,
         nullable=True,
         comment="Feedback or confirmation notes from carrier",
     )
+
     rejection_reason: Mapped[Optional[str]] = mapped_column(
         String(500),
         nullable=True,
         comment="Reason recorded if carrier rejected the recovery request",
     )
+
     actual_cost_usd: Mapped[Optional[float]] = mapped_column(
         Float,
         nullable=True,
         comment="Actual incurred cost recorded after execution or failed attempt",
     )
+
+    # ---------------------------------------------------------
+    # Recovery Resolution Tracking
+    # Phase 1.2.5A - Preserve historical migration fields
+    # ---------------------------------------------------------
+
+    estimated_resolve_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    actual_recovery_hours: Mapped[Optional[float]] = mapped_column(
+        Float,
+        nullable=True,
+    )
+
     failure_reason: Mapped[Optional[str]] = mapped_column(
         Text,
         nullable=True,
         comment="Recorded failure reason if recovery execution failed",
     )
 
+    # ---------------------------------------------------------
     # User Tracking
+    # ---------------------------------------------------------
+
     created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
         comment="Operator who drafted the plan",
     )
+
     approved_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -257,44 +400,57 @@ class RecoveryPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         comment="Manager who approved or closed the recovery",
     )
 
+    # ---------------------------------------------------------
     # Milestones & Timestamps
+    # ---------------------------------------------------------
+
     requested_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
+
     responded_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
+
     dispatched_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
+
     completed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
+
     cancelled_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
 
+    # ---------------------------------------------------------
     # Relationships
+    # ---------------------------------------------------------
+
     exception: Mapped["ShipmentException"] = relationship(
         "ShipmentException",
         foreign_keys=[exception_id],
         lazy="selectin",
     )
+
     created_by: Mapped[Optional["User"]] = relationship(
         "User",
         foreign_keys=[created_by_id],
         lazy="selectin",
     )
+
     approved_by: Mapped[Optional["User"]] = relationship(
         "User",
         foreign_keys=[approved_by_id],
         lazy="selectin",
     )
+
     audit_logs: Mapped[List["RecoveryAuditLog"]] = relationship(
         "RecoveryAuditLog",
         back_populates="recovery_plan",
@@ -303,9 +459,21 @@ class RecoveryPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         lazy="selectin",
     )
 
+    # ---------------------------------------------------------
+    # Composite Indexes
+    # ---------------------------------------------------------
+
     __table_args__ = (
-        Index("ix_recovery_plans_status_carrier", "status", "carrier_code"),
-        Index("ix_recovery_plans_exception_status", "exception_id", "status"),
+        Index(
+            "ix_recovery_plans_status_carrier",
+            "status",
+            "carrier_code",
+        ),
+        Index(
+            "ix_recovery_plans_exception_status",
+            "exception_id",
+            "status",
+        ),
     )
 
 
@@ -320,29 +488,35 @@ class RecoveryAuditLog(Base, UUIDPrimaryKeyMixin):
         index=True,
         nullable=False,
     )
+
     action: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
     )
+
     actor_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+
     previous_state: Mapped[Dict[str, Any]] = mapped_column(
         JSONB,
         default=dict,
         nullable=False,
     )
+
     new_state: Mapped[Dict[str, Any]] = mapped_column(
         JSONB,
         default=dict,
         nullable=False,
     )
+
     comment: Mapped[Optional[str]] = mapped_column(
         Text,
         nullable=True,
     )
+
     timestamp: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -350,11 +524,15 @@ class RecoveryAuditLog(Base, UUIDPrimaryKeyMixin):
         index=True,
     )
 
+    # ---------------------------------------------------------
     # Relationships
+    # ---------------------------------------------------------
+
     recovery_plan: Mapped["RecoveryPlan"] = relationship(
         "RecoveryPlan",
         back_populates="audit_logs",
     )
+
     actor: Mapped[Optional["User"]] = relationship(
         "User",
         foreign_keys=[actor_id],
@@ -362,17 +540,33 @@ class RecoveryAuditLog(Base, UUIDPrimaryKeyMixin):
     )
 
 
-async def ensure_recovery_schema(engine: Any) -> None:
-    """Idempotently ensure actual_cost_usd and failure_reason exist on recovery_plans."""
-    from sqlalchemy import text
-    stmts = [
-        "ALTER TABLE recovery_plans ADD COLUMN IF NOT EXISTS actual_cost_usd DOUBLE PRECISION",
-        "ALTER TABLE recovery_plans ADD COLUMN IF NOT EXISTS failure_reason TEXT",
-    ]
-    async with engine.begin() as conn:
-        await conn.run_sync(lambda sync_conn: RecoveryActionItem.__table__.create(sync_conn, checkfirst=True))
-        for sql in stmts:
-            try:
-                await conn.execute(text(sql))
-            except Exception:
-                pass
+# async def ensure_recovery_schema(engine: Any) -> None:
+#     """Idempotently ensure actual_cost_usd and failure_reason exist on recovery_plans."""
+
+#     from sqlalchemy import text
+
+#     stmts = [
+#         (
+#             "ALTER TABLE recovery_plans "
+#             "ADD COLUMN IF NOT EXISTS actual_cost_usd DOUBLE PRECISION"
+#         ),
+#         (
+#             "ALTER TABLE recovery_plans "
+#             "ADD COLUMN IF NOT EXISTS failure_reason TEXT"
+#         ),
+#     ]
+
+#     async with engine.begin() as conn:
+
+#         await conn.run_sync(
+#             lambda sync_conn: RecoveryActionItem.__table__.create(
+#                 sync_conn,
+#                 checkfirst=True,
+#             )
+#         )
+
+#         for sql in stmts:
+#             try:
+#                 await conn.execute(text(sql))
+#             except Exception:
+#                 pass
