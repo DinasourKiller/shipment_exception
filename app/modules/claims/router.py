@@ -234,7 +234,7 @@ async def settle_claim(
     request: ClaimSettleRequest,
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(
-        require_roles("System Administrator", "Operations Manager")
+        require_roles("System Administrator", "Control Tower Analyst", "Operations Manager")
     ),
 ) -> ApiResponse[CarrierClaimResponse]:
     """Authorize final payout or invoice offset settlement."""
@@ -263,7 +263,7 @@ async def reject_claim(
     request: ClaimRejectRequest,
     service: ClaimService = Depends(get_claim_service),
     current_user: User = Depends(
-        require_roles("System Administrator", "Operations Manager")
+        require_roles("System Administrator", "Control Tower Analyst", "Operations Manager")
     ),
 ) -> ApiResponse[CarrierClaimResponse]:
     """Dismiss and close a claim."""
