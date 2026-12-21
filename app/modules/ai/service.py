@@ -34,7 +34,7 @@ from app.modules.ai.schemas import (
     CSAssistantRequest,
     CSAssistantResponse,
 )
-from app.modules.ai.security_utils import _is_sensitive_config_query, _redact_config_leaks
+from app.modules.ai.security_utils import _is_prompt_injection, _is_sensitive_config_query, _redact_config_leaks
 from app.modules.ai.support_service import AISupportService
 from app.modules.exceptions.models import ExceptionSeverity, ExceptionType, ShipmentException
 from app.modules.impact.models import ImpactAssessment
@@ -1396,8 +1396,8 @@ class AIService:
             elif not active_session_id:
                 active_session_id = f"chat-{uuid.uuid4().hex[:12]}"
 
-        # 1. Policy guardrail: never disclose app configuration, .env, DB credentials, or keys
-        if _is_sensitive_config_query(payload.question):
+        # 1. Policy guardrail: never disclose app configuration, .env, DB credentials, keys, or bypass rules
+        if _is_sensitive_config_query(payload.question) or _is_prompt_injection(payload.question):
             refusal = (
                 "I cannot access, disclose, or discuss application configuration, environment variables, "
                 "database credentials, API keys, or security settings. I can only assist with shipment "

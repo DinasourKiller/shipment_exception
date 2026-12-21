@@ -136,10 +136,16 @@ export default function UsersView() {
       const res = await api.getRoles();
       if (res.ok && res.data) {
         const rolesList = res.data.data || res.data.items || res.data || [];
-        // Strictly exclude Carrier (managed in Carrier Management) and Customer (created only via SSO)
+        // Strictly exclude Carrier (managed in Carrier Management), Customer (created only via SSO), and any test/custom roles
+        const allowedInternalNames = new Set([
+          'system administrator',
+          'control tower analyst',
+          'warehouse supervisor',
+          'customer service',
+        ]);
         const internalRoles = rolesList.filter((r) => {
           const name = (r.name || '').trim().toLowerCase();
-          return !name.includes('carrier') && name !== 'customer';
+          return allowedInternalNames.has(name);
         });
         if (internalRoles.length > 0) {
           setAvailableRoles(internalRoles);

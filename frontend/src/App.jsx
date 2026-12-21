@@ -93,7 +93,7 @@ function getAllowedViewsForRole(roleName) {
       'dashboard', 'users', 'carriers', 'analytics', 'exceptions',
       'sla_rules', 'notifications_config', 'integrations_config', 'operational_rules_config', 'ai_config', 'database_config', 'audit',
       'shipments', 'recovery', 'claims', 'geofences', 'tracking',
-      'delivery', 'resources', 'diagnostics', 'investigation', 'war_room',
+      'delivery', 'resources', 'diagnostics', 'investigation', 'war_room', 'notification_centre',
     ]);
   }
   if (r.includes('analyst') || r.includes('control tower')) {
@@ -102,34 +102,34 @@ function getAllowedViewsForRole(roleName) {
       'analytics', 'analyst_planning',
       'analyst_tracking', 'analyst_carriers', 'analyst_investigation',
       'analyst_war_room', 'analyst_onboarding', 'analyst_events',
-      'investigation', 'war_room', 'delivery',
+      'investigation', 'war_room', 'delivery', 'notification_centre',
     ]);
   }
   if (r.includes('carrier')) {
     return new Set([
       'carrier_dashboard', 'carrier_requests', 'carrier_shipments',
       'carrier_vehicles', 'carrier_drivers', 'carrier_gps',
-      'carrier_disruptions', 'carrier_history', 'carrier_delivery', 'delivery',
+      'carrier_disruptions', 'carrier_history', 'carrier_delivery', 'delivery', 'notification_centre',
     ]);
   }
   if (r.includes('warehouse')) {
     return new Set([
       'warehouse_dashboard', 'warehouse_readiness', 'warehouse_docks',
       'warehouse_history', 'warehouse_shipments', 'warehouse_diverted',
-      'warehouse_loading', 'warehouse',
+      'warehouse_loading', 'warehouse', 'notification_centre',
     ]);
   }
   if (r.includes('customer service') || r.includes('support') || r === 'cs') {
     return new Set([
       'cs_dashboard', 'cs_shipments', 'cs_queue', 'cs_history', 'cs_ai_assistant',
-      'cs_escalations', 'cs_shipment_detail', 'cs_compose', 'ai_copilot',
+      'cs_escalations', 'cs_shipment_detail', 'cs_compose', 'ai_copilot', 'notification_centre',
     ]);
   }
   if (r.includes('customer') || r.includes('shipper')) {
     return new Set([
       'customer_home', 'customer_track', 'customer_notifications',
       'customer_support', 'cust_queries', 'customer_history', 'cust_ai_assistant',
-      'customer_shipment_detail',
+      'customer_shipment_detail', 'notification_centre',
     ]);
   }
   // Deny by default for unknown roles

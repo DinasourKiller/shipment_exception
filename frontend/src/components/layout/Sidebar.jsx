@@ -51,6 +51,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [configSectionOpen, setConfigSectionOpen] = useState(true);
   const [openExceptionsCount, setOpenExceptionsCount] = useState(null);
+  const [csQueueCount, setCsQueueCount] = useState(null);
 
   // Change Password + Human Verification (CAPTCHA) Modal State
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
@@ -156,29 +157,42 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
     }
   };
 
-  // Dynamic fetch of live open exceptions count from PostgreSQL
+  // Dynamic fetch of live open exceptions / CS queue count from PostgreSQL
   useEffect(() => {
     let isMounted = true;
-    async function fetchExceptionCount() {
+    const r = (role || '').toLowerCase();
+    const isCs = r.includes('customer service') || r.includes('cs') || r.includes('support');
+
+    async function fetchCounts() {
       try {
-        const res = await api.getExceptions({ status: 'OPEN', page_size: 1 });
-        if (res.ok && res.data) {
-          const total = res.data.data?.total !== undefined
-            ? res.data.data.total
-            : (res.data.data?.items?.length || 0);
-          if (isMounted) setOpenExceptionsCount(total);
+        if (isCs) {
+          const res = await api.getSupportTickets({ limit: 100 });
+          if (res.ok && Array.isArray(res.data?.data)) {
+            const openTickets = res.data.data.filter(
+              (t) => !['completed', 'closed', 'resolved', 'sent'].includes((t.status || '').toLowerCase())
+            ).length;
+            if (isMounted) setCsQueueCount(openTickets);
+          }
+        } else {
+          const res = await api.getExceptions({ status: 'OPEN', page_size: 1 });
+          if (res.ok && res.data) {
+            const total = res.data.data?.total !== undefined
+              ? res.data.data.total
+              : (res.data.data?.items?.length || 0);
+            if (isMounted) setOpenExceptionsCount(total);
+          }
         }
       } catch (e) {
-        console.warn('Sidebar exception count fetch error:', e);
+        console.warn('Sidebar badge count fetch error:', e);
       }
     }
 
-    fetchExceptionCount();
+    fetchCounts();
 
     // Listen to real-time alerts to keep badge count in sync
     const unsubscribeWs = api.connectWebSocket((wsEvent) => {
-      if (wsEvent?.type === 'ALERT' || wsEvent?.type === 'EXCEPTION_STATUS' || wsEvent?.type === 'WEBHOOK_EVENT') {
-        fetchExceptionCount();
+      if (wsEvent?.type === 'ALERT' || wsEvent?.type === 'EXCEPTION_STATUS' || wsEvent?.type === 'WEBHOOK_EVENT' || wsEvent?.type === 'POLL_SYNC') {
+        fetchCounts();
       }
     });
 
@@ -188,9 +202,10 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         unsubscribeWs();
       }
     };
-  }, []);
+  }, [role]);
 
   const exceptionsBadge = openExceptionsCount !== null && openExceptionsCount > 0 ? String(openExceptionsCount) : null;
+  const csQueueBadge = csQueueCount !== null && csQueueCount > 0 ? String(csQueueCount) : null;
 
   // Define role-specific navigation menus strictly conforming to SEM Specification
   const getNavItems = () => {
@@ -234,6 +249,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         // { id: 'warehouse_loading', label: 'Loading & Handover', icon: CheckCircle }, // Commented out per SEM spec
         // { id: 'warehouse_diverted', label: 'Diverted Freight', icon: AlertTriangle }, // Commented out per SEM spec
         { id: 'warehouse_history', label: 'Activity History', icon: Clock },
+        { id: 'notification_centre', label: 'Notification Centre', icon: Bell },
       ];
     }
 
@@ -243,7 +259,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         { id: 'cs_dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'cs_shipments', label: 'Shipment Search', icon: Search },
         // { id: 'cs_shipment_detail', label: 'Customer-Facing Detail', icon: FileText }, // Commented out per SEM spec
-        { id: 'cs_queue', label: 'Communication Queue', icon: Mail, badge: exceptionsBadge, badgeColor: '#EA341F' },
+        { id: 'cs_queue', label: 'Communication Queue', icon: Mail, badge: csQueueBadge, badgeColor: '#EA341F' },
         // { id: 'cs_compose', label: 'Compose Communication', icon: Mail }, // Commented out per SEM spec
         { id: 'cs_history', label: 'Communication History', icon: Clock },
         { id: 'cs_ai_assistant', label: 'AI Support', icon: Bot },

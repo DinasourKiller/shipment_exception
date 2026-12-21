@@ -221,6 +221,8 @@ export default function Header({ currentView, onNavigate }) {
         return 'Track Shipment';
       case 'customer_notifications':
         return 'Notifications & Updates';
+      case 'notification_centre':
+        return 'Notification Centre';
       case 'customer_support':
         return 'Contact Support';
       case 'cust_queries':

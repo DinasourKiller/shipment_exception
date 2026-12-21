@@ -696,9 +696,11 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
             <div className="panel" style={{ padding: '16px 20px', background: '#FFFFFF', borderRadius: 10, border: '1px solid #E2E8F0' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Active Inquiries</span>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>{tickets.length} Open</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', marginTop: 4 }}>
+                {tickets.filter((t) => !['resolved', 'closed', 'completed'].includes((t.status || '').toLowerCase())).length} Open
+              </div>
               <span style={{ fontSize: 11, color: '#059669', fontWeight: 600 }}>
-                {tickets.length > 0 ? `${commQueue.length} pending approvals` : 'No open inquiries'}
+                {tickets.length > 0 ? `${commQueue.filter((m) => (m.status || 'Pending').toUpperCase() === 'PENDING').length} pending queue items` : 'No open inquiries'}
               </span>
             </div>
 

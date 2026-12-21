@@ -23,6 +23,7 @@ class ApiService {
     this.lastActivityWriteAt = 0;
     this.wsReconnectTimer = null;
     this.pingInterval = null;
+    this.wsPollInterval = null;
   }
 
   onSessionExpired(listener) {
@@ -1467,6 +1468,7 @@ class ApiService {
       this.ws = new WebSocket(wsUrl);
 
       this.ws.onopen = () => {
+        this._stopPollingFallback();
         this.notifyWsStatus('connected');
         this.wsChannels.forEach((ch) => {
           if (this.ws && this.ws.readyState === WebSocket.OPEN) {
@@ -1497,6 +1499,7 @@ class ApiService {
 
       this.ws.onerror = () => {
         this.notifyWsStatus('error');
+        this._startPollingFallback();
       };
 
       this.ws.onclose = () => {
@@ -1506,6 +1509,7 @@ class ApiService {
           this.pingInterval = null;
         }
         this.ws = null;
+        this._startPollingFallback();
         if (!this.wsReconnectTimer) {
           this.wsReconnectTimer = setTimeout(() => {
             this.wsReconnectTimer = null;
@@ -1519,7 +1523,31 @@ class ApiService {
     }
   }
 
+  _startPollingFallback() {
+    if (this.wsPollInterval || this.wsListeners.size === 0) return;
+    this.wsPollInterval = setInterval(() => {
+      if (this.wsListeners.size === 0) {
+        this._stopPollingFallback();
+        return;
+      }
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        const payload = { type: 'POLL_SYNC', source: 'polling_fallback', timestamp: Date.now() };
+        this.wsListeners.forEach((cb) => {
+          try { cb(payload); } catch { /* ignore listener errors */ }
+        });
+      }
+    }, 20000);
+  }
+
+  _stopPollingFallback() {
+    if (this.wsPollInterval) {
+      clearInterval(this.wsPollInterval);
+      this.wsPollInterval = null;
+    }
+  }
+
   disconnectWebSocket() {
+    this._stopPollingFallback();
     if (this.pingInterval) {
       clearInterval(this.pingInterval);
       this.pingInterval = null;
