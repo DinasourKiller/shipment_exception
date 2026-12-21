@@ -16,7 +16,7 @@ def test_react_app_entrypoint():
         content = response.read().decode("utf-8")
         assert '<div id="root"></div>' in content
         assert "BRIDGES" in content
-        assert "Plus Jakarta Sans" in content
+        assert "Parkinsans" in content
 
 
 def test_react_app_assets_load():

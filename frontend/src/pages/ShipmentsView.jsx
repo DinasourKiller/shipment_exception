@@ -44,6 +44,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   const [timelineEvents, setTimelineEvents] = useState([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
   const [onboardModalOpen, setOnboardModalOpen] = useState(openOnboarding);
+  const [onboardSubmitting, setOnboardSubmitting] = useState(false);
   const [syncLoading, setSyncLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' (newest first) | 'asc'
@@ -675,6 +676,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (onboardSubmitting) return;
               if (onboardForm.customer.trim().length < 2 || !isValidEmail(onboardForm.customer_email)) {
                 showToast('Valid Customer Name and Customer Email are required.', 'warning');
                 return;
@@ -687,6 +689,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                 showToast('Tracking number is required for new shipments.', 'warning');
                 return;
               }
+              setOnboardSubmitting(true);
               try {
               if (editingShipment) {
                 const updatePayload = {
@@ -743,6 +746,8 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
               }
               } catch (err) {
                 showToast('Network error saving shipment.', 'error');
+              } finally {
+                setOnboardSubmitting(false);
               }
             }}
             style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
@@ -902,9 +907,10 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
               </button>
               <button
                 type="submit"
-                style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                disabled={onboardSubmitting}
+                style={{ padding: '8px 18px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: onboardSubmitting ? 'not-allowed' : 'pointer', opacity: onboardSubmitting ? 0.65 : 1 }}
               >
-                {editingShipment ? 'Save Changes' : 'Confirm & Ingest Manifest'}
+                {onboardSubmitting ? (editingShipment ? 'Saving...' : 'Ingesting...') : (editingShipment ? 'Save Changes' : 'Confirm & Ingest Manifest')}
               </button>
             </div>
           </form>

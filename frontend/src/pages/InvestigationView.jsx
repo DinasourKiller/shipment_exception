@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
+import SLACountdownTimer from '../components/common/SLACountdownTimer';
 import {
   Flame,
   Phone,
@@ -604,7 +605,20 @@ export default function InvestigationView({ onNavigate, currentView }) {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, fontSize: 11, color: '#CBD5E1', flexWrap: 'wrap', gap: 8 }}>
                   <span>Shipment Status: <strong style={{ color: '#FFFFFF' }}>{shipment?.status || 'N/A'}</strong></span>
-                  <span>SLA Deadline: <strong style={{ color: '#FCA5A5' }}>{activeException?.sla_breach_at ? new Date(activeException.sla_breach_at).toLocaleString() : 'N/A'}</strong></span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    SLA Deadline: <strong style={{ color: '#FCA5A5' }}>{activeException?.sla_breach_at ? new Date(activeException.sla_breach_at).toLocaleString() : 'N/A'}</strong>
+                    {activeException && (
+                      <SLACountdownTimer
+                        inline
+                        deadline={activeException.sla_breach_at}
+                        createdAt={activeException.created_at}
+                        severity={activeException.severity}
+                        status={activeException.status}
+                        isBreached={activeException.is_sla_breached}
+                        resolvedAt={activeException.resolved_at}
+                      />
+                    )}
+                  </span>
                   <span>Latest Location: <strong style={{ color: '#60A5FA' }}>{chartPoints[chartPoints.length - 1]?.location}</strong></span>
                 </div>
               </div>

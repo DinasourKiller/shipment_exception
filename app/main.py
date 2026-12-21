@@ -20,9 +20,13 @@ from app.api.router_registry import register_api_routers
 from app.common.schemas import ApiResponse, HealthStatus
 from app.config import get_settings
 from app.core.ai_config_store import apply_ai_config_to_settings, load_runtime_ai_config
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
 from app.core.exceptions import (
     AppException,
     app_exception_handler,
+    integrity_error_handler,
+    sqlalchemy_error_handler,
     unhandled_exception_handler,
     validation_exception_handler,
 )
@@ -315,6 +319,8 @@ def create_application() -> FastAPI:
     # Centralized Exception Handlers
     app.add_exception_handler(AppException, app_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(IntegrityError, integrity_error_handler)
+    app.add_exception_handler(SQLAlchemyError, sqlalchemy_error_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
 
     # Health & Diagnostics Endpoints

@@ -90,7 +90,22 @@ async def resolve_sla_rule(
     customer_tier: Optional[str] = Query(None),
     session: AsyncSession = Depends(get_db_session),
 ) -> ApiResponse[Optional[SLARuleResponse]]:
-    rows = (await session.execute(select(SLARule).where(SLARule.is_active.is_(True)))).scalars().all()
+    from datetime import datetime, timezone
+
+    now_utc = datetime.now(timezone.utc)
+    rows = (
+        await session.execute(
+            select(SLARule).where(
+                SLARule.is_active.is_(True),
+                SLARule.approval_status == "APPROVED",
+            )
+        )
+    ).scalars().all()
+    rows = [
+        r for r in rows
+        if (r.effective_from is None or r.effective_from <= now_utc)
+        and (r.effective_to is None or r.effective_to >= now_utc)
+    ]
     prio_u = priority.strip().upper()
     mode_norm = normalize_selected_modes([fleet_type])[0] if fleet_type.lower() != "all" else "All"
     cat_l = cargo_category.strip().lower()
@@ -359,25 +374,65 @@ async def create_sla_rule(
     )
 
 
+_ALLOWED_SLA_UPDATE_FIELDS = frozenset({
+    "name",
+    "tier",
+    "modality",
+    "priority",
+    "fleet_type",
+    "cargo_category",
+    "carrier_code",
+    "carrier_name",
+    "customer_tier",
+    "customer_expectations",
+    "pickup_deadline_hours",
+    "delivery_deadline_hours",
+    "grace_period_minutes",
+    "delay_penalty_per_hour",
+    "max_penalty_cap",
+    "target_compliance_pct",
+    "description",
+    "is_active",
+    "contractual_currency",
+    "applicable_countries",
+    "approval_status",
+    "effective_from",
+    "effective_to",
+})
+
+
 @router.patch(
     "/{rule_id}",
     response_model=ApiResponse[SLARuleResponse],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_roles("System Administrator", "Control Tower Analyst"))],
     summary="Update an existing SLA policy rule",
 )
 async def update_sla_rule(
     rule_id: uuid.UUID,
     payload: SLARuleUpdate,
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
     session: AsyncSession = Depends(get_db_session),
 ) -> ApiResponse[SLARuleResponse]:
+    from datetime import datetime, timezone
+    from app.core.object_safety import safe_setattr_update
+
     rule = (await session.execute(select(SLARule).where(SLARule.id == rule_id))).scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SLA rule not found.")
-    from app.core.object_safety import safe_setattr_update
 
     updates = payload.model_dump(exclude_unset=True)
-    safe_setattr_update(rule, updates, allowed_fields=updates.keys())
+    if "priority" in updates and updates["priority"]:
+        updates["priority"] = str(updates["priority"]).strip().upper()
+    if "contractual_currency" in updates and updates["contractual_currency"]:
+        updates["contractual_currency"] = str(updates["contractual_currency"]).strip().upper()
+    if "approval_status" in updates and updates["approval_status"]:
+        status_u = str(updates["approval_status"]).strip().upper()
+        updates["approval_status"] = status_u
+        if status_u == "APPROVED":
+            rule.approved_by = str(current_user.id)
+            rule.approved_at = datetime.now(timezone.utc)
+
+    safe_setattr_update(rule, updates, allowed_fields=_ALLOWED_SLA_UPDATE_FIELDS)
     await session.commit()
     await session.refresh(rule)
     return ApiResponse(

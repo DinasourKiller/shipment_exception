@@ -231,11 +231,16 @@ class ApiService {
       }
 
       const contentType = response.headers.get('content-type') || '';
+      const rawText = await response.text();
       let data = null;
-      if (contentType.includes('application/json')) {
-        data = await response.json();
+      if (contentType.includes('application/json') && rawText && rawText.trim().length > 0) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          data = { detail: rawText };
+        }
       } else {
-        data = await response.text();
+        data = rawText || null;
       }
 
       return {
@@ -244,11 +249,13 @@ class ApiService {
         data,
       };
     } catch (err) {
+      const msg = err?.message || 'Network connection error';
       console.warn(`API request to ${url} failed:`, err);
       return {
         ok: false,
         status: 0,
-        error: err.message,
+        error: msg,
+        data: { detail: msg },
       };
     }
   }

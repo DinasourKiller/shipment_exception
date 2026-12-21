@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
-import transitIqLogo from '../assets/transitiq-logo.png';
+import BrandLogo from '../components/common/BrandLogo';
 import {
   Lock,
   Mail,
@@ -517,17 +517,7 @@ export default function Login({ onLoginSuccess }) {
               marginBottom: '18px',
             }}
           >
-            <img
-              src={transitIqLogo}
-              alt="TransitIQ — Smarter Logistics. Greater Control."
-              style={{
-                height: '78px',
-                width: 'auto',
-                maxWidth: '100%',
-                objectFit: 'contain',
-                display: 'block',
-              }}
-            />
+            <BrandLogo size="lg" />
           </div>
 
           {/* First-Time Setup Banner (Only shown when 0 admins exist) */}

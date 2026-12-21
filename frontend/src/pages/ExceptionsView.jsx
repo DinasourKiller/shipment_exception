@@ -4,6 +4,7 @@ import Modal from '../components/common/Modal';
 import CustomSelect from '../components/common/CustomSelect';
 import ProgressiveLoader from '../components/common/ProgressiveLoader';
 import Pagination from '../components/common/Pagination';
+import SLACountdownTimer from '../components/common/SLACountdownTimer';
 import { formatCurrency } from '../utils/formatters';
 import {
   AlertTriangle,
@@ -410,13 +411,13 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
   return (
     <div style={{ padding: '20px 24px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 18 }}>
       {/* 1. Header Banner Panel */}
-      <div style={{ background: '#FFFFFF', padding: '18px 24px', borderRadius: 12, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
+      <div style={{ background: '#FFFFFF', padding: '18px 24px', borderRadius: 12, border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+        <div style={{ flex: '1 1 380px', minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h1 style={{ margin: 0, fontSize: 18.5, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
               Mission Control Exception Triage &amp; Incident Queue
             </h1>
-            <span style={{ fontSize: 11, fontWeight: 800, color: '#EA341F', background: '#FDE8E6', padding: '3px 9px', borderRadius: 9999, border: '1px solid #FCA5A5' }}>
+            <span style={{ fontSize: 11, fontWeight: 800, color: '#EA341F', background: '#FDE8E6', padding: '3px 10px', borderRadius: 9999, border: '1px solid #FCA5A5', whiteSpace: 'nowrap', flexShrink: 0 }}>
               {totalDbCount > 0 ? `${totalDbCount} Live In Database` : '0 Disruptions'}
             </span>
           </div>
@@ -425,8 +426,8 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           </p>
         </div>
 
-        {/* Action Buttons Toolbar with whiteSpace: nowrap */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'nowrap' }}>
+        {/* Action Buttons Toolbar */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button
             onClick={handleRunAnomalyScan}
             disabled={scanRunning}
@@ -675,17 +676,6 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
               ? new Date(exc.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
               : 'Recent';
 
-            // Calculate live SLA remaining countdown and visual bar percentage
-            let slaCountdown = '30 min';
-            let slaPercent = 60;
-            if (exc.created_at) {
-              const elapsed = Math.floor((Date.now() - new Date(exc.created_at).getTime()) / 60000);
-              const target = isCritical ? 45 : 120;
-              const remaining = Math.max(1, target - elapsed);
-              slaCountdown = `${remaining} min`;
-              slaPercent = Math.min(100, Math.max(5, (remaining / target) * 100));
-            }
-
             const borderColor = isClosedOrResolved ? '#94A3B8' : isCritical ? '#EA341F' : isHigh ? '#D97706' : '#2563EB';
 
             return (
@@ -738,8 +728,22 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                       flexShrink: 0,
                     }}
                   >
-                    <Clock size={13} />
-                    <span>{isClosedOrResolved ? `Status: ${excStatusUpper}` : `SLA Countdown: ${slaCountdown}`}</span>
+                    {isClosedOrResolved ? (
+                      <>
+                        <Clock size={13} />
+                        <span>{`Status: ${excStatusUpper}`}</span>
+                      </>
+                    ) : (
+                      <SLACountdownTimer
+                        inline
+                        deadline={exc.sla_breach_at}
+                        createdAt={exc.created_at}
+                        severity={exc.severity}
+                        status={exc.status}
+                        isBreached={exc.is_sla_breached}
+                        resolvedAt={exc.resolved_at}
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -755,11 +759,11 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                   </div>
                 )}
 
-                {/* Part 2: Segregated Metadata & SLA Metric Grid (3 Columns) */}
+                {/* Part 2: Segregated Metadata & SLA Metric Card */}
                 <div
                   style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
+                    display: 'flex',
+                    flexDirection: 'column',
                     gap: 12,
                     background: '#FAFAFC',
                     padding: '12px 14px',
@@ -769,58 +773,52 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     fontSize: 12,
                   }}
                 >
-                  {/* Column A: Carrier & Corridor */}
-                  <div>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: 11, marginBottom: 2, textTransform: 'uppercase', fontWeight: 600 }}>
-                      Partner Carrier &amp; Fleet
-                    </span>
-                    <div style={{ fontWeight: 700, color: '#0F172A' }}>
-                      {carrierName}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    {/* Column A: Carrier & Corridor */}
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ color: '#64748B', display: 'block', fontSize: 10.5, marginBottom: 2, textTransform: 'uppercase', fontWeight: 700 }}>
+                        Partner Carrier &amp; Fleet
+                      </span>
+                      <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                        {carrierName}
+                      </div>
+                      <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                        Corridor: {exc.shipment?.origin_city && exc.shipment?.destination_city ? `${exc.shipment.origin_city} → ${exc.shipment.destination_city}` : 'Pending Corridor'}
+                      </div>
                     </div>
-                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                      Assigned corridor: {exc.shipment?.origin_city && exc.shipment?.destination_city ? `${exc.shipment.origin_city} → ${exc.shipment.destination_city}` : 'Pending Corridor'}
+
+                    {/* Column B: Timestamp & Detection */}
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ color: '#64748B', display: 'block', fontSize: 10.5, marginBottom: 2, textTransform: 'uppercase', fontWeight: 700 }}>
+                        Reported Timestamp
+                      </span>
+                      <div style={{ fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <Calendar size={13} color="#64748B" />
+                        <span>{createdFormatted}</span>
+                      </div>
+                      <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                        Automated Webhook Telematics
+                      </div>
                     </div>
                   </div>
 
-                  {/* Column B: Timestamp & Detection */}
-                  <div>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: 11, marginBottom: 2, textTransform: 'uppercase', fontWeight: 600 }}>
-                      Reported Timestamp
-                    </span>
-                    <div style={{ fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <Calendar size={13} color="#64748B" />
-                      <span>{createdFormatted}</span>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                      Logged via Automated Webhook Telematics
-                    </div>
-                  </div>
-
-                  {/* Column C: SLA Breach Visual Progression */}
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ color: '#64748B', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>
-                        SLA Window Remaining
-                      </span>
-                      <span style={{ fontWeight: 800, color: isCritical ? '#EA341F' : '#B45309', fontSize: 11.5 }}>
-                        {slaCountdown} remaining
-                      </span>
-                    </div>
-                    {/* Visual Progress Bar */}
-                    <div style={{ width: '100%', height: 6, background: '#E2E8F0', borderRadius: 3, overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${slaPercent}%`,
-                          height: '100%',
-                          background: isCritical ? '#EA341F' : isHigh ? '#F59E0B' : '#10B981',
-                          borderRadius: 3,
-                          transition: 'width 0.3s ease',
-                        }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: '#94A3B8', marginTop: 4 }}>
+                  {/* Full-width Real-Time SLA Countdown & Progress */}
+                  <div style={{ paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>
+                    <SLACountdownTimer
+                      deadline={exc.sla_breach_at}
+                      createdAt={exc.created_at}
+                      severity={exc.severity}
+                      status={exc.status}
+                      isBreached={exc.is_sla_breached}
+                      resolvedAt={exc.resolved_at}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 10.5, color: '#64748B', marginTop: 5 }}>
                       <span>Detection</span>
-                      <span>Target: {isCritical ? '45m' : '120m'}</span>
+                      <span>
+                        {exc.sla_breach_at
+                          ? `Due: ${new Date(exc.sla_breach_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                          : `Target: ${isCritical ? '1h' : '4h'}`}
+                      </span>
                       <span>Hard Breach</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, flexWrap: 'wrap', gap: 4 }}>
@@ -1213,7 +1211,19 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     <div><strong>Mode:</strong> {aiAnalysis.shipment_parameters.transport_mode || 'ROAD'}</div>
                     <div><strong>Route:</strong> {aiAnalysis.shipment_parameters.origin_city || 'Origin'} &rarr; {aiAnalysis.shipment_parameters.destination_city || 'Dest'}</div>
                     <div><strong>Cargo:</strong> {aiAnalysis.shipment_parameters.total_packages || 1} pkg &bull; {aiAnalysis.shipment_parameters.total_weight_kg || 0} kg</div>
-                    <div><strong>SLA Breach At:</strong> {aiAnalysis.exception_parameters?.sla_breach_at ? new Date(aiAnalysis.exception_parameters.sla_breach_at).toLocaleString() : 'N/A'}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <strong>SLA Breach At:</strong>{' '}
+                      <span>{aiAnalysis.exception_parameters?.sla_breach_at ? new Date(aiAnalysis.exception_parameters.sla_breach_at).toLocaleString() : 'N/A'}</span>
+                      <SLACountdownTimer
+                        inline
+                        deadline={aiAnalysis.exception_parameters?.sla_breach_at || currentException?.sla_breach_at}
+                        createdAt={currentException?.created_at}
+                        severity={currentException?.severity}
+                        status={currentException?.status}
+                        isBreached={currentException?.is_sla_breached}
+                        resolvedAt={currentException?.resolved_at}
+                      />
+                    </div>
                     <div><strong>Assigned Driver:</strong> {aiAnalysis.shipment_parameters.driver_details ? `${aiAnalysis.shipment_parameters.driver_details.name}${aiAnalysis.shipment_parameters.driver_details.contact ? ` (${aiAnalysis.shipment_parameters.driver_details.contact})` : ''}` : 'Not Assigned'}</div>
                     <div><strong>Assigned Vehicle:</strong> {aiAnalysis.shipment_parameters.vehicle_details ? `${aiAnalysis.shipment_parameters.vehicle_details.model || 'Unit'}${aiAnalysis.shipment_parameters.vehicle_details.plate_number ? ` (${aiAnalysis.shipment_parameters.vehicle_details.plate_number})` : ''}` : 'Not Assigned'}</div>
                     <div><strong>Est. Delay:</strong> {aiAnalysis.shipment_parameters.delay_hours || aiAnalysis.estimated_recovery_hours || 2} hr(s)</div>

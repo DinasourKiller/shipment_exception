@@ -24,7 +24,7 @@ export default function Header({ currentView, onNavigate }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [theme, setTheme] = useState(() => localStorage.getItem(themeStorageKey) || 'light');
+  const [theme, setTheme] = useState(() => (localStorage.getItem(themeStorageKey) === 'dark' ? 'dark' : 'light'));
   const [wsStatus, setWsStatus] = useState('connected');
   const [isSyncing, setIsSyncing] = useState(false);
   const [designModalOpen, setDesignModalOpen] = useState(false);
@@ -87,22 +87,27 @@ export default function Header({ currentView, onNavigate }) {
   }, []);
 
   useEffect(() => {
-    setTheme(localStorage.getItem(themeStorageKey) || 'light');
+    const saved = localStorage.getItem(themeStorageKey);
+    const normalized = saved === 'dark' ? 'dark' : 'light';
+    if (saved && saved !== normalized) {
+      localStorage.setItem(themeStorageKey, normalized);
+    }
+    setTheme(normalized);
   }, [themeStorageKey]);
 
   useEffect(() => {
-    if (!theme || theme === 'light') {
-      document.documentElement.removeAttribute('data-theme');
+    if (theme === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
     } else {
-      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.removeAttribute('data-theme');
     }
   }, [theme]);
 
   const toggleTheme = () => {
-    const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'midnight' : 'light';
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
     setTheme(nextTheme);
     localStorage.setItem(themeStorageKey, nextTheme);
-    showToast(`Switched theme to ${nextTheme}`, 'info');
+    showToast(`Switched theme to ${nextTheme === 'dark' ? 'Dark' : 'Light'}`, 'info');
   };
 
   const handleManualSync = async () => {
@@ -311,7 +316,7 @@ export default function Header({ currentView, onNavigate }) {
                 boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
                 border: '1px solid #E2E8F0',
                 padding: '12px 14px',
-                zIndex: 1000,
+                zIndex: 1300,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid #F1F5F9', marginBottom: 8 }}>
@@ -475,16 +480,18 @@ export default function Header({ currentView, onNavigate }) {
           {notificationsOpen && (
             <div
               style={{
-                position: 'absolute',
-                top: 'calc(100% + 8px)',
-                right: 0,
-                width: 340,
+                position: 'fixed',
+                top: 62,
+                right: 20,
+                width: 360,
+                maxWidth: 'calc(100vw - 32px)',
+                maxHeight: 'calc(100vh - 84px)',
                 background: '#FFFFFF',
                 borderRadius: 12,
-                boxShadow: '0 12px 30px rgba(0,0,0,0.15)',
+                boxShadow: '0 16px 36px rgba(15, 23, 42, 0.16)',
                 border: '1px solid #E2E8F0',
                 padding: '12px',
-                zIndex: 1000,
+                zIndex: 1300,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, paddingBottom: 6, borderBottom: '1px solid #F1F5F9' }}>
@@ -656,9 +663,9 @@ export default function Header({ currentView, onNavigate }) {
             justifyContent: 'center',
             cursor: 'pointer',
           }}
-          title={`Theme: ${theme.toUpperCase()} (Click to toggle)`}
+          title={theme === 'dark' ? 'Theme: Dark (Switch to Light)' : 'Theme: Light (Switch to Dark)'}
         >
-          {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
       </div>
       <DesignSelectorModal isOpen={designModalOpen} onClose={() => setDesignModalOpen(false)} />

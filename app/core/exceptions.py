@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional
 from fastapi import Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError, TimeoutError as SATimeoutError
 
 from app.core.logging import get_correlation_id, get_logger
 
@@ -158,6 +159,50 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
                 "code": "VALIDATION_ERROR",
                 "message": "Input validation failed.",
                 "details": {"errors": formatted_errors},
+            },
+            "correlation_id": correlation_id,
+        },
+    )
+
+
+async def integrity_error_handler(request: Request, exc: IntegrityError) -> JSONResponse:
+    """Handle database constraint/uniqueness conflicts without leaking raw SQL."""
+    correlation_id = get_correlation_id()
+    logger.warning(f"Database integrity conflict: {type(exc.orig).__name__ if exc.orig else type(exc).__name__}")
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "success": False,
+            "error": {
+                "code": "DATABASE_CONFLICT",
+                "message": "Operation conflicts with existing records or relational constraints.",
+                "details": {},
+            },
+            "correlation_id": correlation_id,
+        },
+    )
+
+
+async def sqlalchemy_error_handler(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    """Handle database connectivity and query errors cleanly."""
+    correlation_id = get_correlation_id()
+    is_transient = isinstance(exc, (OperationalError, SATimeoutError))
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE if is_transient else status.HTTP_500_INTERNAL_SERVER_ERROR
+    code = "DATABASE_UNAVAILABLE" if is_transient else "DATABASE_ERROR"
+    msg = (
+        "Database service is temporarily unavailable. Please retry shortly."
+        if is_transient
+        else "A database processing error occurred. Please contact system support."
+    )
+    logger.error(f"SQLAlchemy error ({code}): {type(exc).__name__}", exc_info=True)
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "success": False,
+            "error": {
+                "code": code,
+                "message": msg,
+                "details": {},
             },
             "correlation_id": correlation_id,
         },

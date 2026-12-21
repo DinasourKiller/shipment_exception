@@ -54,11 +54,11 @@ class ErrorBoundary extends React.Component {
     if (this.state.hasError) {
       return (
         <div style={{ padding: '32px', display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
-          <div style={{ maxWidth: '480px', width: '100%', background: '#FFFFFF', padding: '28px', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.08)', textAlign: 'center' }}>
-            <h3 style={{ color: '#0F172A', margin: '0 0 8px', fontSize: '18px', fontWeight: 700 }}>
+          <div style={{ maxWidth: '480px', width: '100%', background: 'var(--color-white, #FFFFFF)', padding: '28px', borderRadius: '16px', border: '1px solid var(--color-border, #E2E8F0)', boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.08)', textAlign: 'center' }}>
+            <h3 style={{ color: 'var(--color-midnight, #0F172A)', margin: '0 0 8px', fontSize: '18px', fontWeight: 700 }}>
               Module Interface Notice
             </h3>
-            <p style={{ color: '#64748B', fontSize: '13px', lineHeight: 1.5, margin: '0 0 18px' }}>
+            <p style={{ color: 'var(--color-muted-sage, #64748B)', fontSize: '13px', lineHeight: 1.5, margin: '0 0 18px' }}>
               {this.state.error?.message || 'An unexpected rendering disruption occurred in this workspace view.'}
             </p>
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
@@ -433,13 +433,23 @@ function AppContent() {
 }
 
 export default function App() {
+  useEffect(() => {
+    const onUnhandledRejection = (event) => {
+      console.error('Unhandled async rejection:', event?.reason);
+    };
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => window.removeEventListener('unhandledrejection', onUnhandledRejection);
+  }, []);
+
   return (
-    <AuthProvider>
-      <ToastProvider>
-        <NotificationProvider>
-          <AppContent />
-        </NotificationProvider>
-      </ToastProvider>
-    </AuthProvider>
+    <ErrorBoundary onReset={() => { window.location.href = '/'; }}>
+      <AuthProvider>
+        <ToastProvider>
+          <NotificationProvider>
+            <AppContent />
+          </NotificationProvider>
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

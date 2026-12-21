@@ -253,9 +253,22 @@ class RecoveryService:
             try:
                 exc = await self.exception_service.get_exception(plan.exception_id)
                 if exc.status != ExceptionStatus.CLOSED.value:
+                    rpt = getattr(exc, "ai_analysis_report", None) or {}
+                    base_instr = (
+                        (plan.instructions or "").strip()
+                        or (exc.recommended_action or "").strip()
+                        or (rpt.get("primary_summary") or "").strip()
+                    )
+                    c_note = (request.carrier_notes or "").strip()
+                    if base_instr and c_note and c_note not in base_instr:
+                        combined_solution = f"{base_instr}\n\nCarrier Dispatch Notes: {c_note}"
+                    else:
+                        combined_solution = base_instr or c_note or None
+
                     await self.exception_service.accept_solution(
                         exception_id=exc.id,
                         comment=f"Carrier {plan.carrier_name} accepted recovery plan {plan.id} — exception closed.",
+                        solution_notes=combined_solution,
                         actor_id=actor_id,
                         actor_name=plan.carrier_name,
                         actor_role="Carrier",
@@ -552,15 +565,16 @@ class RecoveryService:
             ),
         )
         await self.recovery_repo.create(plan)
-        if exc:
-            exc.estimated_resolve_at = est_resolve_ts
-            await self.exception_service.recalculate_shipment_eta(
-                shipment=exc.shipment,
-                delay_hours=float(request.estimated_recovery_hours or 2.0),
-                reason=f"Recovery Plan ({request.plan_type.value}) proposed with {request.estimated_recovery_hours}h estimate",
-                trigger_exception=exc,
-                actor_id=actor_id,
-            )
+        if exception:
+            exception.estimated_resolve_at = est_resolve_ts
+            if shipment is not None:
+                await self.exception_service.recalculate_shipment_eta(
+                    shipment=shipment,
+                    delay_hours=float(request.estimated_recovery_hours or 2.0),
+                    reason=f"Recovery Plan ({request.plan_type.value}) proposed with {request.estimated_recovery_hours}h estimate",
+                    trigger_exception=exception,
+                    actor_id=actor_id,
+                )
 
         if is_low:
             await self.recovery_repo.add_audit_log(
@@ -941,15 +955,16 @@ class RecoveryService:
             ),
         )
         await self.recovery_repo.create(plan)
-        if exc:
-            exc.estimated_resolve_at = est_resolve_ts
-            await self.exception_service.recalculate_shipment_eta(
-                shipment=exc.shipment,
-                delay_hours=float(request.estimated_recovery_hours or 2.0),
-                reason=f"Recovery Plan ({request.plan_type.value}) proposed with {request.estimated_recovery_hours}h estimate",
-                trigger_exception=exc,
-                actor_id=actor_id,
-            )
+        if exception:
+            exception.estimated_resolve_at = est_resolve_ts
+            if shipment is not None:
+                await self.exception_service.recalculate_shipment_eta(
+                    shipment=shipment,
+                    delay_hours=float(request.estimated_recovery_hours or 2.0),
+                    reason=f"Recovery Plan ({request.plan_type.value}) proposed with {request.estimated_recovery_hours}h estimate",
+                    trigger_exception=exception,
+                    actor_id=actor_id,
+                )
 
         if is_low:
             await self.recovery_repo.add_audit_log(

@@ -32,7 +32,7 @@ const DESIGN_OPTIONS = [
     name: 'Frosted Liquid Glass',
     badge: 'Glassmorphism',
     description: 'Translucent frosted panels, ambient mesh gradients & specular glass highlights.',
-    previewBg: 'linear-gradient(135deg, #DBEAFE 0%, #E0E7FF 50%, #CCFBF1 100%)',
+    previewBg: 'linear-gradient(160deg, #ECF1F8 0%, #E2E9F3 55%, #EFF4FA 100%)',
     previewCard: 'rgba(255, 255, 255, 0.68)',
     previewBorder: '1px solid rgba(255, 255, 255, 0.9)',
     previewShadow: '0 10px 24px rgba(15, 23, 42, 0.1)',

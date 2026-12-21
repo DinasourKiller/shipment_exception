@@ -1046,6 +1046,37 @@ class ExceptionService:
                     pass
 
             if driver_email:
+                effective_solution = (solution_text or "").strip()
+                if not effective_solution or effective_solution == "Carrier accepted Control Tower proposed solution.":
+                    effective_solution = (
+                        (getattr(exception, "recommended_action", None) or "").strip()
+                        or (rpt.get("primary_summary") or "").strip()
+                        or effective_solution
+                        or "Follow Control Tower dispatch instructions."
+                    )
+
+                route_plan = rpt.get("route_plan") or {}
+                route_lines = []
+                cur_rt = route_plan.get("current_route")
+                if isinstance(cur_rt, dict) and (cur_rt.get("origin") or cur_rt.get("destination")):
+                    route_lines.append(
+                        f"Disrupted Route: {cur_rt.get('origin', 'Origin')} -> {cur_rt.get('destination', 'Destination')}"
+                    )
+                alt_rts = route_plan.get("alternative_routes") or []
+                if isinstance(alt_rts, list) and alt_rts and "Selected Route:" not in effective_solution:
+                    route_lines.append("Alternative Route(s):")
+                    for rt in alt_rts:
+                        if isinstance(rt, dict):
+                            r_name = rt.get("route_name") or "Alternative Corridor"
+                            r_via = rt.get("via") or ""
+                            r_hrs = rt.get("estimated_additional_hours")
+                            hrs_txt = f" (+{r_hrs}h)" if r_hrs is not None else ""
+                            via_txt = f" via {r_via}" if r_via else ""
+                            rec_tag = " [Recommended]" if rt.get("recommended") else ""
+                            route_lines.append(f"  - {r_name}{hrs_txt}{via_txt}{rec_tag}")
+
+                route_block = ("\n" + "\n".join(route_lines)) if route_lines else ""
+
                 await email_svc.send_direct_email(
                     to_email=driver_email,
                     subject=f"[TransitIQ Dispatch] Action Required for {tracking_ref}",
@@ -1053,7 +1084,8 @@ class ExceptionService:
                         f"Hello {driver_name},\n\n"
                         f"Shipment: {tracking_ref} ({route_str})\n"
                         f"Issue Reported: {issue_str}\n"
-                        f"Approved Solution / Instructions: {solution_text}\n\n"
+                        f"Approved Solution / Instructions:\n{effective_solution}"
+                        f"{route_block}\n\n"
                         f"Please execute these instructions immediately and keep live GPS tracking active."
                     ),
                     event_code="DRIVER_SOLUTION_DISPATCH",

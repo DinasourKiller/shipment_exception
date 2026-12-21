@@ -8,7 +8,7 @@
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) #root {
   background-color: #F8FAFC;
   color: #0F172A;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-family);
 }
 
 /* Sidebar & Header Shell */

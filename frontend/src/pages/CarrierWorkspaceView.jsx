@@ -3,6 +3,7 @@ import L from 'leaflet';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
+import SLACountdownTimer from '../components/common/SLACountdownTimer';
 import {
   RefreshCw,
   Package,
@@ -151,6 +152,52 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
     notifyControlTower: true,
     attachments: [],
   });
+  const [detectingLocation, setDetectingLocation] = useState(false);
+
+  const handleDetectCurrentLocation = () => {
+    if (!navigator?.geolocation) {
+      showToast('Browser geolocation is not supported on this device.', 'warning');
+      return;
+    }
+    setDetectingLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        let locLabel = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+        try {
+          const resp = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`
+          );
+          if (resp.ok) {
+            const geo = await resp.json();
+            const addr = geo?.address || {};
+            const parts = [
+              addr.road || addr.suburb || addr.neighbourhood,
+              addr.city || addr.town || addr.village || addr.county,
+              addr.state,
+              addr.country_code ? String(addr.country_code).toUpperCase() : '',
+            ].filter(Boolean);
+            if (parts.length > 0) {
+              locLabel = `${parts.join(', ')} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
+            } else if (geo?.display_name) {
+              locLabel = geo.display_name.split(',').slice(0, 3).join(',').trim();
+            }
+          }
+        } catch {
+          // Fallback to raw coordinates if reverse geocoding is unavailable
+        } finally {
+          setDisruptionForm((prev) => ({ ...prev, currentLocation: locLabel }));
+          setDetectingLocation(false);
+          showToast('Current location detected and populated.', 'success');
+        }
+      },
+      (err) => {
+        setDetectingLocation(false);
+        showToast(err?.message || 'Unable to fetch current GPS location. Please allow location access.', 'error');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  };
 
   // Activity History tab
   const [historyTab, setHistoryTab] = useState('assignments'); // assignments | decisions | fleet | execution
@@ -1157,7 +1204,19 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0' }}>
               <div><strong>Severity:</strong> {excAnalysisModal.severity || 'MEDIUM'}</div>
               <div><strong>Status:</strong> {(excAnalysisModal.status || 'OPEN').replace(/_/g, ' ')}</div>
-              <div><strong>SLA Deadline:</strong> {excAnalysisModal.sla_breach_at ? new Date(excAnalysisModal.sla_breach_at).toLocaleString() : 'N/A'}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <strong>SLA Deadline:</strong>{' '}
+                <span>{excAnalysisModal.sla_breach_at ? new Date(excAnalysisModal.sla_breach_at).toLocaleString() : 'N/A'}</span>
+                <SLACountdownTimer
+                  inline
+                  deadline={excAnalysisModal.sla_breach_at}
+                  createdAt={excAnalysisModal.created_at}
+                  severity={excAnalysisModal.severity}
+                  status={excAnalysisModal.status}
+                  isBreached={excAnalysisModal.is_sla_breached}
+                  resolvedAt={excAnalysisModal.resolved_at}
+                />
+              </div>
               <div><strong>Reported:</strong> {excAnalysisModal.created_at ? new Date(excAnalysisModal.created_at).toLocaleString() : 'Recent'}</div>
             </div>
             <div>
@@ -1476,185 +1535,204 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               No assignment or recovery requests found in database.
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 14, alignItems: 'stretch' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16, alignItems: 'stretch' }}>
               {paginated.map((plan) => {
                 const ship = getShipmentForPlan(plan);
                 const statusUpper = (plan.status || 'REQUESTED').toUpperCase();
                 const isPending = statusUpper === 'REQUESTED' || statusUpper === 'PROPOSED' || statusUpper === 'PENDING';
+                const isAccepted = ['DISPATCHED', 'ACCEPTED'].includes(statusUpper);
+                const isFailed = ['FAILED', 'REJECTED'].includes(statusUpper);
                 const logs = Array.isArray(plan.audit_logs) ? plan.audit_logs : [];
+                const linkedExc = exceptions.find((e) => e.id === plan.exception_id);
+                const rp = linkedExc?.ai_analysis_report?.route_plan;
+                const altRoutes = rp?.alternative_routes || [];
+                const activeChoice = selectedRouteByPlan[plan.id] || altRoutes.find((r) => r.recommended)?.id || altRoutes[0]?.id || '';
 
                 const rawInstr = plan.instructions || plan.action_summary || '';
                 const altSplit = rawInstr.split(/\n+Alternative Option|\n+Secondary Alternative/i);
                 const mainInstr = (altSplit[0] || '').trim();
                 const oneLinePreview = mainInstr.replace(/\s+/g, ' ').trim();
 
+                const accentColor = isPending ? '#F59E0B' : isAccepted ? '#10B981' : isFailed ? '#EF4444' : '#94A3B8';
+
                 return (
-                  <div key={plan.id} style={{ background: '#FFFFFF', padding: '14px 16px', borderRadius: 12, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 10, boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)' }}>
-                    {/* Card Top Row: Ref + Status | Cost + Time */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0F172A', background: '#EEF2FF', padding: '2px 7px', borderRadius: 5, fontFamily: 'monospace' }}>
+                  <div
+                    key={plan.id}
+                    style={{
+                      background: '#FFFFFF',
+                      padding: '16px 18px',
+                      borderRadius: 12,
+                      border: '1px solid #E2E8F0',
+                      borderTop: `3px solid ${accentColor}`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+                      minWidth: 0,
+                      height: '100%',
+                    }}
+                  >
+                    {/* Slot 1: Top Row (Tracking Ref + Status | Cost + Time) */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, minHeight: 28 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', background: '#F1F5F9', padding: '3px 8px', borderRadius: 6, fontFamily: 'monospace', border: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>
                           {ship?.tracking_number || plan.shipment_ref || plan.id?.slice(0, 8)}
                         </span>
                         <StatusBadge status={statusUpper.toLowerCase()} />
                       </div>
-                      <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A' }}>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A', background: '#F8FAFC', padding: '3px 8px', borderRadius: 6, border: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>
                         ${Number(plan.estimated_cost || 0).toLocaleString()} <span style={{ fontWeight: 600, color: '#64748B' }}>&bull; {plan.estimated_recovery_hours || 0}h</span>
                       </span>
                     </div>
 
-                    {/* Strategy Title & Low-Severity Badge */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 14, color: '#0F172A' }}>{(plan.plan_type || plan.strategy || 'Recovery Assignment').replace(/_/g, ' ')}</strong>
+                    {/* Slot 2: Strategy Title */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 24 }}>
+                      <strong style={{ fontSize: 14.5, color: '#0F172A', letterSpacing: '-0.01em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {(plan.plan_type || plan.strategy || 'Recovery Assignment').replace(/_/g, ' ')}
+                      </strong>
                       {statusUpper === 'DISPATCHED' && (plan.carrier_notes || '').includes('LOW severity') && (
-                        <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 9999, background: '#E0F2FE', color: '#0369A1' }}>
-                          Auto-Dispatched (Low)
+                        <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 9999, background: '#E0F2FE', color: '#0369A1', whiteSpace: 'nowrap' }}>
+                          Auto-Dispatched
                         </span>
                       )}
                     </div>
 
-                    {/* Compact 2-line preview */}
-                    {oneLinePreview && (
-                      <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                        {oneLinePreview}
+                    {/* Slot 3: Fixed-Height 3-Line Description */}
+                    <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.5, minHeight: 54, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {oneLinePreview || 'Recovery assignment instructions ready for carrier review.'}
+                    </div>
+
+                    {/* Slot 4: Uniform Route & Live SLA Box */}
+                    <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6, minHeight: 62, justifyContent: 'center' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', fontSize: 11, color: '#475569' }}>
+                        <span style={{ fontWeight: 600 }}>
+                          {rp?.current_route
+                            ? `${rp.current_route.origin} → ${rp.current_route.destination}`
+                            : ship?.origin_city && ship?.destination_city
+                              ? `${ship.origin_city} → ${ship.destination_city}`
+                              : (linkedExc?.exception_type || 'Exception Recovery').replace(/_/g, ' ')}
+                        </span>
+                        {linkedExc && (
+                          <SLACountdownTimer
+                            inline
+                            deadline={linkedExc.sla_breach_at}
+                            createdAt={linkedExc.created_at}
+                            severity={linkedExc.severity}
+                            status={linkedExc.status}
+                            isBreached={linkedExc.is_sla_breached}
+                            resolvedAt={linkedExc.resolved_at}
+                          />
+                        )}
                       </div>
-                    )}
 
-                    {/* Current Route & Carrier Alternative Route Selector */}
-                    {(() => {
-                      const linkedExc = exceptions.find((e) => e.id === plan.exception_id);
-                      const rp = linkedExc?.ai_analysis_report?.route_plan;
-                      if (!rp) return null;
-                      const altRoutes = rp.alternative_routes || [];
-                      const activeChoice = selectedRouteByPlan[plan.id] || altRoutes.find((r) => r.recommended)?.id || altRoutes[0]?.id;
-                      return (
-                        <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '8px 10px', fontSize: 11, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          {rp.current_route && (
-                            <div style={{ color: '#991B1B', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 6, padding: '4px 8px', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <span style={{ fontSize: 9, fontWeight: 800, background: '#DC2626', color: '#FFF', padding: '1px 5px', borderRadius: 9999 }}>CURRENT</span>
-                              <span style={{ fontWeight: 700 }}>{rp.current_route.origin} &rarr; {rp.current_route.destination}</span>
-                            </div>
-                          )}
-                          {altRoutes.length > 0 && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                              <span style={{ fontWeight: 700, color: '#334155' }}>
-                                {isPending ? 'Select Alternative Route to Execute:' : 'Alternative Route Options:'}
-                              </span>
-                              {altRoutes.map((rt) => (
-                                <label
-                                  key={rt.id}
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'flex-start',
-                                    gap: 6,
-                                    padding: '5px 7px',
-                                    borderRadius: 6,
-                                    background: activeChoice === rt.id ? '#EFF6FF' : '#FFFFFF',
-                                    border: `1px solid ${activeChoice === rt.id ? '#93C5FD' : '#E2E8F0'}`,
-                                    cursor: isPending ? 'pointer' : 'default',
-                                  }}
-                                >
-                                  {isPending && (
-                                    <input
-                                      type="radio"
-                                      name={`route-${plan.id}`}
-                                      checked={activeChoice === rt.id}
-                                      onChange={() => setSelectedRouteByPlan((prev) => ({ ...prev, [plan.id]: rt.id }))}
-                                      style={{ marginTop: 2 }}
-                                    />
-                                  )}
-                                  <div style={{ flex: 1 }}>
-                                    <div style={{ fontWeight: 700, color: '#0F172A' }}>
-                                      {rt.route_name} <span style={{ color: '#1E3A8A' }}>(+{rt.estimated_additional_hours}h)</span>
-                                    </div>
-                                    <div style={{ color: '#64748B', fontSize: 10.5 }}>{rt.via}</div>
-                                  </div>
-                                </label>
-                              ))}
-                            </div>
-                          )}
+                      {altRoutes.length > 0 ? (
+                        isPending ? (
+                          <select
+                            aria-label="Select Alternative Route"
+                            value={activeChoice}
+                            onChange={(e) => setSelectedRouteByPlan((prev) => ({ ...prev, [plan.id]: e.target.value }))}
+                            style={{ width: '100%', height: 28, padding: '0 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 11, fontWeight: 600, color: '#0F172A' }}
+                          >
+                            {altRoutes.map((rt) => (
+                              <option key={rt.id} value={rt.id}>
+                                {rt.route_name} (+{rt.estimated_additional_hours}h)
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div style={{ fontSize: 11, color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {altRoutes.length} alternative route(s) &bull; see View Details
+                          </div>
+                        )
+                      ) : (
+                        <div style={{ fontSize: 11, color: '#64748B' }}>
+                          Carrier SLA &amp; dispatch execution tracked
                         </div>
-                      );
-                    })()}
+                      )}
+                    </div>
 
-                    {/* Card Footer Actions */}
+                    {/* Slot 5: Aligned Footer (Action Buttons + Utility Row) */}
                     <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {isPending && (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {isPending ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           <button
                             disabled={submittingAction}
                             onClick={() => handleAcceptRequest(plan)}
-                            style={{ flex: 1, padding: '6px 10px', borderRadius: 6, background: '#16A34A', color: '#FFFFFF', border: 'none', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
+                            style={{ width: '100%', height: 34, padding: '0 12px', borderRadius: 7, background: '#16A34A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
                           >
-                            <CheckCircle2 size={13} /> Accept &amp; Send to Driver
+                            <CheckCircle2 size={14} /> Accept &amp; Send to Driver
                           </button>
-                          <button
-                            disabled={submittingAction}
-                            onClick={() => {
-                              setCounterModalPlan(plan);
-                              setCounterForm({
-                                proposed_strategy: plan.plan_type || 'VEHICLE_REPLACEMENT',
-                                target_recipient: 'DRIVER',
-                                recipient_email: '',
-                                driver_name: plan.driver_name || '',
-                                vehicle_plate: plan.vehicle_plate || '',
-                                solution_notes: '',
-                              });
-                            }}
-                            style={{ padding: '6px 9px', borderRadius: 6, background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                          >
-                            Send Solution to Driver
-                          </button>
-                          <button
-                            disabled={submittingAction}
-                            onClick={() => { setAltModalPlan(plan); setAltForm({ reason: '', preferred_strategy: '' }); }}
-                            style={{ padding: '6px 9px', borderRadius: 6, background: '#FEF3C7', color: '#92400E', border: '1px solid #FDE68A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                          >
-                            Ask Alt
-                          </button>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                            <button
+                              disabled={submittingAction}
+                              onClick={() => {
+                                setCounterModalPlan(plan);
+                                setCounterForm({
+                                  proposed_strategy: plan.plan_type || 'VEHICLE_REPLACEMENT',
+                                  target_recipient: 'DRIVER',
+                                  recipient_email: '',
+                                  driver_name: plan.driver_name || '',
+                                  vehicle_plate: plan.vehicle_plate || '',
+                                  solution_notes: '',
+                                });
+                              }}
+                              style={{ height: 32, padding: '0 10px', borderRadius: 7, background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                            >
+                              Send Solution
+                            </button>
+                            <button
+                              disabled={submittingAction}
+                              onClick={() => { setAltModalPlan(plan); setAltForm({ reason: '', preferred_strategy: '' }); }}
+                              style={{ height: 32, padding: '0 10px', borderRadius: 7, background: '#FFFBEB', color: '#92400E', border: '1px solid #FDE68A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                            >
+                              Ask Alt
+                            </button>
+                          </div>
                         </div>
-                      )}
-                      {['DISPATCHED', 'ACCEPTED'].includes((plan.status || '').toUpperCase()) && (
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button
-                            type="button"
-                            disabled={submittingAction}
-                            onClick={async () => {
-                              const reason = window.prompt('Enter recovery failure reason (returns exception to analysis):');
-                              if (!reason || !reason.trim()) return;
-                              const costStr = window.prompt('Actual incurred cost USD (optional, e.g. 250):');
-                              const actualCost = costStr && !Number.isNaN(Number(costStr)) ? Number(costStr) : undefined;
-                              setSubmittingAction(true);
-                              try {
-                                const res = await api.failRecoveryPlan(plan.id, { reason: reason.trim(), actual_cost_usd: actualCost });
-                                if (res.ok) {
-                                  showToast('Recovery failure recorded; exception returned for alternate plan.', 'info');
-                                  await loadWorkspaceData();
-                                } else {
-                                  showToast(res.data?.detail || 'Failed to record recovery failure.', 'error');
-                                }
-                              } finally {
-                                setSubmittingAction(false);
+                      ) : isAccepted ? (
+                        <button
+                          type="button"
+                          disabled={submittingAction}
+                          onClick={async () => {
+                            const reason = window.prompt('Enter recovery failure reason (returns exception to analysis):');
+                            if (!reason || !reason.trim()) return;
+                            const costStr = window.prompt('Actual incurred cost USD (optional, e.g. 250):');
+                            const actualCost = costStr && !Number.isNaN(Number(costStr)) ? Number(costStr) : undefined;
+                            setSubmittingAction(true);
+                            try {
+                              const res = await api.failRecoveryPlan(plan.id, { reason: reason.trim(), actual_cost_usd: actualCost });
+                              if (res.ok) {
+                                showToast('Recovery failure recorded; exception returned for alternate plan.', 'info');
+                                await loadWorkspaceData();
+                              } else {
+                                showToast(res.data?.detail || 'Failed to record recovery failure.', 'error');
                               }
-                            }}
-                            style={{ flex: 1, padding: '6px 10px', borderRadius: 6, background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FCA5A5', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                          >
-                            Report Failed Recovery
-                          </button>
+                            } finally {
+                              setSubmittingAction(false);
+                            }
+                          }}
+                          style={{ width: '100%', height: 34, padding: '0 12px', borderRadius: 7, background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FCA5A5', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Report Failed Recovery
+                        </button>
+                      ) : (
+                        <div style={{ height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 7, background: '#F8FAFC', border: '1px dashed #E2E8F0', color: '#64748B', fontSize: 11.5, fontWeight: 600 }}>
+                          {isFailed ? 'Recovery Closed / Returned for Re-analysis' : `Status: ${statusUpper.replace(/_/g, ' ')}`}
                         </div>
                       )}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 6, borderTop: '1px solid #F1F5F9' }}>
                         <button
                           type="button"
                           onClick={() => setDetailsModalPlan(plan)}
-                          style={{ padding: '4px 10px', borderRadius: 5, background: '#F8FAFC', color: '#334155', border: '1px solid #CBD5E1', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                          style={{ height: 30, padding: '0 10px', borderRadius: 6, background: '#F8FAFC', color: '#334155', border: '1px solid #E2E8F0', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
                         >
                           View Details
                         </button>
                         <button
                           type="button"
                           onClick={() => setHistoryModalPlan(plan)}
-                          style={{ padding: '4px 10px', borderRadius: 5, background: '#FFFFFF', color: '#475569', border: '1px solid #CBD5E1', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                          style={{ height: 30, padding: '0 10px', borderRadius: 6, background: '#FFFFFF', color: '#475569', border: '1px solid #E2E8F0', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
                         >
                           History ({logs.length})
                         </button>
@@ -3091,30 +3169,47 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
           </p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.15fr)', gap: 20, alignItems: 'start' }}>
           {/* Report Disruption Form */}
-          <form onSubmit={handleSubmitDisruption} className="panel" style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0F172A' }}>Submit Disruption Report</h3>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Shipment Reference / Tracking # *</label>
-              <input
-                type="text"
-                required
-                placeholder="Enter shipment tracking number"
-                value={disruptionForm.shipmentRef}
-                onChange={(e) => setDisruptionForm({ ...disruptionForm, shipmentRef: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
-              />
+          <form onSubmit={handleSubmitDisruption} className="panel" style={{ background: '#FFFFFF', padding: 24, borderRadius: 12, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #F1F5F9', paddingBottom: 10 }}>
+              <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0F172A' }}>Submit Disruption Report</h3>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#DC2626', background: '#FEF2F2', border: '1px solid #FECACA', padding: '2px 8px', borderRadius: 9999 }}>
+                Live Dispatch Alert
+              </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 5 }}>Shipment Reference / Tracking # *</label>
+              <select
+                required
+                value={disruptionForm.shipmentRef}
+                onChange={(e) => setDisruptionForm({ ...disruptionForm, shipmentRef: e.target.value })}
+                style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12.5, color: '#0F172A', boxSizing: 'border-box' }}
+              >
+                <option value="" disabled>
+                  {shipments.length === 0 ? 'No assigned shipments available' : 'Select shipment tracking #...'}
+                </option>
+                {shipments.map((s) => {
+                  const refVal = s.tracking_number || s.external_reference || s.id;
+                  const routeTxt = s.origin_city && s.destination_city ? ` — ${s.origin_city} → ${s.destination_city}` : '';
+                  const stTxt = s.status ? ` (${String(s.status).replace(/_/g, ' ')})` : '';
+                  return (
+                    <option key={s.id} value={refVal}>
+                      {refVal}{routeTxt}{stTxt}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Disruption Category</label>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 5 }}>Disruption Category</label>
                 <select
                   value={disruptionForm.disruptionType}
                   onChange={(e) => setDisruptionForm({ ...disruptionForm, disruptionType: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12.5, color: '#0F172A' }}
                 >
                   <option value="Vehicle Breakdown">Vehicle Breakdown</option>
                   <option value="Accident">Accident</option>
@@ -3123,11 +3218,11 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 </select>
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Severity</label>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 5 }}>Severity</label>
                 <select
                   value={disruptionForm.severity}
                   onChange={(e) => setDisruptionForm({ ...disruptionForm, severity: e.target.value })}
-                  style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
+                  style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12.5, color: '#0F172A' }}
                 >
                   <option value="CRITICAL">CRITICAL</option>
                   <option value="HIGH">HIGH</option>
@@ -3137,36 +3232,86 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Current Location *</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g., I-35 Milepost 214, Waco TX"
-                value={disruptionForm.currentLocation}
-                onChange={(e) => setDisruptionForm({ ...disruptionForm, currentLocation: e.target.value })}
-                style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
-              />
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 5 }}>Current Location *</label>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g., I-35 Milepost 214, Waco TX"
+                  value={disruptionForm.currentLocation}
+                  onChange={(e) => setDisruptionForm({ ...disruptionForm, currentLocation: e.target.value })}
+                  style={{ flex: 1, minWidth: 0, height: 38, padding: '0 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+                <button
+                  type="button"
+                  disabled={detectingLocation}
+                  onClick={handleDetectCurrentLocation}
+                  style={{
+                    height: 38,
+                    padding: '0 12px',
+                    borderRadius: 8,
+                    border: '1px solid #BFDBFE',
+                    background: '#EFF6FF',
+                    color: '#1D4ED8',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: detectingLocation ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                  title="Auto-detect current GPS coordinates & address"
+                >
+                  <MapPin size={14} />
+                  <span>{detectingLocation ? 'Locating...' : 'Fetch Location'}</span>
+                </button>
+              </div>
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Disruption Details &amp; Supporting Information *</label>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 5 }}>Disruption Details &amp; Supporting Information *</label>
               <textarea
                 required
                 rows={3}
                 placeholder="Describe issue, estimated delay, and assistance needed..."
                 value={disruptionForm.details}
                 onChange={(e) => setDisruptionForm({ ...disruptionForm, details: e.target.value })}
-                style={{ width: '100%', padding: 10, borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box', resize: 'vertical' }}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Upload Images or Supporting Documents</label>
-              <input type="file" multiple accept="image/*,.pdf,.doc,.docx" onChange={handleFileChange} style={{ fontSize: 12 }} />
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 5 }}>Upload Images or Supporting Documents</label>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: '1px dashed #CBD5E1',
+                  background: '#F8FAFC',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  color: '#475569',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                  <Upload size={14} color="#2563EB" />
+                  <span>{disruptionForm.attachments.length > 0 ? `${disruptionForm.attachments.length} file(s) attached` : 'Click to attach photos, PDF, or DOC evidence'}</span>
+                </span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#1D4ED8', background: '#EFF6FF', padding: '3px 8px', borderRadius: 6 }}>
+                  Browse
+                </span>
+                <input type="file" multiple accept="image/*,.pdf,.doc,.docx" onChange={handleFileChange} style={{ display: 'none' }} />
+              </label>
               {disruptionForm.attachments.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                   {disruptionForm.attachments.map((att, idx) => (
-                    <span key={idx} style={{ fontSize: 11, background: '#EFF6FF', color: '#1D4ED8', padding: '2px 8px', borderRadius: 4 }}>
+                    <span key={idx} style={{ fontSize: 11, fontWeight: 600, background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE', padding: '2px 8px', borderRadius: 6 }}>
                       {att.name} ({att.size})
                     </span>
                   ))}
@@ -3174,7 +3319,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
               )}
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155', cursor: 'pointer' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155', cursor: 'pointer', padding: '4px 0' }}>
               <input
                 type="checkbox"
                 checked={disruptionForm.notifyControlTower}
@@ -3186,35 +3331,47 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
             <button
               type="submit"
               disabled={submittingAction}
-              style={{ padding: '10px', borderRadius: 8, background: '#DC2626', color: '#FFFFFF', border: 'none', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              style={{ height: 40, padding: '0 14px', borderRadius: 8, background: '#DC2626', color: '#FFFFFF', border: 'none', fontSize: 13, fontWeight: 700, cursor: submittingAction ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: submittingAction ? 0.7 : 1 }}
             >
               <Send size={14} /> Submit Disruption &amp; Notify Control Tower
             </button>
           </form>
 
           {/* Reported Disruptions Status List */}
-          <div className="panel" style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
-            <h3 style={{ margin: '0 0 12px 0', fontSize: 15, fontWeight: 800, color: '#0F172A' }}>
-              Reported Disruptions Status
-            </h3>
+          <div className="panel" style={{ background: '#FFFFFF', padding: 24, borderRadius: 12, border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #F1F5F9', paddingBottom: 10, marginBottom: 14 }}>
+              <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0F172A' }}>
+                Reported Disruptions Status
+              </h3>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#475569', background: '#F1F5F9', padding: '2px 8px', borderRadius: 9999 }}>
+                {exceptions.length} Total
+              </span>
+            </div>
             {exceptions.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+              <div style={{ padding: 48, textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
                 No disruptions reported in database.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 460, overflowY: 'auto' }}>
-                {exceptions.map((exc) => (
-                  <div key={exc.id} style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <strong style={{ fontSize: 13, color: '#0F172A' }}>{exc.title || exc.exception_type}</strong>
-                      <StatusBadge status={(exc.status || 'OPEN').toLowerCase()} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 540, overflowY: 'auto', paddingRight: 4 }}>
+                {exceptions.map((exc) => {
+                  const sevUpper = (exc.severity || 'MEDIUM').toUpperCase();
+                  const sevColor = sevUpper === 'CRITICAL' ? '#DC2626' : sevUpper === 'HIGH' ? '#D97706' : '#2563EB';
+                  return (
+                    <div key={exc.id} style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: 10, border: '1px solid #E2E8F0', borderLeft: `3px solid ${sevColor}` }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <strong style={{ fontSize: 13, color: '#0F172A' }}>{exc.title || exc.exception_type}</strong>
+                        <StatusBadge status={(exc.status || 'OPEN').toLowerCase()} />
+                      </div>
+                      <div style={{ fontSize: 12, color: '#475569', marginTop: 5, lineHeight: 1.45, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {exc.description}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#64748B', marginTop: 8 }}>
+                        <span>Severity: <strong style={{ color: sevColor }}>{sevUpper}</strong></span>
+                        <span>{exc.created_at ? new Date(exc.created_at).toLocaleString() : ''}</span>
+                      </div>
                     </div>
-                    <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{exc.description}</div>
-                    <div style={{ fontSize: 11, color: '#64748B', marginTop: 6 }}>
-                      Severity: <strong>{exc.severity}</strong> &bull; {exc.created_at ? new Date(exc.created_at).toLocaleString() : ''}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

@@ -3,8 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import Modal from '../common/Modal';
 import api from '../../services/api';
-import transitIqLogo from '../../assets/transitiq-logo.png';
-import transitIqIcon from '../../assets/transitiq-icon.png';
+import BrandLogo from '../common/BrandLogo';
 import {
   LayoutDashboard,
   Package,
@@ -322,17 +321,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
       {/* Brand Top Header */}
       <div className="sidebar-top" style={{ minHeight: isCollapsed ? 64 : 74, padding: isCollapsed ? '10px 8px' : '12px 14px' }}>
         <div className="sidebar-brand" onClick={() => onNavigate(user?.defaultRoute || 'dashboard')} style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-          <img
-            src={isCollapsed ? transitIqIcon : transitIqLogo}
-            alt="TransitIQ"
-            style={{
-              height: isCollapsed ? 34 : 52,
-              width: 'auto',
-              maxWidth: isCollapsed ? 42 : 178,
-              objectFit: 'contain',
-              display: 'block',
-            }}
-          />
+          <BrandLogo collapsed={isCollapsed} size="sm" />
         </div>
         <button className="sidebar-collapse-btn" onClick={onToggleCollapse} title="Toggle Sidebar">
           {isCollapsed ? '→' : '←'}
