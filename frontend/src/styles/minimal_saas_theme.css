@@ -5,8 +5,11 @@
    ========================================================================== */
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) body,
-:root:not([data-theme="dark"]):not([data-theme="midnight"]) #root {
-  background-color: #F8FAFC;
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) #root,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .app-layout,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .app-main-content {
+  background: linear-gradient(135deg, #D4E4F7, #E8EEF9, #F8FAFF);
+  background-attachment: fixed;
   color: #0F172A;
   font-family: var(--font-family);
 }
@@ -14,14 +17,43 @@
 /* Sidebar & Header Shell */
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) aside {
-  background-color: #FFFFFF !important;
-  border-right: 1px solid #E2E8F0 !important;
+  background: linear-gradient(180deg, #9EB5D1 0%, #BCCEE3 48%, #DDE7F3 100%) !important;
+  border-right: 1px solid rgba(148, 163, 184, 0.35) !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-footer {
+  background: transparent !important;
+  border-top: 1px solid rgba(148, 163, 184, 0.28) !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .user-profile-card {
+  background: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  border-radius: 12px !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-link,
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-nav-item {
+  color: #1E293B !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item:hover:not(.active),
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-link:hover:not(.active),
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-nav-item:hover:not(.active) {
+  background-color: rgba(255, 255, 255, 0.35) !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-header {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25) !important;
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .header,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) header {
-  background-color: #FFFFFF !important;
-  border-bottom: 1px solid #E2E8F0 !important;
+  background: rgba(240, 246, 255, 0.78) !important;
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25) !important;
 }
 
 .nav-item,
@@ -54,9 +86,9 @@
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item.active,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-link.active,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-nav-item.active {
-  background-color: #0F172A !important;
+  background-color: #213354 !important;
   color: #FFFFFF !important;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 4px 12px rgba(33, 51, 84, 0.18) !important;
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item.active svg,
@@ -169,23 +201,26 @@ main button:not(.search-clear-btn):not(.leaflet-control-zoom-in):not(.leaflet-co
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .panel,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .table-container,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .stat-card {
-  background-color: #FFFFFF !important;
-  border: 1px solid #E2E8F0 !important;
+  background: rgba(255, 255, 255, 0.86) !important;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.9) !important;
   border-radius: 18px !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.05) !important;
+  box-shadow: 0 4px 20px rgba(33, 51, 84, 0.06), 0 1px 3px rgba(33, 51, 84, 0.04) !important;
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .modal-content,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .modal-dialog {
+  background: rgba(248, 250, 255, 0.96) !important;
+  backdrop-filter: blur(14px);
   border-radius: 22px !important;
-  border: 1px solid #E2E8F0 !important;
-  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.18) !important;
+  border: 1px solid rgba(203, 213, 225, 0.7) !important;
+  box-shadow: 0 24px 48px -12px rgba(33, 51, 84, 0.18) !important;
 }
 
 /* Clean Table Headers & Pill Badges */
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) table thead th {
-  background-color: #F8FAFC !important;
-  color: #64748B !important;
+  background-color: rgba(232, 238, 249, 0.72) !important;
+  color: #475569 !important;
   border-bottom: 1px solid #E2E8F0 !important;
   font-weight: 700 !important;
   letter-spacing: 0.04em;

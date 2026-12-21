@@ -32,6 +32,51 @@ import {
   Eye,
 } from 'lucide-react';
 import api from '../services/api';
+
+function renderInlineBold(str) {
+  const parts = String(str).split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) =>
+    part.startsWith('**') && part.endsWith('**')
+      ? <strong key={i}>{part.slice(2, -2)}</strong>
+      : <React.Fragment key={i}>{part}</React.Fragment>
+  );
+}
+
+function renderChatMarkdown(text) {
+  if (!text) return null;
+  let cleanText = String(text).trim();
+  if (cleanText.startsWith('{') && cleanText.includes('"reply"')) {
+    const m = cleanText.match(/"reply"\s*:\s*"([\s\S]*?)"\s*(?:,|\})/);
+    if (m && m[1]) {
+      cleanText = m[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').trim();
+    }
+  }
+  const lines = cleanText.split(/\r?\n/);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, lineHeight: 1.5 }}>
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} style={{ height: 4 }} />;
+        if (/^#{1,3}\s+/.test(line)) {
+          return (
+            <div key={idx} style={{ fontWeight: 800, fontSize: 12.5, marginTop: idx > 0 ? 4 : 0 }}>
+              {renderInlineBold(line.replace(/^#{1,3}\s+/, ''))}
+            </div>
+          );
+        }
+        if (/^[-*•]\s+/.test(line)) {
+          return (
+            <div key={idx} style={{ display: 'flex', gap: 6, paddingLeft: 4 }}>
+              <span>•</span>
+              <span>{renderInlineBold(line.replace(/^[-*•]\s+/, ''))}</span>
+            </div>
+          );
+        }
+        return <div key={idx}>{renderInlineBold(line)}</div>;
+      })}
+    </div>
+  );
+}
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -149,20 +194,42 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
         ]);
 
         if (ticketsRes.status === 'fulfilled' && ticketsRes.value?.ok && Array.isArray(ticketsRes.value.data?.data)) {
-          setTickets(
-            ticketsRes.value.data.data.map((t) => ({
-              dbId: t.id,
-              id: t.session_id || `TKT-${(t.id || '').slice(0, 6).toUpperCase()}`,
-              topic: t.question_or_subject || 'Support Inquiry',
-              category: t.session_title || t.tone || 'General Inquiry',
-              consignment: t.shipment_ref || 'General',
-              customerName: t.recipient || t.user_email || 'Customer',
-              customerEmail: t.user_email || '',
-              status: t.status || 'In Progress',
-              date: t.created_at ? new Date(t.created_at).toLocaleString() : 'Recent',
-              resolution: t.response_or_content || 'Ticket submitted to Customer Care team.',
-            }))
-          );
+          const rawTickets = ticketsRes.value.data.data;
+          const mappedTickets = rawTickets.map((t) => ({
+            dbId: t.id,
+            id: t.session_id || `TKT-${(t.id || '').slice(0, 6).toUpperCase()}`,
+            topic: t.question_or_subject || 'Support Inquiry',
+            category: t.session_title || t.tone || 'General Inquiry',
+            consignment: t.shipment_ref || 'General',
+            customerName: t.recipient || t.user_email || 'Customer',
+            customerEmail: t.user_email || '',
+            status: t.status || 'In Progress',
+            date: t.created_at ? new Date(t.created_at).toLocaleString() : 'Recent',
+            resolution: t.response_or_content || 'Ticket submitted to Customer Care team.',
+          }));
+          setTickets(mappedTickets);
+
+          const resolvedStatuses = ['completed', 'closed', 'resolved', 'sent'];
+          setCommQueue((prev) => {
+            const ticketItems = rawTickets.map((t) => {
+              const isDone = resolvedStatuses.includes((t.status || '').toLowerCase());
+              return {
+                id: t.session_id || `TKT-${(t.id || '').slice(0, 6).toUpperCase()}`,
+                dbId: t.id,
+                recipient: t.recipient || t.user_email || 'Customer',
+                consignment: t.shipment_ref || 'General',
+                channel: t.channel && t.channel !== 'SUPPORT_TICKET' ? t.channel : 'Portal / Email',
+                urgency: 'Normal',
+                subject: t.question_or_subject || 'Support Inquiry',
+                draft: t.response_or_content || t.question_or_subject || 'Customer inquiry awaiting response.',
+                status: isDone ? 'Completed' : 'Pending',
+                date: t.created_at ? new Date(t.created_at).toLocaleString() : 'Recent',
+              };
+            });
+            const existingIds = new Set(ticketItems.map((item) => item.id));
+            const localOnly = prev.filter((item) => !existingIds.has(item.id));
+            return [...ticketItems, ...localOnly];
+          });
         }
 
         if (shipRes.status === 'fulfilled' && shipRes.value?.ok && shipRes.value.data) {
@@ -423,6 +490,16 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
 
   // CS: Approve & Send Communication Queue Item
   const handleApproveMessage = async (msg) => {
+    if (msg.dbId) {
+      try {
+        await api.updateSupportTicket(msg.dbId, {
+          status: 'RESOLVED',
+          response_or_content: msg.draft,
+        });
+      } catch (e) {
+        console.warn('Update support ticket status warning:', e);
+      }
+    }
     try {
       await api.saveUserCommunicationHistory({
         channel: msg.channel?.includes('Email') ? 'EMAIL' : 'IN_APP',
@@ -448,6 +525,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     setCommQueue((prev) =>
       prev.map((m) => (m.id === msg.id ? { ...m, status: 'Completed' } : m))
     );
+    window.dispatchEvent(new CustomEvent('cs-queue-updated'));
     setCommHistory((prev) => [
       {
         id: msg.id,
@@ -1374,7 +1452,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     fontSize: 12,
                   }}
                 >
-                  {msg.text}
+                  {msg.sender === 'user' ? msg.text : renderChatMarkdown(msg.text)}
                 </div>
               ))}
             </div>

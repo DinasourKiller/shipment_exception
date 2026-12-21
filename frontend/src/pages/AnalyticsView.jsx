@@ -419,7 +419,7 @@ export default function AnalyticsView({ onNavigate }) {
 
     return [
       { label: 'Direct Cargo Damage', value: damage, color: '#EA341F', pct: ((damage / total) * 100).toFixed(1) },
-      { label: 'Contractual SLA Fines', value: penalties, color: '#0F172A', pct: ((penalties / total) * 100).toFixed(1) },
+      { label: 'Contractual SLA Fines', value: penalties, color: '#3B82F6', pct: ((penalties / total) * 100).toFixed(1) },
       { label: 'Delay Transit Charges', value: delays, color: '#F59E0B', pct: ((delays / total) * 100).toFixed(1) },
       { label: 'Auto-Escalated Overhead', value: other, color: '#0D9488', pct: ((other / total) * 100).toFixed(1) },
     ];
@@ -793,7 +793,7 @@ export default function AnalyticsView({ onNavigate }) {
                       return (
                         <>
                           <path d={pathTotalArea} fill="url(#areaGradientBlue)" />
-                          <path d={pathTotalLine} fill="none" stroke="#0F172A" strokeWidth="2.5" strokeLinecap="round" />
+                          <path d={pathTotalLine} fill="none" stroke="#3B82F6" strokeWidth="2.5" strokeLinecap="round" />
                           <path d={pathBreachLine} fill="none" stroke="#EA341F" strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" />
 
                           {pointsTotal.map((p, i) => (
@@ -803,8 +803,8 @@ export default function AnalyticsView({ onNavigate }) {
                               onMouseLeave={() => setHoveredTrendPoint(null)}
                               style={{ cursor: 'pointer' }}
                             >
-                              <circle cx={p.x} cy={p.y} r="3.5" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.5" />
-                              <circle cx={pointsBreach[i].x} cy={pointsBreach[i].y} r="3" fill="#EA341F" stroke="#FFFFFF" strokeWidth="1.5" />
+                              <circle cx={p.x} cy={p.y} r="3.5" fill="#3B82F6" stroke="var(--color-white, #FFFFFF)" strokeWidth="1.5" />
+                              <circle cx={pointsBreach[i].x} cy={pointsBreach[i].y} r="3" fill="#EA341F" stroke="var(--color-white, #FFFFFF)" strokeWidth="1.5" />
                               <text x={p.x} y="158" fontSize="8.5" fill="#64748B" textAnchor="middle">
                                 {p.pt.label}
                               </text>
@@ -844,9 +844,9 @@ export default function AnalyticsView({ onNavigate }) {
               </div>
 
               {/* Legend */}
-              <div style={{ display: 'flex', justifyContent: 'center', gap: 20, marginTop: 8, fontSize: 11, color: '#64748B' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 20, marginTop: 8, fontSize: 11, color: '#94A3B8' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 12, height: 3, background: '#0F172A', borderRadius: 2 }} />
+                  <span style={{ width: 12, height: 3, background: '#3B82F6', borderRadius: 2 }} />
                   Total Disrupted Loads
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -866,37 +866,37 @@ export default function AnalyticsView({ onNavigate }) {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flex: 1, gap: 14 }}>
-                {/* SVG Donut */}
-                <div style={{ position: 'relative', width: 145, height: 145, flexShrink: 0 }}>
+                {/* SVG Donut (renders all 4 slices dynamically) */}
+                <div style={{ position: 'relative', width: 148, height: 148, flexShrink: 0 }}>
                   <svg viewBox="0 0 100 100" style={{ transform: 'rotate(-90deg)', width: '100%', height: '100%' }}>
-                    <circle cx="50" cy="50" r="38" stroke="#F1F5F9" strokeWidth="14" fill="none" />
-                    {dynamicFinancialSlices.length > 0 && (
-                      <>
-                        <circle
-                          cx="50"
-                          cy="50"
-                          r="38"
-                          stroke="#EA341F"
-                          strokeWidth="14"
-                          strokeDasharray={`${(parseFloat(dynamicFinancialSlices[0]?.pct || 0) / 100) * 238} 238`}
-                          strokeDashoffset="0"
-                          fill="none"
-                          style={{ cursor: 'pointer' }}
-                          onMouseEnter={() => setHoveredDonutSlice(dynamicFinancialSlices[0])}
-                          onMouseLeave={() => setHoveredDonutSlice(null)}
-                        />
-                        <circle
-                          cx="50"
-                          cy="50"
-                          r="38"
-                          stroke="#0F172A"
-                          strokeWidth="14"
-                          strokeDasharray={`${(parseFloat(dynamicFinancialSlices[1]?.pct || 0) / 100) * 238} 238`}
-                          strokeDashoffset={`-${(parseFloat(dynamicFinancialSlices[0]?.pct || 0) / 100) * 238}`}
-                          fill="none"
-                        />
-                      </>
-                    )}
+                    <circle cx="50" cy="50" r="38" stroke="var(--color-border-subtle, #E2E8F0)" strokeWidth="14" fill="none" />
+                    {(() => {
+                      const circumference = 2 * Math.PI * 38;
+                      let cumulativePct = 0;
+                      return dynamicFinancialSlices.map((slice, idx) => {
+                        const pctVal = parseFloat(slice.pct || 0);
+                        if (pctVal <= 0) return null;
+                        const segLen = (pctVal / 100) * circumference;
+                        const offset = -(cumulativePct / 100) * circumference;
+                        cumulativePct += pctVal;
+                        return (
+                          <circle
+                            key={idx}
+                            cx="50"
+                            cy="50"
+                            r="38"
+                            stroke={slice.color}
+                            strokeWidth={hoveredDonutSlice?.label === slice.label ? '16' : '14'}
+                            strokeDasharray={`${segLen} ${circumference}`}
+                            strokeDashoffset={offset}
+                            fill="none"
+                            style={{ cursor: 'pointer', transition: 'stroke-width 0.15s ease' }}
+                            onMouseEnter={() => setHoveredDonutSlice(slice)}
+                            onMouseLeave={() => setHoveredDonutSlice(null)}
+                          />
+                        );
+                      });
+                    })()}
                   </svg>
                   <div
                     style={{
@@ -905,12 +905,18 @@ export default function AnalyticsView({ onNavigate }) {
                       left: '50%',
                       transform: 'translate(-50%, -50%)',
                       textAlign: 'center',
+                      pointerEvents: 'none',
                     }}
                   >
-                    <div style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>
-                      {financialStats?.total_exposure_usd ? `$${(financialStats.total_exposure_usd / 1000000).toFixed(1)}M` : '$0M'}
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--color-midnight, #0F172A)' }}>
+                      {(() => {
+                        const v = Number(financialStats?.total_exposure_usd || 0);
+                        if (v >= 1000000) return `$${(v / 1000000).toFixed(2)}M`;
+                        if (v >= 1000) return `$${(v / 1000).toFixed(1)}k`;
+                        return `$${Math.round(v)}`;
+                      })()}
                     </div>
-                    <div style={{ fontSize: 9, color: '#64748B' }}>Total Loss</div>
+                    <div style={{ fontSize: 9.5, color: '#94A3B8' }}>Total Loss</div>
                   </div>
                 </div>
 
@@ -922,19 +928,25 @@ export default function AnalyticsView({ onNavigate }) {
                     dynamicFinancialSlices.map((s, idx) => (
                       <div
                         key={idx}
+                        onMouseEnter={() => setHoveredDonutSlice(s)}
+                        onMouseLeave={() => setHoveredDonutSlice(null)}
                         style={{
-                          padding: '5px 8px',
+                          padding: '6px 9px',
                           borderRadius: 6,
-                          background: hoveredDonutSlice?.label === s.label ? '#F8FAFC' : 'transparent',
+                          background: hoveredDonutSlice?.label === s.label ? 'rgba(59, 130, 246, 0.08)' : 'transparent',
                           borderLeft: `3px solid ${s.color}`,
                           fontSize: 11,
+                          cursor: 'pointer',
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0F172A', fontWeight: 700 }}>
-                          <span>{s.label}</span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--color-midnight, #0F172A)', fontWeight: 700, gap: 8 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: s.color, flexShrink: 0 }} />
+                            {s.label}
+                          </span>
                           <span>{s.pct}%</span>
                         </div>
-                        <div style={{ color: '#64748B', fontSize: 10, marginTop: 1 }}>
+                        <div style={{ color: '#94A3B8', fontSize: 10.5, marginTop: 1, paddingLeft: 14 }}>
                           ${Number(s.value).toLocaleString()}
                         </div>
                       </div>
@@ -1008,25 +1020,38 @@ export default function AnalyticsView({ onNavigate }) {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'flex-end', height: 120, gap: 8, borderBottom: '1px solid #CBD5E1', paddingBottom: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-end', height: 136, gap: 8, borderBottom: '1px solid var(--color-border-subtle, #CBD5E1)', paddingBottom: 6 }}>
                 {dynamicHourlyData.map((h, idx) => {
-                  const heightPct = maxHourlyCount > 0 ? (h.count / maxHourlyCount) * 100 : 10;
-                  const isPeak = h.count >= 20;
+                  const hasCount = h.count > 0;
+                  const peakThreshold = Math.max(1, Math.ceil(maxHourlyCount * 0.75));
+                  const isPeak = hasCount && h.count >= peakThreshold;
+                  const barHeightPx = hasCount ? Math.max(10, Math.round((h.count / maxHourlyCount) * 84)) : 3;
+                  const slotEnd = String((Number(h.hour) + 2) % 24).padStart(2, '0');
                   return (
-                    <div key={idx} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
-                      <span style={{ fontSize: 8.5, fontWeight: 700, color: isPeak ? '#EA341F' : '#64748B' }}>
+                    <div
+                      key={idx}
+                      title={`${h.hour}:00–${slotEnd}:00 UTC: ${h.count} exception${h.count === 1 ? '' : 's'}`}
+                      style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}
+                    >
+                      <span style={{ fontSize: 9.5, fontWeight: hasCount ? 700 : 500, color: isPeak ? '#EA341F' : hasCount ? 'var(--color-midnight, #0F172A)' : '#94A3B8', lineHeight: 1 }}>
                         {h.count}
                       </span>
                       <div
                         style={{
                           width: '100%',
-                          height: `${Math.max(6, heightPct)}%`,
-                          background: isPeak ? 'linear-gradient(to top, #EA341F, #F87171)' : 'linear-gradient(to top, #0F172A, #60A5FA)',
-                          borderRadius: '3px 3px 0 0',
+                          height: `${barHeightPx}px`,
+                          background: isPeak
+                            ? 'linear-gradient(to top, #DC2626, #F87171)'
+                            : hasCount
+                              ? 'linear-gradient(to top, #2563EB, #60A5FA)'
+                              : 'var(--color-border-subtle, rgba(148, 163, 184, 0.3))',
+                          borderRadius: '4px 4px 0 0',
                           transition: 'height 0.3s ease',
                         }}
                       />
-                      <span style={{ fontSize: 8.5, color: '#94A3B8', marginTop: 1 }}>{h.hour}h</span>
+                      <span style={{ fontSize: 9, color: isPeak ? '#EA341F' : '#94A3B8', fontWeight: isPeak ? 700 : 500, marginTop: 1, lineHeight: 1 }}>
+                        {h.hour}h
+                      </span>
                     </div>
                   );
                 })}
@@ -1097,57 +1122,57 @@ export default function AnalyticsView({ onNavigate }) {
             className="table-responsive table-scroll-container"
             style={{ width: '100%', overflowX: 'auto' }}
           >
-            <table style={{ width: '100%', minWidth: 920, borderCollapse: 'collapse', fontSize: 12 }}>
+            <table style={{ width: '100%', minWidth: 1160, borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
-                <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left', fontSize: 11 }}>
-                  <th style={{ padding: '12px 16px' }}>Carrier Partner</th>
-                  <th style={{ padding: '12px 16px' }}>Carrier Code</th>
-                  <th style={{ padding: '12px 16px' }}>On-Time Rate</th>
-                  <th style={{ padding: '12px 16px' }}>Active Shipments</th>
-                  <th style={{ padding: '12px 16px' }}>Exceptions Logged</th>
-                  <th style={{ padding: '12px 16px' }}>Turnaround</th>
-                  <th style={{ padding: '12px 16px' }}>SLA &amp; Resolution</th>
-                  <th style={{ padding: '12px 16px' }}>Areas to Improve</th>
-                  <th style={{ padding: '12px 16px' }}>Composite Score</th>
-                  <th style={{ padding: '12px 16px' }}>Rating Tier</th>
-                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>Action</th>
+                <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left', fontSize: 11, whiteSpace: 'nowrap' }}>
+                  <th style={{ padding: '12px 14px' }}>Carrier Partner</th>
+                  <th style={{ padding: '12px 12px' }}>Code</th>
+                  <th style={{ padding: '12px 12px' }}>On-Time</th>
+                  <th style={{ padding: '12px 12px' }}>Shipments</th>
+                  <th style={{ padding: '12px 12px' }}>Exceptions</th>
+                  <th style={{ padding: '12px 12px' }}>Turnaround</th>
+                  <th style={{ padding: '12px 12px' }}>SLA &amp; Resolution</th>
+                  <th style={{ padding: '12px 14px' }}>Areas to Improve</th>
+                  <th style={{ padding: '12px 12px' }}>Score</th>
+                  <th style={{ padding: '12px 12px' }}>Rating Tier</th>
+                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedCarriers.length === 0 ? (
                   <tr>
-                    <td colSpan={9} style={{ padding: '36px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                    <td colSpan={11} style={{ padding: '36px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
                       No carrier records found in database.
                     </td>
                   </tr>
                 ) : (
                   paginatedCarriers.map((c, idx) => (
                     <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0F172A' }}>
+                      <td style={{ padding: '12px 14px', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <Truck size={15} color="#0F172A" />
+                          <Truck size={15} color="#0F172A" style={{ flexShrink: 0 }} />
                           <span>{c.carrier_name || c.carrier_code}</span>
                         </div>
                       </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0F172A' }}>
+                      <td style={{ padding: '12px 12px', fontWeight: 600, color: '#0F172A', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
                         {c.carrier_code}
                       </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 700, color: typeof c.on_time_delivery_pct === 'number' ? (c.on_time_delivery_pct >= 90 ? '#166534' : '#DC2626') : '#64748B' }}>
+                      <td style={{ padding: '12px 12px', fontWeight: 700, whiteSpace: 'nowrap', color: typeof c.on_time_delivery_pct === 'number' ? (c.on_time_delivery_pct >= 90 ? '#166534' : '#DC2626') : '#64748B' }}>
                         {typeof c.on_time_delivery_pct === 'number' ? `${c.on_time_delivery_pct.toFixed(1)}%` : 'N/A'}
                       </td>
-                      <td style={{ padding: '12px 16px', color: '#334155', fontWeight: 600 }}>{c.total_shipments || 0}</td>
-                      <td style={{ padding: '12px 16px', color: c.exceptions_count > 0 ? '#EA341F' : '#64748B', fontWeight: c.exceptions_count > 0 ? 700 : 500 }}>
+                      <td style={{ padding: '12px 12px', color: '#334155', fontWeight: 600, whiteSpace: 'nowrap' }}>{c.total_shipments || 0}</td>
+                      <td style={{ padding: '12px 12px', color: c.exceptions_count > 0 ? '#EA341F' : '#64748B', fontWeight: c.exceptions_count > 0 ? 700 : 500, whiteSpace: 'nowrap' }}>
                         {c.exceptions_count || 0}
                       </td>
-                      <td style={{ padding: '12px 16px', color: '#475569' }}>
-                        <div>{c.avg_recovery_hours ? `${c.avg_recovery_hours.toFixed(1)} hrs` : '-'}</div>
+                      <td style={{ padding: '12px 12px', color: '#475569', whiteSpace: 'nowrap' }}>
+                        <div style={{ fontWeight: 600 }}>{c.avg_recovery_hours ? `${c.avg_recovery_hours.toFixed(1)} hrs` : '-'}</div>
                         {typeof c.avg_variance_hours === 'number' && (
                           <div style={{ fontSize: 10.5, color: c.avg_variance_hours > 0 ? '#DC2626' : '#16A34A', fontWeight: 700 }}>
                             {c.avg_variance_hours > 0 ? `+${c.avg_variance_hours.toFixed(1)}h` : `${c.avg_variance_hours.toFixed(1)}h`} vs est
                           </div>
                         )}
                       </td>
-                      <td style={{ padding: '12px 16px', fontSize: 11 }}>
+                      <td style={{ padding: '12px 12px', fontSize: 11, whiteSpace: 'nowrap' }}>
                         <div style={{ fontWeight: 700, color: typeof c.sla_compliance_pct === 'number' && c.sla_compliance_pct < 90 ? '#DC2626' : '#166534' }}>
                           {typeof c.sla_compliance_pct === 'number' ? `${c.sla_compliance_pct.toFixed(1)}% SLA` : 'N/A'}
                         </div>
@@ -1155,21 +1180,23 @@ export default function AnalyticsView({ onNavigate }) {
                           Early: {c.resolved_early_count || 0} &bull; Exceeded: {c.exceeded_estimate_count || 0} &bull; Breach: {c.sla_breach_count || 0}
                         </div>
                       </td>
-                      <td style={{ padding: '12px 16px', fontSize: 11, color: '#475569', maxWidth: 230 }}>
+                      <td style={{ padding: '12px 14px', fontSize: 11, color: '#475569', minWidth: 190, maxWidth: 260, lineHeight: 1.45 }}>
                         {Array.isArray(c.improvement_areas) && c.improvement_areas.length > 0
                           ? c.improvement_areas[0]
                           : 'Maintain current performance'}
                       </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 800, color: '#0F172A' }}>
+                      <td style={{ padding: '12px 12px', fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap' }}>
                         {c.performance_score?.toFixed(1) || '0.0'}
                       </td>
-                      <td style={{ padding: '12px 16px' }}>
+                      <td style={{ padding: '12px 12px', whiteSpace: 'nowrap' }}>
                         <span
                           style={{
+                            display: 'inline-block',
                             padding: '3px 10px',
-                            borderRadius: 4,
+                            borderRadius: 6,
                             fontSize: 10.5,
                             fontWeight: 800,
+                            whiteSpace: 'nowrap',
                             background: c.rating_grade === 'A' ? '#DCFCE7' : c.rating_grade === 'B' ? '#FEF3C7' : '#FEE2E2',
                             color: c.rating_grade === 'A' ? '#166534' : c.rating_grade === 'B' ? '#B45309' : '#991B1B',
                           }}
@@ -1177,11 +1204,12 @@ export default function AnalyticsView({ onNavigate }) {
                           Grade {c.rating_grade || '-'}
                         </span>
                       </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                      <td style={{ padding: '12px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <button
                           onClick={() => onNavigate && onNavigate('carriers')}
+                          title="Open Carrier Management to edit SLA rules, fleet & settings"
                           style={{
-                            padding: '4px 9px',
+                            padding: '5px 11px',
                             borderRadius: 6,
                             border: '1px solid #CBD5E1',
                             background: '#FFFFFF',
@@ -1189,6 +1217,7 @@ export default function AnalyticsView({ onNavigate }) {
                             fontSize: 11,
                             fontWeight: 700,
                             cursor: 'pointer',
+                            whiteSpace: 'nowrap',
                           }}
                         >
                           Manage
@@ -1471,24 +1500,23 @@ export default function AnalyticsView({ onNavigate }) {
               className="table-responsive table-scroll-container"
               style={{ width: '100%', overflowX: 'auto' }}
             >
-              <table style={{ width: '100%', minWidth: 980, borderCollapse: 'collapse', fontSize: 12 }}>
+              <table style={{ width: '100%', minWidth: 1040, borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead>
-                  <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left', fontSize: 11 }}>
-                    <th style={{ padding: '10px 14px' }}>Consignment / Disruption</th>
-                    <th style={{ padding: '10px 14px' }}>Carrier Partner</th>
-                    <th style={{ padding: '10px 14px' }}>Category / Description</th>
-                    <th style={{ padding: '10px 14px' }}>Severity</th>
-                    <th style={{ padding: '10px 14px' }}>Transit Corridor</th>
-                    <th style={{ padding: '10px 14px' }}>Order # / Mode</th>
-                    <th style={{ padding: '10px 14px' }}>SLA Status</th>
-                    <th style={{ padding: '10px 14px' }}>Logged Time</th>
-                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Actions</th>
+                  <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#64748B', textAlign: 'left', fontSize: 11, whiteSpace: 'nowrap' }}>
+                    <th style={{ padding: '11px 14px' }}>Consignment</th>
+                    <th style={{ padding: '11px 12px' }}>Carrier</th>
+                    <th style={{ padding: '11px 14px' }}>Category / Description</th>
+                    <th style={{ padding: '11px 12px' }}>Severity</th>
+                    <th style={{ padding: '11px 12px' }}>Transit Corridor</th>
+                    <th style={{ padding: '11px 12px' }}>Order # / Mode</th>
+                    <th style={{ padding: '11px 12px' }}>SLA Status</th>
+                    <th style={{ padding: '11px 14px', textAlign: 'right' }}>Logged Time</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedExceptions.length === 0 ? (
                     <tr>
-                      <td colSpan={9} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
+                      <td colSpan={8} style={{ padding: '40px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 12.5 }}>
                         No exception records found in database matching the active filter criteria.
                       </td>
                     </tr>
@@ -1503,32 +1531,34 @@ export default function AnalyticsView({ onNavigate }) {
                       const mode = ex.shipment?.transport_mode || '-';
                       const origin = ex.shipment?.origin_city;
                       const dest = ex.shipment?.destination_city;
-                      const corridor = origin && dest ? `${origin} → ${dest}` : origin ? `From ${origin}` : dest ? `To ${dest}` : 'Corridor Unassigned';
+                      const corridor = origin && dest ? `${origin} → ${dest}` : origin ? `From ${origin}` : dest ? `To ${dest}` : 'Unassigned';
 
                       return (
                         <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                          <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0F172A' }}>
+                          <td style={{ padding: '11px 14px', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>
                             <div>{ref}</div>
-                            <span style={{ fontSize: 9.5, color: '#64748B', fontWeight: 500 }}>
+                            <span style={{ fontSize: 9.5, color: '#64748B', fontWeight: 500, fontFamily: 'monospace' }}>
                               UUID: {ex.id ? ex.id.substring(0, 8) : 'N/A'}
                             </span>
                           </td>
-                          <td style={{ padding: '10px 14px', color: '#0F172A', fontWeight: 700 }}>
+                          <td style={{ padding: '11px 12px', color: '#0F172A', fontWeight: 700, whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
                             {carrierCode}
                           </td>
-                          <td style={{ padding: '10px 14px', color: '#334155', maxWidth: 220 }}>
-                            <div style={{ fontWeight: 600, color: '#0F172A' }}>{ex.title || ex.exception_type}</div>
-                            <div style={{ fontSize: 10, color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <td style={{ padding: '11px 14px', color: '#334155', minWidth: 200, maxWidth: 270 }}>
+                            <div style={{ fontWeight: 600, color: '#0F172A', lineHeight: 1.35 }}>{ex.title || ex.exception_type}</div>
+                            <div style={{ fontSize: 10.5, color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}>
                               {ex.description || 'Monitored deviation'}
                             </div>
                           </td>
-                          <td style={{ padding: '10px 14px' }}>
+                          <td style={{ padding: '11px 12px', whiteSpace: 'nowrap' }}>
                             <span
                               style={{
-                                padding: '2px 7px',
-                                borderRadius: 4,
+                                display: 'inline-block',
+                                padding: '3px 8px',
+                                borderRadius: 5,
                                 fontSize: 10,
                                 fontWeight: 800,
+                                whiteSpace: 'nowrap',
                                 background: isCritical ? '#FEE2E2' : isHigh ? '#FEF3C7' : '#EFF6FF',
                                 color: isCritical ? '#DC2626' : isHigh ? '#B45309' : '#1D4ED8',
                               }}
@@ -1536,20 +1566,22 @@ export default function AnalyticsView({ onNavigate }) {
                               {ex.severity || 'MEDIUM'}
                             </span>
                           </td>
-                          <td style={{ padding: '10px 14px', color: '#1E293B', fontSize: 11, fontWeight: 600 }}>
+                          <td style={{ padding: '11px 12px', color: '#1E293B', fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap' }}>
                             {corridor}
                           </td>
-                          <td style={{ padding: '10px 14px', color: '#475569' }}>
-                            <div>{orderNum}</div>
-                            <span style={{ fontSize: 9.5, color: '#94A3B8' }}>{mode}</span>
+                          <td style={{ padding: '11px 12px', color: '#475569', whiteSpace: 'nowrap' }}>
+                            <div style={{ fontWeight: 600 }}>{orderNum}</div>
+                            <span style={{ fontSize: 10, color: '#94A3B8' }}>{mode}</span>
                           </td>
-                          <td style={{ padding: '10px 14px' }}>
+                          <td style={{ padding: '11px 12px', whiteSpace: 'nowrap' }}>
                             <span
                               style={{
-                                padding: '2px 7px',
-                                borderRadius: 4,
-                                fontSize: 10,
+                                display: 'inline-block',
+                                padding: '3px 8px',
+                                borderRadius: 5,
+                                fontSize: 10.5,
                                 fontWeight: 700,
+                                whiteSpace: 'nowrap',
                                 background: isBreached ? '#FEE2E2' : '#DCFCE7',
                                 color: isBreached ? '#991B1B' : '#166534',
                               }}
@@ -1557,25 +1589,8 @@ export default function AnalyticsView({ onNavigate }) {
                               {isBreached ? 'Breached SLA' : ex.status === 'RESOLVED' ? 'Resolved' : 'Within SLA'}
                             </span>
                           </td>
-                          <td style={{ padding: '10px 14px', color: '#64748B', fontSize: 11 }}>
+                          <td style={{ padding: '11px 14px', color: '#64748B', fontSize: 11, whiteSpace: 'nowrap', textAlign: 'right' }}>
                             {ex.created_at ? new Date(ex.created_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '-'}
-                          </td>
-                          <td style={{ padding: '10px 14px', textAlign: 'right' }}>
-                            <button
-                              onClick={() => onNavigate && onNavigate('investigation')}
-                              style={{
-                                padding: '4px 8px',
-                                borderRadius: 5,
-                                border: '1px solid #CBD5E1',
-                                background: '#FFFFFF',
-                                color: '#0F172A',
-                                fontSize: 10.5,
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Forensics
-                            </button>
                           </td>
                         </tr>
                       );

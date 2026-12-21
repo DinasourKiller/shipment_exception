@@ -207,6 +207,7 @@ export default function AuditView() {
           boxSizing: 'border-box',
           flexWrap: 'wrap',
           gap: 12,
+          flexShrink: 0,
         }}
       >
         <div>
@@ -271,6 +272,7 @@ export default function AuditView() {
           gap: 16,
           width: '100%',
           boxSizing: 'border-box',
+          flexShrink: 0,
         }}
       >
         <div className="panel" style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', padding: '14px 18px' }}>
@@ -307,6 +309,8 @@ export default function AuditView() {
           alignItems: 'center',
           gap: 12,
           flexWrap: 'wrap',
+          flexShrink: 0,
+          overflow: 'visible',
         }}
       >
         <div

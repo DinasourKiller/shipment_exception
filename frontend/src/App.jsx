@@ -356,11 +356,13 @@ function AppContent() {
       cs_shipments: ['Operations', 'Shipments'],
       exceptions: ['Operations', 'Exception Queue'],
       analyst_queue: ['Operations', 'Exception Queue'],
-      cs_queue: ['Operations', 'Exception Queue'],
+      cs_queue: ['Operations', 'Communication Queue'],
       recovery: ['Operations', 'Recovery Requests'],
       analyst_recoveries: ['Operations', 'Recovery Requests'],
       carrier_requests: ['Operations', 'Assignment Requests'],
       carrier_disruptions: ['Operations', 'Disruption Reporting'],
+      carrier_delivery: ['Operations', 'Delivery Confirmation (e-POD)'],
+      exception_history: ['Operations', 'Exception History'],
       investigation: ['Operations', 'Investigation'],
       analyst_investigation: ['Operations', 'Investigation'],
       war_room: ['Operations', 'War Room'],
@@ -401,6 +403,20 @@ function AppContent() {
   };
 
   const [dirSection, dirPage] = getPageDirectory(currentView);
+  const sectionCandidates = {
+    Workspace: [user?.defaultRoute, 'dashboard', 'analyst_dashboard', 'carrier_dashboard', 'warehouse_dashboard', 'cs_dashboard', 'customer_home'],
+    Operations: ['shipments', 'analyst_shipments', 'carrier_shipments', 'warehouse_shipments', 'cs_shipments', 'exceptions', 'analyst_queue', 'carrier_delivery', 'carrier_requests'],
+    Governance: ['carriers', 'analyst_carriers', 'users', 'audit', 'carrier_history', 'warehouse_history', 'cs_history', 'customer_history'],
+    Intelligence: ['analytics'],
+    System: ['diagnostics'],
+    Configuration: ['notifications_config', 'integrations_config', 'operational_rules_config', 'ai_config', 'sla_rules', 'database_config'],
+    'Fleet Resources': ['carrier_vehicles', 'carrier_drivers', 'resources'],
+    Telemetry: ['carrier_gps', 'tracking', 'analyst_tracking', 'geofences', 'analyst_events'],
+    'AI Assistant': ['cust_ai_assistant', 'cs_ai_assistant'],
+    'Customer Portal': ['customer_home', 'customer_track', 'customer_notifications', 'customer_support', 'cust_queries'],
+  };
+  const sectionTarget = (sectionCandidates[dirSection] || []).find((c) => c && allowedViews.has(c))
+    || (user?.defaultRoute && allowedViews.has(user.defaultRoute) ? user.defaultRoute : currentView);
 
   return (
     <div className={`app-layout ${isSidebarCollapsed ? 'sidebar-is-collapsed' : ''}`} style={{ height: '100%', width: '100%', display: 'flex', overflow: 'hidden', boxSizing: 'border-box' }}>
@@ -413,12 +429,36 @@ function AppContent() {
       <div className="app-main-wrapper" style={{ flex: 1, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', boxSizing: 'border-box' }}>
         <Header currentView={currentView} onNavigate={handleGuardedNavigate} />
         <main className="page-content app-main-content" style={{ flex: 1, minWidth: 0, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--color-bg-page, #F8F9FA)', boxSizing: 'border-box' }}>
-          <div style={{ padding: '14px 24px 0', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#64748B', fontWeight: 600 }}>
-            <FolderOpen size={13} color="#64748B" />
-            <span>{dirSection}</span>
+          <nav aria-label="Breadcrumb" style={{ padding: '14px 24px 0', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--color-muted-sage, #64748B)', fontWeight: 600 }}>
+            <a
+              href={`#${user?.defaultRoute || 'dashboard'}`}
+              onClick={(e) => { e.preventDefault(); handleGuardedNavigate(user?.defaultRoute || 'dashboard'); }}
+              title="Go to Workspace Home"
+              style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--color-muted-sage, #64748B)', textDecoration: 'none' }}
+            >
+              <FolderOpen size={13} />
+            </a>
+            <a
+              href={`#${sectionTarget}`}
+              onClick={(e) => { e.preventDefault(); handleGuardedNavigate(sectionTarget); }}
+              style={{ color: 'var(--color-muted-sage, #64748B)', textDecoration: 'none', cursor: 'pointer' }}
+              onMouseEnter={(e) => { e.currentTarget.style.textDecoration = 'underline'; e.currentTarget.style.color = '#2563EB'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.textDecoration = 'none'; e.currentTarget.style.color = 'var(--color-muted-sage, #64748B)'; }}
+            >
+              {dirSection}
+            </a>
             <ChevronRight size={13} color="#94A3B8" />
-            <span style={{ color: '#0F172A', fontWeight: 700 }}>{dirPage}</span>
-          </div>
+            <a
+              href={`#${currentView}`}
+              onClick={(e) => { e.preventDefault(); handleGuardedNavigate(currentView); }}
+              aria-current="page"
+              style={{ color: 'var(--color-midnight, #0F172A)', fontWeight: 700, textDecoration: 'none', cursor: 'pointer' }}
+              onMouseEnter={(e) => { e.currentTarget.style.textDecoration = 'underline'; e.currentTarget.style.color = '#2563EB'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.textDecoration = 'none'; e.currentTarget.style.color = 'var(--color-midnight, #0F172A)'; }}
+            >
+              {dirPage}
+            </a>
+          </nav>
           <ErrorBoundary key={getErrorBoundaryKey(currentView)} onReset={() => handleGuardedNavigate(user?.defaultRoute || 'dashboard')}>
             <div className="view-transition-wrap" style={{ flex: 1, minHeight: '100%', width: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
               <Suspense fallback={<RouteLoadingFallback />}>

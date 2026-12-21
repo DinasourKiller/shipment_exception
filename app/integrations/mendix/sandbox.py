@@ -125,3 +125,67 @@ async def sync_exception_to_mendix(
         "syncTimestamp": datetime.now(timezone.utc).isoformat(),
         "message": f"Exception notice recorded in Mendix for {external_reference}",
     }
+
+
+# ---------------------------------------------------------------------------
+# Non-Production IoT Telemetry & Outbound Webhook Sink Sandbox
+# ---------------------------------------------------------------------------
+iot_sandbox_router = APIRouter(prefix="/mock", tags=["Development Sandbox"])
+MOCK_WEBHOOK_SINK: List[Dict[str, Any]] = []
+
+
+@iot_sandbox_router.get("/iot/health")
+async def mock_iot_health() -> Dict[str, Any]:
+    """Health check endpoint for local IoT Telemetry connector testing."""
+    return {"status": "healthy", "service": "TransitIQ Mock IoT Telemetry Gateway"}
+
+
+@iot_sandbox_router.get("/iot/telemetry")
+async def mock_iot_telemetry_sample() -> Dict[str, Any]:
+    """Sample IoT GPS + thermal telemetry payload for connector testing."""
+    return {
+        "device_id": "IOT-PROBE-01",
+        "tracking_number": "TRK-2026-7302",
+        "latitude": 17.7307,
+        "longitude": 83.3044,
+        "temperature": 4.2,
+        "speed_kmh": 64.0,
+        "event_code": "GPS_PING",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@iot_sandbox_router.post("/webhook-sink")
+async def receive_mock_outbound_webhook(request: Request) -> Dict[str, Any]:
+    """Captures outbound webhook payloads locally for connector verification."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {"raw": (await request.body()).decode("utf-8", errors="replace")}
+    entry = {
+        "received_at": datetime.now(timezone.utc).isoformat(),
+        "event": body.get("event") if isinstance(body, dict) else None,
+        "payload": body,
+    }
+    MOCK_WEBHOOK_SINK.insert(0, entry)
+    del MOCK_WEBHOOK_SINK[25:]
+    return {"status": "accepted", "captured": len(MOCK_WEBHOOK_SINK)}
+
+
+@iot_sandbox_router.get(
+    "/webhook-sink",
+    dependencies=[Depends(require_roles("System Administrator", "Control Tower Analyst"))],
+)
+async def list_mock_outbound_webhooks() -> Dict[str, Any]:
+    """Returns captured outbound webhook deliveries (non-production only)."""
+    return {"items": MOCK_WEBHOOK_SINK, "count": len(MOCK_WEBHOOK_SINK)}
+
+
+@iot_sandbox_router.delete(
+    "/webhook-sink",
+    dependencies=[Depends(require_roles("System Administrator", "Control Tower Analyst"))],
+)
+async def clear_mock_outbound_webhooks() -> Dict[str, Any]:
+    """Clears captured outbound webhook deliveries."""
+    MOCK_WEBHOOK_SINK.clear()
+    return {"cleared": True}

@@ -237,13 +237,13 @@ class AIService:
         cleaned = re.sub(r"^```(?:json)?", "", bounded, flags=re.MULTILINE)
         cleaned = re.sub(r"```$", "", cleaned.strip(), flags=re.MULTILINE).strip()
         try:
-            return json.loads(cleaned)
+            return json.loads(cleaned, strict=False)
         except Exception:
             start = cleaned.find("{")
             end = cleaned.rfind("}")
             if start != -1 and end > start:
                 try:
-                    return json.loads(cleaned[start : end + 1])
+                    return json.loads(cleaned[start : end + 1], strict=False)
                 except Exception:
                     pass
         return None
@@ -1706,7 +1706,14 @@ class AIService:
                 for r in recoveries
             ]
         else:
-            rec_lines = [f"- {r.plan_type} ({r.status}): {r.carrier_name}" for r in recoveries]
+            rec_counts: dict[tuple[str, str, str], int] = {}
+            for r in recoveries:
+                key = (str(r.plan_type or "RECOVERY"), str(r.status or "UNKNOWN"), str(r.carrier_name or "Unassigned"))
+                rec_counts[key] = rec_counts.get(key, 0) + 1
+            rec_lines = [
+                f"- {ptype} ({rstatus}): {rcarrier}" + (f" ({cnt} plans)" if cnt > 1 else "")
+                for (ptype, rstatus, rcarrier), cnt in rec_counts.items()
+            ]
 
         # 2. Check persistent AIResponseCache BEFORE calling LLM (skip cache when multi-turn history exists)
         q_norm = " ".join(q_clean.split())
@@ -1716,7 +1723,7 @@ class AIService:
             f"{scope_key}|{shipment_summary}|{carrier_context}|{driver_context}|{tracking_context}|{'|'.join(exc_lines)}|{'|'.join(rec_lines)}".encode("utf-8")
         ).hexdigest()[:16]
         cache_key = hashlib.sha256(
-            f"v2|{payload.mode}|{payload.tone}|{ref_norm}|{q_norm}|{context_fingerprint}".encode("utf-8")
+            f"v4|{payload.mode}|{payload.tone}|{ref_norm}|{q_norm}|{context_fingerprint}".encode("utf-8")
         ).hexdigest()
 
         cached = None
@@ -1767,7 +1774,7 @@ class AIService:
             f"- STRICT DATABASE GROUNDING: ONLY state facts, statuses, routes, ETAs, drivers, vehicles, and exceptions that appear verbatim in the Live Context above. If a detail is missing, say 'Not recorded in database'.\n"
             f"- NEVER invent, guess, or include any website URLs, tracking portals, or domain links (no http://, https://, www., or .com links) unless an exact URL appears in the Live Context.\n"
             f"- NEVER invent placeholder brackets like [Driver Name], [Phone Number], or [Tracking Link].\n"
-            f"- STRUCTURED OUTPUT: Always organize the answer with clear section labels and bullet points (•) and line breaks (\\n), e.g. Shipment Summary, Route & ETA, Carrier / Fleet, Exceptions, Recovery Status.\n"
+            f"- STRUCTURED OUTPUT: Always organize the answer with clear section labels and bullet points (•) and line breaks (\\n). For a specific shipment, include Shipment Summary, Route & ETA, Carrier / Fleet, Exceptions, and Recovery Status. For portfolio-wide summaries (when no single shipment is selected and Route/Carrier are not listed), omit empty 'Route & ETA' and 'Carrier / Fleet' sections and summarize counts, Exceptions, and Recovery Status concisely without repeating duplicate lines.\n"
             f"- Use the Recent Conversation History to understand follow-up questions.\n"
             f"- Respond ONLY in JSON with keys: 'reply' (a SINGLE structured string with \\n line breaks), "
             f"'suggested_response' (ready-to-send customer message string in {sanitize_untrusted_text(payload.tone, 32)} tone, or null if mode is chat)."
@@ -1792,6 +1799,17 @@ class AIService:
                     reply_text = "\n".join(f"{k}: {v}" for k, v in raw_reply.items())
                 else:
                     reply_text = str(raw_reply)
+                # Unwrap if the LLM double-encoded JSON inside "reply"
+                for _ in range(2):
+                    stripped = reply_text.strip()
+                    if stripped.startswith("{") and '"reply"' in stripped:
+                        nested = self._extract_json_from_llm(stripped)
+                        if isinstance(nested, dict) and nested.get("reply"):
+                            reply_text = str(nested.get("reply"))
+                            continue
+                    break
+                if payload.mode == "chat":
+                    reply_text = re.sub(r"\n*Suggested Response:\s*[\s\S]*$", "", reply_text, flags=re.IGNORECASE).strip()
                 final_reply = self._strip_hallucinated_urls(
                     _redact_config_leaks(self._sanitize_llm_output(reply_text)) or ""
                 )
@@ -1843,9 +1861,13 @@ class AIService:
                     f"Updated ETA: {shipment.estimated_delivery.strftime('%Y-%m-%d %H:%M UTC') if shipment.estimated_delivery else 'Pending carrier confirmation'}."
                 )
             else:
-                exc_line = f"Latest Exception: {exceptions[0].title} ({exceptions[0].status})" if exceptions else "Active Exceptions: None recorded."
-                rec_line = f"\nLatest Recovery Update: {recoveries[0].plan_type} ({recoveries[0].status})" if recoveries else ""
-                final_reply = f"{shipment_summary}\n\n{exc_line}{rec_line}"
+                exc_block = "\n".join(f"• {line[2:]}" for line in exc_lines[:8]) if exc_lines else "• None recorded."
+                rec_block = "\n".join(f"• {line[2:]}" for line in rec_lines[:8]) if rec_lines else "• None recorded."
+                final_reply = (
+                    f"{shipment_summary}\n\n"
+                    f"Exceptions:\n{exc_block}\n\n"
+                    f"Recovery Updates:\n{rec_block}"
+                )
                 final_suggested = (
                     "Hello,\n\nThank you for contacting TransitIQ Customer Care. "
                     + (f"Regarding {payload.shipment_ref}, no matching shipment record was found in the database—please verify the tracking or order number." if payload.shipment_ref else "We are monitoring all active consignments and will notify you immediately of any schedule updates.")

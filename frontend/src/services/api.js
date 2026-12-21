@@ -1239,12 +1239,31 @@ class ApiService {
     });
   }
 
-  async simulateWebhook(simulationType = 'sensor_telemetry', trackingNumber = null) {
-    const q = new URLSearchParams({
+  async simulateWebhook(simulationType = 'sensor_telemetry', trackingNumber = null, extra = {}) {
+    const params = {
       simulation_type: simulationType,
       ...(trackingNumber ? { tracking_number: trackingNumber } : {}),
-    }).toString();
+    };
+    if (extra && extra.temperature !== undefined && extra.temperature !== '') params.temperature = extra.temperature;
+    if (extra && extra.latitude !== undefined && extra.latitude !== '') params.latitude = extra.latitude;
+    if (extra && extra.longitude !== undefined && extra.longitude !== '') params.longitude = extra.longitude;
+    const q = new URLSearchParams(params).toString();
     return this.request(`/webhooks/simulate?${q}`, { method: 'POST' });
+  }
+
+  async sendWebhookPayload(endpointPath = '/webhooks/telemetry', payload = {}) {
+    return this.request(endpointPath, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getMockWebhookSink() {
+    return this.request('/mock/webhook-sink');
+  }
+
+  async clearMockWebhookSink() {
+    return this.request('/mock/webhook-sink', { method: 'DELETE' });
   }
 
   async getWebhookHistory(limit = 20) {

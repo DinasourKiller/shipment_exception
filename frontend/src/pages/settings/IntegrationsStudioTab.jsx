@@ -80,6 +80,18 @@ export default function IntegrationsStudioTab() {
   const [discoveredKeys, setDiscoveredKeys] = useState([]);
   const [transformPreview, setTransformPreview] = useState(null);
 
+  // Live Webhook & IoT Telemetry Simulator state
+  const [simShipments, setSimShipments] = useState([]);
+  const [simTracking, setSimTracking] = useState('');
+  const [simType, setSimType] = useState('telemetry');
+  const [simLat, setSimLat] = useState('17.7307');
+  const [simLng, setSimLng] = useState('83.3044');
+  const [simTemp, setSimTemp] = useState('19.5');
+  const [simCustomJson, setSimCustomJson] = useState('{\n  "tracking_number": "TRK-2026-7302",\n  "latitude": 17.7307,\n  "longitude": 83.3044,\n  "temperature": -12.4,\n  "speed_kmh": 68.0,\n  "event_code": "TEMPERATURE_BREACH",\n  "notes": "Simulated IoT sensor alert"\n}');
+  const [simRunning, setSimRunning] = useState(false);
+  const [simResult, setSimResult] = useState(null);
+  const [sinkItems, setSinkItems] = useState([]);
+
   useEffect(() => {
     loadAll();
   }, []);
@@ -87,15 +99,78 @@ export default function IntegrationsStudioTab() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [cRes, pRes] = await Promise.all([api.getIntegrations(), api.getIntegrationPresets()]);
-      if (cRes.ok && cRes.data) setConnectors(cRes.data.data || []);
-      if (pRes.ok && pRes.data) setPresets(pRes.data.data || []);
+      const [cRes, pRes, sRes, sinkRes] = await Promise.allSettled([
+        api.getIntegrations(),
+        api.getIntegrationPresets(),
+        api.getShipments({ limit: 50 }),
+        api.getMockWebhookSink(),
+      ]);
+      if (cRes.status === 'fulfilled' && cRes.value?.ok && cRes.value?.data) {
+        setConnectors(cRes.value.data.data || []);
+      }
+      if (pRes.status === 'fulfilled' && pRes.value?.ok && pRes.value?.data) {
+        setPresets(pRes.value.data.data || []);
+      }
+      if (sRes.status === 'fulfilled' && sRes.value?.ok && sRes.value?.data?.data) {
+        const items = sRes.value.data.data.items || sRes.value.data.data || [];
+        if (Array.isArray(items)) {
+          setSimShipments(items);
+          if (items.length > 0) {
+            setSimTracking((prev) => prev || items[0].tracking_number || items[0].external_reference || '');
+          }
+        }
+      }
+      if (sinkRes.status === 'fulfilled' && sinkRes.value?.ok && Array.isArray(sinkRes.value?.data?.items)) {
+        setSinkItems(sinkRes.value.data.items);
+      }
     } catch (e) {
       showToast('Failed to load integration connectors.', 'error');
     } finally {
       setLoading(false);
     }
   }
+
+  const handleRunSimulation = async () => {
+    setSimRunning(true);
+    setSimResult(null);
+    try {
+      let res;
+      if (simType === 'custom_json') {
+        let parsed;
+        try {
+          parsed = JSON.parse(simCustomJson);
+        } catch {
+          showToast('Invalid JSON payload in simulator.', 'error');
+          setSimRunning(false);
+          return;
+        }
+        res = await api.sendWebhookPayload('/webhooks/ingest', {
+          source: parsed.mendixId ? 'mendix' : 'iot_telemetry',
+          payload: parsed,
+        });
+      } else {
+        const extra = {};
+        if (simLat !== '') extra.latitude = Number(simLat);
+        if (simLng !== '') extra.longitude = Number(simLng);
+        if (simTemp !== '') extra.temperature = Number(simTemp);
+        res = await api.simulateWebhook(simType, simTracking || null, extra);
+      }
+      if (res?.ok) {
+        setSimResult(res.data?.data || res.data);
+        showToast(res.data?.message || 'Simulated webhook processed successfully!', 'success');
+        const sinkRes = await api.getMockWebhookSink();
+        if (sinkRes?.ok && Array.isArray(sinkRes.data?.items)) {
+          setSinkItems(sinkRes.data.items);
+        }
+      } else {
+        showToast(res?.data?.error?.message || res?.data?.detail || res?.error || 'Simulation failed.', 'error');
+      }
+    } catch {
+      showToast('Network error executing webhook simulation.', 'error');
+    } finally {
+      setSimRunning(false);
+    }
+  };
 
   const openWizardWithPreset = (preset) => {
     const isTelemetry = preset.connector_type === 'IOT_TELEMETRY';
@@ -106,7 +181,7 @@ export default function IntegrationsStudioTab() {
       description: `${preset.name} dynamic connector`,
       connector_type: preset.connector_type,
       provider_preset: preset.preset,
-      base_url: preset.preset === 'MENDIX' ? 'http://127.0.0.1:8000/api/v1/mock/mendix' : '',
+      base_url: preset.preset === 'MENDIX' ? 'http://127.0.0.1:8000/api/v1/mock/mendix' : isTelemetry ? 'http://127.0.0.1:8000/api/v1/mock/iot' : '',
       auth_type: preset.auth_type,
       auth_header_name: preset.auth_header_name || 'X-API-Key',
       api_key_or_secret: '',
@@ -383,6 +458,156 @@ export default function IntegrationsStudioTab() {
           ))}
         </div>
       )}
+
+      {/* Live Webhook & IoT Telemetry Simulator (Local Testing Studio) */}
+      <div className="panel" style={{ background: '#FFFFFF', padding: '18px 22px', borderRadius: 12, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, borderBottom: '1px solid #F1F5F9', paddingBottom: 10 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Send size={15} color="#2563EB" />
+              <span>Live Webhook &amp; IoT Telemetry Simulator</span>
+            </h3>
+            <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748B' }}>
+              Test Shipment Webhooks and IoT GPS/Thermal pings against your live PostgreSQL shipments without external devices.
+            </p>
+          </div>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#1D4ED8', background: '#EFF6FF', border: '1px solid #BFDBFE', padding: '3px 9px', borderRadius: 9999 }}>
+            Local Sandbox Ready
+          </span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, alignItems: 'end' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Target Shipment</label>
+            <select
+              value={simTracking}
+              onChange={(e) => setSimTracking(e.target.value)}
+              style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }}
+            >
+              <option value="">Auto / Generate New Reference</option>
+              {simShipments.map((s) => {
+                const trk = s.tracking_number || s.external_reference;
+                return (
+                  <option key={s.id} value={trk}>
+                    {trk} ({s.origin_city || '?'} &rarr; {s.destination_city || '?'})
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Simulation Event</label>
+            <select
+              value={simType}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSimType(v);
+                if (v === 'thermal_breach') setSimTemp('-12.4');
+                else if (v === 'telemetry') setSimTemp('19.5');
+              }}
+              style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }}
+            >
+              <option value="telemetry">IoT GPS Telemetry Ping</option>
+              <option value="thermal_breach">IoT Thermal Breach (-12.4°C)</option>
+              <option value="carrier_scan">Carrier Hub Status Scan</option>
+              <option value="mendix_shipment">Mendix ERP Shipment Webhook</option>
+              <option value="custom_json">Custom JSON Payload (/webhooks/ingest)</option>
+            </select>
+          </div>
+
+          {simType !== 'custom_json' && simType !== 'mendix_shipment' && (
+            <>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Latitude / Longitude</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <input value={simLat} onChange={(e) => setSimLat(e.target.value)} placeholder="Lat" style={{ height: 36, padding: '0 8px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }} />
+                  <input value={simLng} onChange={(e) => setSimLng(e.target.value)} placeholder="Lng" style={{ height: 36, padding: '0 8px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }} />
+                </div>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Temperature (°C)</label>
+                <input value={simTemp} onChange={(e) => setSimTemp(e.target.value)} placeholder="e.g. 19.5" style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }} />
+              </div>
+            </>
+          )}
+
+          <div>
+            <button
+              type="button"
+              disabled={simRunning}
+              onClick={handleRunSimulation}
+              style={{ width: '100%', height: 36, padding: '0 14px', borderRadius: 8, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: simRunning ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <Play size={13} />
+              <span>{simRunning ? 'Simulating...' : 'Fire Webhook / IoT Ping'}</span>
+            </button>
+          </div>
+        </div>
+
+        {simType === 'custom_json' && (
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Custom Webhook JSON Payload</label>
+            <textarea
+              rows={5}
+              value={simCustomJson}
+              onChange={(e) => setSimCustomJson(e.target.value)}
+              style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #CBD5E1', fontFamily: 'monospace', fontSize: 11.5, boxSizing: 'border-box' }}
+            />
+          </div>
+        )}
+
+        {simResult && (
+          <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 8, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#166534', marginBottom: 4 }}>
+              Ingestion Result ({simResult.source_detected || 'webhook'} &rarr; {simResult.event_type || 'processed'})
+            </div>
+            <pre style={{ margin: 0, fontSize: 11, color: '#1E293B', overflowX: 'auto' }}>{JSON.stringify(simResult, null, 2)}</pre>
+          </div>
+        )}
+
+        {/* Outbound Webhook Sink Monitor */}
+        <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>
+              Outbound Webhook Sink ({sinkItems.length} captured) — Endpoint: <code style={{ fontSize: 11 }}>http://127.0.0.1:8000/api/v1/mock/webhook-sink</code>
+            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                onClick={async () => {
+                  const r = await api.getMockWebhookSink();
+                  if (r?.ok && Array.isArray(r.data?.items)) setSinkItems(r.data.items);
+                }}
+                style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+              >
+                Refresh Sink
+              </button>
+              {sinkItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await api.clearMockWebhookSink();
+                    setSinkItems([]);
+                  }}
+                  style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+          {sinkItems.length === 0 ? (
+            <div style={{ fontSize: 11.5, color: '#64748B' }}>
+              Point any connector&apos;s Outbound URL to <code>http://127.0.0.1:8000/api/v1/mock/webhook-sink</code> to inspect outbound exception webhooks locally.
+            </div>
+          ) : (
+            <pre style={{ margin: 0, fontSize: 11, maxHeight: 160, overflowY: 'auto', color: '#334155' }}>
+              {JSON.stringify(sinkItems.slice(0, 5), null, 2)}
+            </pre>
+          )}
+        </div>
+      </div>
 
       {/* 3-Step Guided Wizard Modal */}
       {wizardOpen && (

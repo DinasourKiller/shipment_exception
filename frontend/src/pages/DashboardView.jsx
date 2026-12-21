@@ -145,7 +145,7 @@ export default function DashboardView({ onNavigate }) {
         const totalLoads = h.inbound + h.outbound;
         const pct = Math.min(100, Math.round((totalLoads / shipments.length) * 100));
         const name = `${h.city} Facility`;
-        const color = pct > 80 ? '#EA341F' : pct >= 50 ? '#0F172A' : '#10B981';
+        const color = pct > 80 ? '#EA341F' : pct >= 50 ? '#F59E0B' : '#10B981';
         return {
           ...h,
           name,
@@ -375,17 +375,17 @@ export default function DashboardView({ onNavigate }) {
               ) : (
                 hubAggregation.slice(0, 5).map((hub) => (
                   <div key={hub.city}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: 'var(--color-midnight, #334155)', marginBottom: 4 }}>
                       <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '240px' }} title={hub.name}>
                         {hub.name}
                       </span>
                       <span style={{ color: hub.color, fontWeight: 700 }}>{hub.pct}%</span>
                     </div>
-                    <div style={{ height: 8, background: '#E2E8F0', borderRadius: 4, overflow: 'hidden' }}>
+                    <div style={{ height: 8, background: 'var(--color-border, #E2E8F0)', borderRadius: 4, overflow: 'hidden' }}>
                       <div style={{ width: `${hub.pct}%`, height: '100%', background: hub.color, borderRadius: 4, transition: 'width 0.4s ease' }} />
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
-                      <span>Active loads: <strong style={{ color: '#0F172A' }}>{hub.totalLoads}</strong> ({hub.inbound} inbound, {hub.outbound} outbound)</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--color-muted-sage, #64748B)', marginTop: 3 }}>
+                      <span>Active loads: <strong style={{ color: 'var(--color-midnight, #0F172A)' }}>{hub.totalLoads}</strong> ({hub.inbound} inbound, {hub.outbound} outbound)</span>
                       <span style={{ color: hub.color, fontWeight: 600 }}>
                         {hub.pct > 80 ? 'Heavy Load' : hub.pct >= 50 ? 'Moderate' : 'Optimal'}
                       </span>
@@ -396,9 +396,9 @@ export default function DashboardView({ onNavigate }) {
             </div>
           </div>
 
-          <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #F1F5F9' }}>
+          <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--color-border-subtle, #F1F5F9)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-muted-sage, #64748B)', textTransform: 'uppercase' }}>
                 Active Blockers &amp; Dwell Violations
               </span>
               <span

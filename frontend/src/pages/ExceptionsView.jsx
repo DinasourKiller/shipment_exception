@@ -765,10 +765,10 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 12,
-                    background: '#FAFAFC',
+                    background: 'var(--color-bg-page, #FAFAFC)',
                     padding: '12px 14px',
                     borderRadius: 8,
-                    border: '1px solid #F1F5F9',
+                    border: '1px solid var(--color-border-subtle, #F1F5F9)',
                     marginBottom: 14,
                     fontSize: 12,
                   }}
@@ -776,34 +776,34 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                     {/* Column A: Carrier & Corridor */}
                     <div style={{ minWidth: 0 }}>
-                      <span style={{ color: '#64748B', display: 'block', fontSize: 10.5, marginBottom: 2, textTransform: 'uppercase', fontWeight: 700 }}>
+                      <span style={{ color: 'var(--color-muted-sage, #64748B)', display: 'block', fontSize: 10.5, marginBottom: 2, textTransform: 'uppercase', fontWeight: 700 }}>
                         Partner Carrier &amp; Fleet
                       </span>
-                      <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                      <div style={{ fontWeight: 700, color: 'var(--color-midnight, #0F172A)' }}>
                         {carrierName}
                       </div>
-                      <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                      <div style={{ fontSize: 11, color: 'var(--color-muted-sage, #64748B)', marginTop: 2 }}>
                         Corridor: {exc.shipment?.origin_city && exc.shipment?.destination_city ? `${exc.shipment.origin_city} → ${exc.shipment.destination_city}` : 'Pending Corridor'}
                       </div>
                     </div>
 
                     {/* Column B: Timestamp & Detection */}
                     <div style={{ minWidth: 0 }}>
-                      <span style={{ color: '#64748B', display: 'block', fontSize: 10.5, marginBottom: 2, textTransform: 'uppercase', fontWeight: 700 }}>
+                      <span style={{ color: 'var(--color-muted-sage, #64748B)', display: 'block', fontSize: 10.5, marginBottom: 2, textTransform: 'uppercase', fontWeight: 700 }}>
                         Reported Timestamp
                       </span>
-                      <div style={{ fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Calendar size={13} color="#64748B" />
+                      <div style={{ fontWeight: 700, color: 'var(--color-midnight, #0F172A)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <Calendar size={13} color="var(--color-muted-sage, #64748B)" />
                         <span>{createdFormatted}</span>
                       </div>
-                      <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                      <div style={{ fontSize: 11, color: 'var(--color-muted-sage, #64748B)', marginTop: 2 }}>
                         Automated Webhook Telematics
                       </div>
                     </div>
                   </div>
 
                   {/* Full-width Real-Time SLA Countdown & Progress */}
-                  <div style={{ paddingTop: 10, borderTop: '1px solid #E2E8F0' }}>
+                  <div style={{ paddingTop: 10, borderTop: '1px solid var(--color-border, #E2E8F0)' }}>
                     <SLACountdownTimer
                       deadline={exc.sla_breach_at}
                       createdAt={exc.created_at}
@@ -812,7 +812,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                       isBreached={exc.is_sla_breached}
                       resolvedAt={exc.resolved_at}
                     />
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 10.5, color: '#64748B', marginTop: 5 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 10.5, color: 'var(--color-muted-sage, #64748B)', marginTop: 5 }}>
                       <span>Detection</span>
                       <span>
                         {exc.sla_breach_at
@@ -846,7 +846,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                         </span>
                       )}
                       {exc.estimated_resolve_at && (
-                        <span style={{ fontSize: 10.5, color: '#475569' }}>
+                        <span style={{ fontSize: 10.5, color: 'var(--color-charcoal, #475569)' }}>
                           Est. Resolve: {new Date(exc.estimated_resolve_at).toLocaleString()}
                         </span>
                       )}
@@ -862,7 +862,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     paddingTop: 10,
-                    borderTop: '1px solid #F1F5F9',
+                    borderTop: '1px solid var(--color-border-subtle, #F1F5F9)',
                     flexWrap: 'wrap',
                     gap: 10,
                   }}
@@ -1696,35 +1696,113 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
         isOpen={!!historyExc}
         onClose={() => setHistoryExc(null)}
         title={`Exception Activity History — ${historyExc?.title || ''}`}
-        maxWidth={600}
+        maxWidth={680}
       >
         {historyExc && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {historyExc.recommended_action && (
-              <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, padding: 10, fontSize: 12, color: '#1E3A8A' }}>
-                <strong>Recommended Action:</strong> {historyExc.recommended_action}
-              </div>
-            )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
-              {(historyExc.audit_logs || []).length === 0 ? (
-                <div style={{ fontSize: 12, color: '#94A3B8' }}>No audit entries recorded yet.</div>
-              ) : (
-                (historyExc.audit_logs || []).map((lg, idx) => (
-                  <div key={lg.id || idx} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '8px 12px', fontSize: 12 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <span>
-                        <strong>{lg.action}</strong>
-                        {lg.actor_name && <span style={{ color: '#475569' }}> by {lg.actor_name} ({lg.actor_role || 'User'})</span>}
-                      </span>
-                      <span style={{ color: '#64748B', fontSize: 11 }}>{lg.created_at ? new Date(lg.created_at).toLocaleString() : ''}</span>
-                    </div>
-                    {lg.comment && <div style={{ color: '#334155' }}>{lg.comment}</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {historyExc.recommended_action && (() => {
+              const raw = String(historyExc.recommended_action);
+              const tokens = raw
+                .replace(/\s+(Recommended Solution:|Current Route:|Alternative Routes:|Alternative Option\s*\([^)]*\):|Carrier Dispatch Notes:|Selected Route:)/g, '\n$1')
+                .split('\n')
+                .map((s) => s.trim())
+                .filter(Boolean);
+
+              return (
+                <div style={{ background: '#F8FAFC', border: '1px solid #CBD5E1', borderLeft: '4px solid #2563EB', borderRadius: 10, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 220, overflowY: 'auto' }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#1E40AF' }}>
+                    Recommended Action &amp; Dispatch Summary
                   </div>
-                ))
-              )}
+                  {tokens.map((line, i) => {
+                    const isSelected = line.startsWith('Selected Route:');
+                    const isCurrent = line.startsWith('Current Route:');
+                    const isAltRoutes = line.startsWith('Alternative Routes:');
+                    const isAltOpt = line.startsWith('Alternative Option');
+                    const isNotes = line.startsWith('Carrier Dispatch Notes:');
+                    const isSolution = line.startsWith('Recommended Solution:');
+
+                    if (isSelected) {
+                      return (
+                        <div key={i} style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: 6, padding: '6px 10px', fontSize: 12, color: '#065F46' }}>
+                          <strong>Selected Route:</strong> {line.replace(/^Selected Route:\s*/, '')}
+                        </div>
+                      );
+                    }
+                    if (isCurrent) {
+                      return (
+                        <div key={i} style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 6, padding: '6px 10px', fontSize: 12, color: '#991B1B' }}>
+                          <strong>Current Route:</strong> {line.replace(/^Current Route:\s*/, '')}
+                        </div>
+                      );
+                    }
+                    if (isAltRoutes) {
+                      const items = line.replace(/^Alternative Routes:\s*/, '').split(/\s+(?=\d+\.\s+)/).filter(Boolean);
+                      return (
+                        <div key={i} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '8px 10px', fontSize: 11.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <strong style={{ color: '#0F172A' }}>Alternative Routes:</strong>
+                          {items.map((rt, rIdx) => (
+                            <div key={rIdx} style={{ paddingLeft: 8, borderLeft: '2px solid #CBD5E1' }}>{rt}</div>
+                          ))}
+                        </div>
+                      );
+                    }
+                    if (isAltOpt || isNotes || isSolution) {
+                      const idx = line.indexOf(':');
+                      const lbl = idx > 0 ? line.slice(0, idx + 1) : '';
+                      const val = idx > 0 ? line.slice(idx + 1).trim() : line;
+                      return (
+                        <div key={i} style={{ fontSize: 12, color: '#334155', lineHeight: 1.5 }}>
+                          {lbl && <strong style={{ color: '#0F172A' }}>{lbl} </strong>}
+                          <span>{val}</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={i} style={{ fontSize: 12, color: '#334155', lineHeight: 1.5 }}>
+                        {line}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748B' }}>
+                Audit Timeline ({(historyExc.audit_logs || []).length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 300, overflowY: 'auto', paddingRight: 4 }}>
+                {(historyExc.audit_logs || []).length === 0 ? (
+                  <div style={{ fontSize: 12, color: '#94A3B8', padding: '16px 0', textAlign: 'center' }}>No audit entries recorded yet.</div>
+                ) : (
+                  (historyExc.audit_logs || []).map((lg, idx) => {
+                    const act = String(lg.action || '').toUpperCase();
+                    const borderAccent = act.includes('ACCEPT') || act.includes('RESOLV') || act.includes('EARLY')
+                      ? '#10B981'
+                      : act.includes('BREACH') || act.includes('FAIL') || act.includes('REJECT')
+                        ? '#EF4444'
+                        : '#3B82F6';
+                    return (
+                      <div key={lg.id || idx} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderLeft: `3px solid ${borderAccent}`, borderRadius: 8, padding: '10px 12px', fontSize: 12 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+                          <span>
+                            <strong style={{ color: '#0F172A' }}>{(lg.action || '').replace(/_/g, ' ')}</strong>
+                            {lg.actor_name && <span style={{ color: '#64748B' }}> &bull; {lg.actor_name} ({lg.actor_role || 'User'})</span>}
+                          </span>
+                          <span style={{ color: '#64748B', fontSize: 11, whiteSpace: 'nowrap' }}>
+                            {lg.created_at ? new Date(lg.created_at).toLocaleString() : ''}
+                          </span>
+                        </div>
+                        {lg.comment && <div style={{ color: '#475569', lineHeight: 1.45 }}>{lg.comment}</div>}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" onClick={() => setHistoryExc(null)} style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Close</button>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 6, borderTop: '1px solid #F1F5F9' }}>
+              <button type="button" onClick={() => setHistoryExc(null)} style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Close</button>
             </div>
           </div>
         )}

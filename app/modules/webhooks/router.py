@@ -5,7 +5,7 @@ from Mendix, IoT telematics devices, Carrier EDI, and custom ERP systems.
 """
 
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -210,15 +210,20 @@ async def get_webhook_history(
 )
 async def simulate_webhook(
     simulation_type: str = Query("telemetry", description="telemetry, thermal_breach, mendix_shipment, carrier_scan"),
+    tracking_number: Optional[str] = Query(None, description="Optional existing shipment tracking number to target"),
+    temperature: Optional[float] = Query(None, description="Optional temperature Celsius override"),
+    latitude: Optional[float] = Query(None, description="Optional GPS latitude override"),
+    longitude: Optional[float] = Query(None, description="Optional GPS longitude override"),
     service: WebhookService = Depends(get_webhook_service),
 ) -> ApiResponse[WebhookConversionResult]:
     """Helper for testing: synthesizes realistic incoming external payload and converts it live."""
+    trk = (tracking_number or "").strip()
     if simulation_type == "thermal_breach":
         payload = {
-            "tracking_number": "BRG-2843",
-            "temperature": -12.4,
-            "latitude": 38.8951,
-            "longitude": -77.0364,
+            "tracking_number": trk or "BRG-2843",
+            "temperature": temperature if temperature is not None else -12.4,
+            "latitude": latitude if latitude is not None else 38.8951,
+            "longitude": longitude if longitude is not None else -77.0364,
             "speed_kmh": 72.5,
             "event_code": "TEMPERATURE_BREACH",
             "notes": "Cryogenic container primary sensor exceeded -20.0C limit",
@@ -226,38 +231,39 @@ async def simulate_webhook(
         source = "iot_telemetry"
     elif simulation_type == "carrier_scan":
         payload = {
-            "tracking_number": "BRG-1092",
-            "status": "OUT_FOR_DELIVERY",
-            "location_name": "Chicago, IL Freight Depot",
-            "latitude": 41.8781,
-            "longitude": -87.6298,
-            "event_code": "OUT_FOR_DELIVERY",
-            "notes": "Loaded on final mile distribution vehicle",
+            "tracking_number": trk or "BRG-1092",
+            "status": "IN_TRANSIT",
+            "location_name": "Hyderabad Regional Hub",
+            "latitude": latitude if latitude is not None else 17.3850,
+            "longitude": longitude if longitude is not None else 78.4867,
+            "event_code": "HUB_SCAN",
+            "notes": "Scanned at transit hub via simulated carrier EDI",
         }
         source = "carrier_status"
     elif simulation_type == "mendix_shipment":
+        suffix = int(datetime.now().timestamp()) % 10000
         payload = {
-            "mendixId": f"MDX-SHP-{int(datetime.now().timestamp()) % 10000}",
-            "orderNumber": f"ORD-2026-{int(datetime.now().timestamp()) % 10000}",
-            "trackingNumber": f"BRG-{int(datetime.now().timestamp()) % 10000}",
+            "mendixId": f"MDX-SHP-{suffix}",
+            "orderNumber": f"ORD-2026-{suffix}",
+            "trackingNumber": trk or f"BRG-{suffix}",
             "statusCode": "IN_TRANSIT",
             "transportType": "ROAD",
-            "carrier": {"code": "SWIFT", "name": "Swift Logistics Express"},
-            "origin_city": "Memphis, TN",
-            "destination_city": "Chicago, IL",
+            "carrier": {"code": "BD-001", "name": "Blue Dart"},
+            "origin_city": "Vizag",
+            "destination_city": "Hyderabad",
             "total_weight_kg": 1420.0,
             "total_packages": 18,
         }
         source = "mendix"
     else:
         payload = {
-            "tracking_number": "BRG-4401",
-            "latitude": 32.7767,
-            "longitude": -96.7970,
-            "temperature": 19.5,
+            "tracking_number": trk or "BRG-4401",
+            "latitude": latitude if latitude is not None else 17.7307,
+            "longitude": longitude if longitude is not None else 83.3044,
+            "temperature": temperature if temperature is not None else 19.5,
             "speed_kmh": 68.0,
             "event_code": "GPS_PING",
-            "notes": "Standard telemetry breadcrumb on I-35 corridor",
+            "notes": "Simulated IoT telemetry breadcrumb",
         }
         source = "iot_telemetry"
 

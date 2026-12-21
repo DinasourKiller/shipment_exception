@@ -153,13 +153,23 @@ html[data-theme="midnight"] textarea {
 
 html[data-theme="dark"] .panel,
 html[data-theme="midnight"] .panel,
+html[data-theme="dark"] .kpi-card,
+html[data-theme="midnight"] .kpi-card,
+html[data-theme="dark"] .stat-card,
+html[data-theme="midnight"] .stat-card,
 html[data-theme="dark"] .card,
 html[data-theme="midnight"] .card,
 html[data-theme="dark"] .modal-dialog,
 html[data-theme="midnight"] .modal-dialog {
   background-color: var(--color-white) !important;
+  background: var(--color-white) !important;
   border-color: var(--color-border) !important;
   color: var(--color-midnight) !important;
+}
+
+html[data-theme="dark"] .kpi-card .kpi-icon-wrap {
+  background: rgba(59, 130, 246, 0.14) !important;
+  color: #60A5FA !important;
 }
 
 html[data-theme="dark"] .table,

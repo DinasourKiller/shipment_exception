@@ -155,7 +155,7 @@ export default function Header({ currentView, onNavigate }) {
       case 'operational_rules_config':
         return 'Operational Rules & Thresholds';
       case 'ai_config':
-        return 'Predictive AI Architecture & Human Review Gates';
+        return 'Predictive AI Architecture';
       case 'database_config':
         return 'Encrypted PostgreSQL Database Configuration';
       case 'audit':
@@ -262,12 +262,12 @@ export default function Header({ currentView, onNavigate }) {
   return (
     <header className="app-topbar">
       {/* Topbar Left: Page Title */}
-      <div className="topbar-left" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <h1 className="topbar-page-title">{getPageTitle()}</h1>
+      <div className="topbar-left" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 auto', overflow: 'hidden' }}>
+        <h1 className="topbar-page-title" style={{ margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{getPageTitle()}</h1>
       </div>
 
       {/* Topbar Right: Actions, Search, Live Pill, Theme */}
-      <div className="topbar-right">
+      <div className="topbar-right" style={{ flexShrink: 0 }}>
         {/* Command Search Bar */}
         <div className="global-search-container" ref={searchContainerRef}>
           <div className="global-search-bar" onClick={() => searchInputRef.current?.focus()}>
@@ -381,6 +381,8 @@ export default function Header({ currentView, onNavigate }) {
             fontSize: '11px',
             fontWeight: 700,
             color: '#166534',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
           title="FastAPI Backend Live on port 8000"
         >
@@ -409,6 +411,8 @@ export default function Header({ currentView, onNavigate }) {
             fontSize: '11px',
             fontWeight: 700,
             color: wsStatus === 'connected' ? '#1D4ED8' : '#B45309',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
           title="WebSocket Real-Time Telemetry Stream"
         >

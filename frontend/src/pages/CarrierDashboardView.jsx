@@ -196,18 +196,45 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button
             onClick={() => onNavigate('carrier_disruptions')}
-            style={{ padding: '8px 14px', borderRadius: 6, background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 6,
+              background: '#FEF2F2',
+              color: '#DC2626',
+              border: '1px solid #FECACA',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
           >
-            + Report Disruption
+            <AlertTriangle size={14} strokeWidth={2.2} />
+            <span>Report Disruption</span>
           </button>
           <button
             onClick={() => onNavigate('carrier_delivery')}
-            style={{ padding: '8px 16px', borderRadius: 6, background: '#0F172A', color: '#FFFFFF', border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            style={{
+              padding: '8px 16px',
+              borderRadius: 6,
+              background: '#0F172A',
+              color: '#FFFFFF',
+              border: 'none',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
           >
-            Delivery Confirmation (e-POD) &rarr;
+            <CheckCircle2 size={14} strokeWidth={2.2} />
+            <span>Delivery Confirmation (e-POD)</span>
+            <ArrowRight size={14} strokeWidth={2.2} />
           </button>
         </div>
       </div>

@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 
 from app.config import Settings
-from app.integrations.mendix.sandbox import sandbox_router
+from app.integrations.mendix.sandbox import iot_sandbox_router, sandbox_router
 from app.modules.ai.router import router as ai_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.audit.router import router as audit_router
@@ -68,3 +68,4 @@ def register_api_routers(app: FastAPI, settings: Settings) -> None:
 
     if not settings.is_production:
         app.include_router(sandbox_router, prefix=v1)
+        app.include_router(iot_sandbox_router, prefix=v1)

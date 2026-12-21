@@ -188,7 +188,10 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
 
     fetchCounts();
 
-    // Listen to real-time alerts to keep badge count in sync
+    // Listen to real-time alerts & CS queue updates to keep badge count in sync
+    const handleCsQueueUpdated = () => fetchCounts();
+    window.addEventListener('cs-queue-updated', handleCsQueueUpdated);
+
     const unsubscribeWs = api.connectWebSocket((wsEvent) => {
       if (wsEvent?.type === 'ALERT' || wsEvent?.type === 'EXCEPTION_STATUS' || wsEvent?.type === 'WEBHOOK_EVENT' || wsEvent?.type === 'POLL_SYNC') {
         fetchCounts();
@@ -197,6 +200,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
 
     return () => {
       isMounted = false;
+      window.removeEventListener('cs-queue-updated', handleCsQueueUpdated);
       if (unsubscribeWs && typeof unsubscribeWs === 'function') {
         unsubscribeWs();
       }
