@@ -1,0 +1,93 @@
+[
+  {
+    "id": "TC-MD-01",
+    "phase": "Phase 3",
+    "desc": "Create user & reject duplicate email",
+    "status": "PASS",
+    "detail": "create=201, dup=409"
+  },
+  {
+    "id": "TC-MD-02",
+    "phase": "Phase 3",
+    "desc": "Create Fleet Vehicle & Driver resources",
+    "status": "FAIL",
+    "detail": "veh=201, drv=422"
+  },
+  {
+    "id": "TC-MD-03",
+    "phase": "Phase 3",
+    "desc": "Exchange rate upsert, negative rejection & decimal conversion",
+    "status": "PASS",
+    "detail": "ok=200, neg=422, conv=200 (80.00)"
+  },
+  {
+    "id": "TC-MD-04",
+    "phase": "Phase 3",
+    "desc": "SLA rule RAG DRAFT gate, approval & negative SLA rejection",
+    "status": "FAIL",
+    "detail": "draft=APPROVED, approve=200, neg=422"
+  },
+  {
+    "id": "TC-MD-05",
+    "phase": "Phase 3",
+    "desc": "Read AI config, Integrations & Operational Rules",
+    "status": "PASS",
+    "detail": "ai=200, int=200, rules=200"
+  },
+  {
+    "id": "TC-SHP-01",
+    "phase": "Phase 4",
+    "desc": "Create shipment & reject invalid payload",
+    "status": "PASS",
+    "detail": "create=201, bad=422"
+  },
+  {
+    "id": "TC-SHP-02",
+    "phase": "Phase 4",
+    "desc": "Prohibited transition CREATED -> DELIVERED blocked",
+    "status": "PASS",
+    "detail": "status=400"
+  },
+  {
+    "id": "TC-SHP-03",
+    "phase": "Phase 4",
+    "desc": "Carrier assign -> reject (reason required) -> reassign -> accept",
+    "status": "FAIL",
+    "detail": "asg1=422, rej_no=400, rej_ok=200, asg2=422, acc=200"
+  },
+  {
+    "id": "TC-SHP-04",
+    "phase": "Phase 4",
+    "desc": "Warehouse prep -> Confirm pickup -> Start transit",
+    "status": "PASS",
+    "detail": "wh=200, pickup=200, transit=200"
+  },
+  {
+    "id": "TC-EXC-01",
+    "phase": "Phase 5",
+    "desc": "Exception creation, deduplication & multi-exception",
+    "status": "FAIL",
+    "detail": "exc1=201, dup=201, exc2=201"
+  },
+  {
+    "id": "TC-EXC-02",
+    "phase": "Phase 4/5",
+    "desc": "Shipment closure blocked by open exceptions",
+    "status": "PASS",
+    "detail": "close_status=400"
+  },
+  {
+    "id": "TC-EXC-03",
+    "phase": "Phase 5",
+    "desc": "Carrier-only resolution & multi-exception isolation",
+    "status": "PASS",
+    "detail": "analyst_resolve=403, ack=200, carrier_resolve=200, exc2_status=OPEN"
+  },
+  {
+    "id": "TC-EXC-04",
+    "phase": "Phase 5",
+    "desc": "Exception verify -> close -> reopen lifecycle",
+    "status": "FAIL",
+    "detail": "ver=400, close=200, reopen=403"
+  }
+]

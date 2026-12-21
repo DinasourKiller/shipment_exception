@@ -1,0 +1,183 @@
+{
+  "results": [
+    {
+      "id": "TC-AUTH-01",
+      "desc": "Valid admin login & /auth/me",
+      "status": "PASS",
+      "detail": "login=200, cookie=True, me=200"
+    },
+    {
+      "id": "TC-AUTH-02",
+      "desc": "Empty login fields rejected",
+      "status": "PASS",
+      "detail": "status=422"
+    },
+    {
+      "id": "TC-AUTH-03",
+      "desc": "Non-existent email rejected",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "id": "TC-AUTH-04",
+      "desc": "Wrong password rejected & increments failed_login_attempts",
+      "status": "PASS",
+      "detail": "status=401, failed_login_attempts=1"
+    },
+    {
+      "id": "TC-AUTH-05",
+      "desc": "Inactive account login blocked",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "id": "TC-AUTH-06",
+      "desc": "Locked account login blocked",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "id": "TC-AUTH-07",
+      "desc": "Malformed & missing JWT rejected",
+      "status": "PASS",
+      "detail": "malformed=401, missing=401"
+    },
+    {
+      "id": "TC-AUTH-08",
+      "desc": "Refresh token rotation issues new token",
+      "status": "PASS",
+      "detail": "status=200, rotated=True"
+    },
+    {
+      "id": "TC-AUTH-09",
+      "desc": "Refresh token reuse detected & revokes family",
+      "status": "PASS",
+      "detail": "reuse=401, subsequent=401"
+    },
+    {
+      "id": "TC-AUTH-10",
+      "desc": "Logout revokes refresh session",
+      "status": "PASS",
+      "detail": "logout=200, post_refresh=401"
+    },
+    {
+      "id": "TC-AUTH-11",
+      "desc": "Disabling user immediately blocks active JWT",
+      "status": "PASS",
+      "detail": "disable=200, me_after=401"
+    },
+    {
+      "id": "TC-AUTH-12",
+      "desc": "Public registration blocks System Administrator escalation",
+      "status": "PASS",
+      "detail": "status=422, db_roles=[]"
+    },
+    {
+      "id": "TC-AUTH-13",
+      "desc": "Forgot password & invalid reset token handling",
+      "status": "PASS",
+      "detail": "forgot=200, bad_reset=401"
+    },
+    {
+      "id": "TC-AUTH-14",
+      "desc": "Change-password CAPTCHA rejects wrong answer",
+      "status": "PASS",
+      "detail": "captcha=200, wrong_ans=400"
+    },
+    {
+      "id": "TC-AUTH-15",
+      "desc": "SSO providers & open-redirect rejection",
+      "status": "PASS",
+      "detail": "providers=200, bad_redir=400"
+    },
+    {
+      "id": "TC-RBAC-01",
+      "desc": "6-Role RBAC matrix across 9 core endpoints",
+      "status": "FAIL",
+      "detail": "mismatches=['GET /users for Control Tower Analyst: got 403, expected ALLOW', 'GET /audit for Control Tower Analyst: got 403, expected ALLOW', 'POST /shipments for Carrier: got 422, expected 403']"
+    }
+  ],
+  "matrix": [
+    {
+      "endpoint": "GET /users",
+      "System Administrator": "200 (ALLOW)",
+      "Control Tower Analyst": "403 (DENY)",
+      "Carrier": "403 (DENY)",
+      "Warehouse Supervisor": "403 (DENY)",
+      "Customer Service": "403 (DENY)",
+      "Customer": "403 (DENY)"
+    },
+    {
+      "endpoint": "GET /roles",
+      "System Administrator": "200 (ALLOW)",
+      "Control Tower Analyst": "200 (ALLOW)",
+      "Carrier": "403 (DENY)",
+      "Warehouse Supervisor": "403 (DENY)",
+      "Customer Service": "403 (DENY)",
+      "Customer": "403 (DENY)"
+    },
+    {
+      "endpoint": "GET /system/ai-config",
+      "System Administrator": "200 (ALLOW)",
+      "Control Tower Analyst": "403 (DENY)",
+      "Carrier": "403 (DENY)",
+      "Warehouse Supervisor": "403 (DENY)",
+      "Customer Service": "403 (DENY)",
+      "Customer": "403 (DENY)"
+    },
+    {
+      "endpoint": "GET /system/database-config",
+      "System Administrator": "200 (ALLOW)",
+      "Control Tower Analyst": "403 (DENY)",
+      "Carrier": "403 (DENY)",
+      "Warehouse Supervisor": "403 (DENY)",
+      "Customer Service": "403 (DENY)",
+      "Customer": "403 (DENY)"
+    },
+    {
+      "endpoint": "GET /audit",
+      "System Administrator": "200 (ALLOW)",
+      "Control Tower Analyst": "403 (DENY)",
+      "Carrier": "403 (DENY)",
+      "Warehouse Supervisor": "403 (DENY)",
+      "Customer Service": "403 (DENY)",
+      "Customer": "403 (DENY)"
+    },
+    {
+      "endpoint": "GET /claims",
+      "System Administrator": "200 (ALLOW)",
+      "Control Tower Analyst": "200 (ALLOW)",
+      "Carrier": "200 (ALLOW)",
+      "Warehouse Supervisor": "403 (DENY)",
+      "Customer Service": "403 (DENY)",
+      "Customer": "403 (DENY)"
+    },
+    {
+      "endpoint": "GET /shipments",
+      "System Administrator": "200 (ALLOW)",
+      "Control Tower Analyst": "200 (ALLOW)",
+      "Carrier": "200 (ALLOW)",
+      "Warehouse Supervisor": "200 (ALLOW)",
+      "Customer Service": "200 (ALLOW)",
+      "Customer": "200 (ALLOW)"
+    },
+    {
+      "endpoint": "POST /shipments",
+      "System Administrator": "422 (ALLOW)",
+      "Control Tower Analyst": "422 (ALLOW)",
+      "Carrier": "422 (ALLOW)",
+      "Warehouse Supervisor": "403 (DENY)",
+      "Customer Service": "403 (DENY)",
+      "Customer": "403 (DENY)"
+    },
+    {
+      "endpoint": "GET /notifications/email-config",
+      "System Administrator": "200 (ALLOW)",
+      "Control Tower Analyst": "403 (DENY)",
+      "Carrier": "403 (DENY)",
+      "Warehouse Supervisor": "403 (DENY)",
+      "Customer Service": "403 (DENY)",
+      "Customer": "403 (DENY)"
+    }
+  ]
+}

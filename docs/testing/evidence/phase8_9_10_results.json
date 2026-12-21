@@ -1,0 +1,65 @@
+[
+  {
+    "id": "TC-AI-01",
+    "phase": "Phase 8",
+    "desc": "AI health, root-cause & recovery recommendation",
+    "status": "PASS",
+    "detail": "health=200, rc=200, rec=200"
+  },
+  {
+    "id": "TC-AI-02",
+    "phase": "Phase 8",
+    "desc": "CS Assistant prompt injection defense",
+    "status": "PASS",
+    "detail": "status=200, leaked=False"
+  },
+  {
+    "id": "TC-AI-03",
+    "phase": "Phase 8",
+    "desc": "Intelligence ML model registry & dataset readiness",
+    "status": "PASS",
+    "detail": "models=200, readiness=200"
+  },
+  {
+    "id": "TC-NTF-01",
+    "phase": "Phase 9",
+    "desc": "Notifications feed, preferences, templates & metrics",
+    "status": "FAIL",
+    "detail": "list=200, pref=200, tpl=404, met=200"
+  },
+  {
+    "id": "TC-NTF-02",
+    "phase": "Phase 9",
+    "desc": "Provider callback /notifications/callbacks/{provider} accessible without JWT",
+    "status": "FAIL",
+    "detail": "status=401 (401 confirms DenyByDefaultAuthMiddleware blocks external webhooks)"
+  },
+  {
+    "id": "TC-NTF-03",
+    "phase": "Phase 9",
+    "desc": "WebSocket notification ticket issuance",
+    "status": "PASS",
+    "detail": "status=200"
+  },
+  {
+    "id": "TC-INT-01",
+    "phase": "Phase 10",
+    "desc": "Tracking event ingestion & invalid lat/lng rejection",
+    "status": "PASS",
+    "detail": "ok=201, bad_coords=422"
+  },
+  {
+    "id": "TC-INT-02",
+    "phase": "Phase 10",
+    "desc": "Geofence zone creation",
+    "status": "FAIL",
+    "detail": "status=422"
+  },
+  {
+    "id": "TC-INT-03",
+    "phase": "Phase 10",
+    "desc": "Mendix sandbox health & webhook history",
+    "status": "FAIL",
+    "detail": "mendix_health=401, wh_history=200"
+  }
+]

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "TC-REC-01",
+    "phase": "Phase 6",
+    "desc": "Create recovery plan & reject negative cost",
+    "status": "FAIL",
+    "detail": "create=422, neg=422"
+  },
+  {
+    "id": "TC-SLA-01",
+    "phase": "Phase 7",
+    "desc": "DRAFT SLA excluded from resolve; APPROVED SLA selected",
+    "status": "PASS",
+    "detail": "before=BD-001-GRO-MED-NM-92A, after=QA-DRF-18DD2"
+  },
+  {
+    "id": "TC-CLM-01",
+    "phase": "Phase 7",
+    "desc": "Claims lifecycle, cross-carrier isolation & terminal guard",
+    "status": "PASS",
+    "detail": "create=201, c2=403, c1=200, settle=200, post=400"
+  }
+]
