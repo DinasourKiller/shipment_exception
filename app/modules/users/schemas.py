@@ -22,6 +22,20 @@ class UserCreateRequest(BaseModel):
     send_welcome_email: bool = Field(default=True, description="Send welcome email with credentials if SMTP is enabled")
 
 
+class CarrierAccountCreateRequest(BaseModel):
+    """Scoped payload allowing Admins or Control Tower Analysts to provision a Carrier portal login."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr = Field(..., description="Carrier operator login email address")
+    password: str = Field(..., min_length=8, description="Initial temporary password (min 8 chars)")
+    full_name: str = Field(..., min_length=2, max_length=255, description="Carrier display name")
+    carrier_code: Optional[str] = Field(default=None, max_length=64, description="Associated carrier code")
+    is_active: bool = Field(default=True, description="Account active status")
+    is_verified: bool = Field(default=True, description="Account email verification status")
+    send_welcome_email: bool = Field(default=True, description="Send welcome email with credentials if SMTP is enabled")
+
+
 class UserUpdateRequest(BaseModel):
     """Payload to update an existing user's profile and role assignments."""
 

@@ -548,7 +548,7 @@ class RecoveryService:
             carrier_code=request.carrier_code.strip().upper(),
             carrier_name=request.carrier_name.strip(),
             estimated_cost=round(float(request.estimated_cost), 2),
-            currency="USD",
+            currency=self._resolve_shipment_currency(shipment),
             estimated_recovery_hours=round(float(request.estimated_recovery_hours), 2),
             estimated_resolve_at=est_resolve_ts,
             instructions=full_instructions or None,
@@ -788,6 +788,8 @@ class RecoveryService:
                     ex_meta["previous_analyses"] = prev_list[-10:]
                 ex_meta["carrier_alternative_reason"] = request.reason
                 ex_meta["carrier_reopen_expectation"] = request.reason
+                if request.preferred_strategy:
+                    ex_meta["carrier_preferred_strategy"] = request.preferred_strategy
                 exc.metadata_payload = ex_meta
                 exc.status = ExceptionStatus.UNDER_ANALYSIS.value
                 await self.exception_repo.update(exc)
@@ -832,11 +834,13 @@ class RecoveryService:
 
         await self._emit_recovery_event(
             plan,
-            "ALTERNATIVE_RECOVERY_PROPOSED",
+            "ALTERNATIVE_RECOVERY_REQUESTED",
             actor_id=actor_id,
             extra={
-                "target_recipient": request.target_recipient,
-                "summary": f"Carrier {plan.carrier_name} proposed alternative recovery solution.",
+                "target_recipient": getattr(request, "target_recipient", None) or "Control Tower Analyst",
+                "preferred_strategy": request.preferred_strategy,
+                "reason": request.reason,
+                "summary": f"Carrier {plan.carrier_name} requested an alternative recovery proposal: {request.reason}",
             },
         )
 
@@ -938,7 +942,7 @@ class RecoveryService:
             carrier_code=request.carrier_code.strip().upper(),
             carrier_name=request.carrier_name.strip(),
             estimated_cost=round(float(request.estimated_cost), 2),
-            currency="USD",
+            currency=self._resolve_shipment_currency(shipment),
             estimated_recovery_hours=round(float(request.estimated_recovery_hours), 2),
             estimated_resolve_at=est_resolve_ts,
             instructions=full_instructions or None,
@@ -1406,6 +1410,21 @@ class RecoveryService:
     # -------------------------------------------------------------------------
     # Helper Validation
     # -------------------------------------------------------------------------
+
+    @staticmethod
+    def _resolve_shipment_currency(shipment: Optional[Any]) -> str:
+        """Resolve operational currency from shipment origin/destination cities/countries."""
+        if not shipment:
+            return "INR"
+        from app.core.regional_context import RegionalContextResolver
+        ctx = RegionalContextResolver.resolve(
+            origin_city=getattr(shipment, "origin_city", None),
+            origin_country=getattr(shipment, "origin_country", None),
+            destination_city=getattr(shipment, "destination_city", None),
+            destination_country=getattr(shipment, "destination_country", None),
+            current_city=getattr(shipment, "current_location_city", None),
+        )
+        return ctx.operational_currency or "INR"
 
     def _validate_transition(self, current_status: str, target_status: str) -> None:
         """Enforce recovery state machine transitions."""

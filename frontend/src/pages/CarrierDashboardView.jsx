@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
+import { formatCurrency } from '../utils/formatters';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
 import {
@@ -398,7 +399,7 @@ export default function CarrierDashboardView({ onNavigate, activeTab: initialTab
                         </span>
                       </td>
                       <td style={{ padding: '12px 16px', fontWeight: 800, color: '#166534' }}>
-                        ${(t.estimated_cost ?? 0).toLocaleString()} USD
+                        {formatCurrency(t.estimated_cost ?? 0, t.currency || 'INR')}
                       </td>
                       <td style={{ padding: '12px 16px', color: '#475569' }}>
                         +{t.estimated_delay_hours ?? 0} hrs

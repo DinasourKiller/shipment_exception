@@ -37,6 +37,8 @@ import {
   Plug,
   Sliders,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   KeyRound,
   Eye,
   EyeOff,
@@ -285,13 +287,13 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
       ];
     }
 
-    // 7. Admin role (Dashboard, User & Access, Carrier Management, Analytics & Reports, Exception History, Audit Log + Configuration section)
+    // 7. Admin role (Dashboard, User & Access, Carrier Management, Analytics & Reports, Exception Queue, Audit Log + Configuration section)
     return [
       { id: 'dashboard', label: 'Dashboard', icon: Home },
       { id: 'users', label: 'User & Access', icon: Users },
       { id: 'carriers', label: 'Carrier Management', icon: Truck },
       { id: 'analytics', label: 'Analytics & Reports', icon: TrendingUp },
-      { id: 'exceptions', label: 'Exception History', icon: Clock, badge: exceptionsBadge, badgeColor: '#EA341F' },
+      { id: 'exceptions', label: 'Exception Queue', icon: AlertTriangle, badge: exceptionsBadge, badgeColor: '#EA341F' },
       { id: 'audit', label: 'Audit Log', icon: FileText },
       { id: 'notification_centre', label: 'Notification Centre', icon: Bell },
     ];
@@ -312,7 +314,6 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
     ? [
       { id: 'notifications_config', label: 'Email & Notifications', icon: Mail },
       { id: 'integrations_config', label: 'Integrations & Connectors', icon: Plug },
-      { id: 'operational_rules_config', label: 'Operational Rules', icon: Sliders },
       { id: 'ai_config', label: 'AI & Approvals', icon: Bot },
       { id: 'database_config', label: 'Database Config', icon: Database },
     ]
@@ -321,14 +322,60 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
   const navItems = getNavItems();
 
   return (
-    <aside className="app-sidebar" style={{ width: isCollapsed ? 68 : 236, minWidth: isCollapsed ? 68 : 236 }}>
+    <aside className="app-sidebar" style={{ width: isCollapsed ? 72 : 236, minWidth: isCollapsed ? 72 : 236 }}>
       {/* Brand Top Header */}
-      <div className="sidebar-top" style={{ minHeight: isCollapsed ? 64 : 74, padding: isCollapsed ? '10px 8px' : '12px 14px' }}>
-        <div className="sidebar-brand" onClick={() => onNavigate(user?.defaultRoute || 'dashboard')} style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+      <div
+        className="sidebar-top"
+        style={{
+          minHeight: 56,
+          height: 56,
+          padding: isCollapsed ? '0 8px' : '0 14px',
+          justifyContent: isCollapsed ? 'center' : 'flex-start',
+          position: 'relative',
+        }}
+      >
+        <div
+          className="sidebar-brand"
+          onClick={() => onNavigate(user?.defaultRoute || 'dashboard')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: isCollapsed ? 'center' : 'flex-start',
+            cursor: 'pointer',
+            width: isCollapsed ? '100%' : 'auto',
+          }}
+        >
           <BrandLogo collapsed={isCollapsed} size="sm" />
         </div>
-        <button className="sidebar-collapse-btn" onClick={onToggleCollapse} title="Toggle Sidebar">
-          {isCollapsed ? '→' : '←'}
+        <button
+          type="button"
+          className="sidebar-notch-toggle"
+          onClick={onToggleCollapse}
+          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!isCollapsed}
+          title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          <svg
+            className="sidebar-notch-svg"
+            width="20"
+            height="56"
+            viewBox="0 0 20 56"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              className="sidebar-notch-path"
+              d="M 0 0 C 0 11, 18 15, 18 28 C 18 41, 0 45, 0 56 Z"
+            />
+            <path
+              className="sidebar-notch-edge"
+              d="M 0 0 C 0 11, 18 15, 18 28 C 18 41, 0 45, 0 56"
+              fill="none"
+            />
+          </svg>
+          <span className="sidebar-notch-icon">
+            {isCollapsed ? <ChevronRight size={13} strokeWidth={2.6} /> : <ChevronLeft size={13} strokeWidth={2.6} />}
+          </span>
         </button>
       </div>
 
@@ -344,7 +391,11 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
                   className={`nav-link ${isActive ? 'active' : ''}`}
                   onClick={() => onNavigate(item.id)}
                   title={item.label}
-                  style={{ padding: '7.5px 12px', fontSize: '12px' }}
+                  style={
+                    isCollapsed
+                      ? { width: 42, height: 42, padding: 0, margin: '2px auto', justifyContent: 'center', fontSize: '12px' }
+                      : { padding: '7.5px 12px', fontSize: '12px' }
+                  }
                 >
                   <div className="nav-link-left">
                     <span className="nav-icon">
@@ -411,7 +462,11 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
                         className={`nav-link ${isActive ? 'active' : ''}`}
                         onClick={() => onNavigate(item.id)}
                         title={item.label}
-                        style={{ padding: '7.5px 12px', fontSize: '12px' }}
+                        style={
+                    isCollapsed
+                      ? { width: 42, height: 42, padding: 0, margin: '2px auto', justifyContent: 'center', fontSize: '12px' }
+                      : { padding: '7.5px 12px', fontSize: '12px' }
+                  }
                       >
                         <div className="nav-link-left">
                           <span className="nav-icon">

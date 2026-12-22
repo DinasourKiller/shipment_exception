@@ -14,6 +14,8 @@ from typing import Any, Dict, Optional
 
 # Context variable to hold request correlation ID across async execution contexts
 correlation_id_ctx: ContextVar[Optional[str]] = ContextVar("correlation_id", default=None)
+# Context variable to hold active authenticated actor & client metadata for automatic audit attribution
+audit_actor_ctx: ContextVar[Optional[Dict[str, Any]]] = ContextVar("audit_actor", default=None)
 
 # Sensitive keys that must be redacted if present in log data
 SENSITIVE_KEYS = {
@@ -37,6 +39,39 @@ def get_correlation_id() -> Optional[str]:
 def set_correlation_id(correlation_id: str) -> None:
     """Set current correlation ID in context."""
     correlation_id_ctx.set(correlation_id)
+
+
+def get_audit_actor() -> Dict[str, Any]:
+    """Retrieve current request's audit actor context dictionary."""
+    return dict(audit_actor_ctx.get() or {})
+
+
+def set_audit_actor(
+    *,
+    actor_id: Any = None,
+    actor_email: Optional[str] = None,
+    actor_role: Optional[str] = None,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> None:
+    """Merge non-null actor/client attributes into the current request's audit context."""
+    current = dict(audit_actor_ctx.get() or {})
+    if actor_id is not None:
+        current["actor_id"] = actor_id
+    if actor_email is not None:
+        current["actor_email"] = actor_email
+    if actor_role is not None:
+        current["actor_role"] = actor_role
+    if ip_address is not None:
+        current["ip_address"] = ip_address
+    if user_agent is not None:
+        current["user_agent"] = user_agent
+    audit_actor_ctx.set(current)
+
+
+def clear_audit_actor() -> None:
+    """Clear active audit actor context at end of request."""
+    audit_actor_ctx.set(None)
 
 
 def sanitize_data(data: Any) -> Any:

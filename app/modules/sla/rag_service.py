@@ -261,11 +261,19 @@ def _extract_structured_table_rules(
                 window_parts.append(nxt)
         window = " ".join(window_parts)
 
-        # Extract numeric SLA metrics
+        # Extract numeric SLA metrics (supports INR/₹/Rs., USD/$, EUR/€, GBP/£)
+        curr_code = "INR"
+        if re.search(r"(\$|USD\b)", window, re.IGNORECASE) and not re.search(r"(₹|INR\b|Rs\.?)", window, re.IGNORECASE):
+            curr_code = "USD"
+        elif re.search(r"(€|EUR\b)", window, re.IGNORECASE):
+            curr_code = "EUR"
+        elif re.search(r"(£|GBP\b)", window, re.IGNORECASE):
+            curr_code = "GBP"
+
         hrs = re.findall(r"(\d+(?:\.\d+)?)\s*hours?\b", window, re.IGNORECASE)
         mins = re.findall(r"(\d+)\s*min(?:ute)?s?\b", window, re.IGNORECASE)
-        pen_m = re.search(r"\$\s*([\d,]+(?:\.\d+)?)\s*/\s*hr", window, re.IGNORECASE)
-        cap_m = re.search(r"Cap\s*:\s*\$\s*([\d,]+(?:\.\d+)?)", window, re.IGNORECASE)
+        pen_m = re.search(r"(?:₹|INR|Rs\.?|\$|USD|€|EUR|£|GBP)\s*([\d,]+(?:\.\d+)?)\s*/\s*hr", window, re.IGNORECASE)
+        cap_m = re.search(r"Cap\s*:\s*(?:₹|INR|Rs\.?|\$|USD|€|EUR|£|GBP)?\s*([\d,]+(?:\.\d+)?)", window, re.IGNORECASE)
         comp_m = re.search(r"(\d+(?:\.\d+)?)\s*%", window)
 
         if len(hrs) < 2 and not mins and not pen_m:
@@ -306,6 +314,7 @@ def _extract_structured_table_rules(
                 grace_period_minutes=grace_m,
                 delay_penalty_per_hour=penalty,
                 max_penalty_cap=cap,
+                contractual_currency=curr_code,
                 target_compliance_pct=min(100.0, comp),
                 description=f"Extracted from {filename} ({current_mode} • {current_category} • {prio}).",
             )
@@ -377,12 +386,21 @@ class SLARagService:
         content_bytes: bytes,
         selected_modes: List[str],
         carrier_code: Optional[str] = None,
+        on_progress: Optional[Any] = None,
     ) -> Dict[str, Any]:
+        async def _emit(step_idx: int, pct: int, title: str, detail: str) -> None:
+            if on_progress is not None:
+                await on_progress(step_idx, pct, title, detail)
+
         modes = normalize_selected_modes(selected_modes)
+        await _emit(0, 10, "Reading & Parsing Document", f"Extracting text from '{filename}' ({len(content_bytes):,} bytes)...")
         raw_text = extract_text_from_document(filename, content_bytes)
+
+        await _emit(1, 25, "Chunking Agreement Text", f"Splitting {len(raw_text):,} characters into overlapping RAG chunks...")
         chunks = chunk_document_text(raw_text)
 
         # Embed chunks using qwen3-embedding:0.6b
+        await _emit(2, 42, "Generating Embeddings & Indexing", f"Embedding {len(chunks)} chunk(s) using {EMBEDDING_MODEL}...")
         chunk_vectors = await self.embed_client.embed(chunks, model=EMBEDDING_MODEL)
 
         # Persist chunks if carrier_code is known (or replace prior chunks for same doc+carrier)
@@ -405,8 +423,14 @@ class SLARagService:
                     )
                 )
             await self.db.commit()
+            await _emit(2, 56, "Generating Embeddings & Indexing", f"Indexed {len(chunks)} vector chunk(s) in PostgreSQL for {carrier_code}.")
+        elif chunk_vectors:
+            await _emit(2, 56, "Generating Embeddings & Indexing", f"Generated {len(chunks)} embedding vector(s) in memory.")
+        else:
+            await _emit(2, 56, "Generating Embeddings & Indexing", "Embedding runtime unavailable — continuing with direct text scan.")
 
         # Retrieval query scoped strictly to selected Transport Modes + Priority + Category
+        await _emit(3, 66, "Retrieving Relevant SLA Clauses", f"Selecting top clauses for mode(s): {', '.join(modes)}...")
         retrieval_query = (
             f"SLA delivery deadlines pickup hours grace period delay penalty for transport modes "
             f"{', '.join(modes)}, shipment priorities CRITICAL HIGH MEDIUM LOW, and cargo categories "
@@ -422,6 +446,8 @@ class SLARagService:
             sanitize_untrusted_text(chunks[i], max_len=900) for i in top_indices
         )
 
+        await _emit(4, 78, "Extracting Structured SLA Rules", f"Analyzing {len(top_indices)} clause excerpt(s) with {EXTRACTION_LLM_MODEL}...")
+
         prompt = (
             f"Extract Service Level Agreement (SLA) rules ONLY for these selected transport modes: {', '.join(modes)}.\n"
             "Ignore any other transport modes not in that list.\n"
@@ -434,8 +460,9 @@ class SLARagService:
             "- `pickup_deadline_hours`: number (hours)\n"
             "- `delivery_deadline_hours`: number (hours)\n"
             "- `grace_period_minutes`: integer (minutes)\n"
-            "- `delay_penalty_per_hour`: number (USD/hr)\n"
-            "- `max_penalty_cap`: number (USD)\n"
+            "- `delay_penalty_per_hour`: number (penalty per hour in contract currency)\n"
+            "- `max_penalty_cap`: number (max penalty cap in contract currency)\n"
+            "- `contractual_currency`: 3-letter ISO code detected from document (e.g. 'INR', 'USD', 'EUR', 'GBP'; default 'INR' for India)\n"
             "- `target_compliance_pct`: number (0-100)\n"
             "- `description`: short commitment summary\n\n"
             f"Document excerpts:\n{wrap_untrusted(retrieved_context, max_len=4000)}"
@@ -479,6 +506,7 @@ class SLARagService:
                                 grace_period_minutes=max(0, int(item.get("grace_period_minutes") or 30)),
                                 delay_penalty_per_hour=max(0.0, float(item.get("delay_penalty_per_hour") or 500.0)),
                                 max_penalty_cap=max(0.0, float(item.get("max_penalty_cap") or 10000.0)),
+                                contractual_currency=str(item.get("contractual_currency") or ("USD" if "$" in raw_text and "₹" not in raw_text and "INR" not in raw_text.upper() else "INR")).strip().upper()[:8],
                                 target_compliance_pct=min(100.0, max(0.0, float(item.get("target_compliance_pct") or 98.0))),
                                 description=str(item.get("description") or f"RAG-extracted from {filename}")[:400],
                             )
@@ -503,6 +531,8 @@ class SLARagService:
         elif not extracted_rules:
             provider_used = f"{EMBEDDING_MODEL} + heuristic_fallback"
             extracted_rules = _heuristic_sla_fallback(raw_text, modes, carrier_code)
+
+        await _emit(5, 92, "Validating & Archiving Document", f"Validated {len(extracted_rules)} SLA rule(s); preparing final review table...")
 
         return {
             "document_name": filename,

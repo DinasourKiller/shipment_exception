@@ -16,9 +16,9 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse, PaginatedResponse
-from app.core.exceptions import ForbiddenException
+from app.core.exceptions import EntityNotFoundException, ForbiddenException
 from app.core.logging import get_correlation_id
-from app.core.permissions import require_permissions
+from app.core.permissions import require_permissions, require_roles
 from app.database.connection import get_db_session
 from app.dependencies import get_current_user
 from app.modules.audit.service import AuditService
@@ -27,6 +27,7 @@ from app.modules.roles.repository import RoleRepository
 from app.modules.users.repository import UserRepository
 from app.modules.users.schemas import (
     AdminResetPasswordRequest,
+    CarrierAccountCreateRequest,
     UserCreateRequest,
     UserDetailResponse,
     UserListItemResponse,
@@ -105,6 +106,57 @@ async def create_user(
         success=True,
         data=created,
         message=f"User '{created.email}' created successfully.",
+        correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/carrier-account",
+    response_model=ApiResponse[UserDetailResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a Carrier portal login account (Admin or Control Tower Analyst)",
+    description="Least-privilege endpoint that forces the Carrier role server-side so Control Tower Analysts can provision Carrier logins without broader user management rights.",
+    dependencies=[Depends(require_roles("System Administrator", "Control Tower Analyst"))],
+)
+async def create_carrier_account(
+    payload: CarrierAccountCreateRequest,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+    service: UserService = Depends(get_user_service),
+) -> ApiResponse[UserDetailResponse]:
+    role_repo = RoleRepository(session=session)
+    carrier_role = await role_repo.get_role_by_name("Carrier")
+    if not carrier_role:
+        raise EntityNotFoundException("Role 'Carrier' not found in database.")
+
+    # Force strictly the Carrier role server-side — prevents privilege escalation
+    scoped_payload = UserCreateRequest(
+        email=payload.email,
+        password=payload.password,
+        full_name=payload.full_name,
+        is_active=payload.is_active,
+        is_verified=payload.is_verified,
+        role_ids=[carrier_role.id],
+        send_welcome_email=payload.send_welcome_email,
+    )
+    created = await service.create_user(scoped_payload)
+    await _log_user_audit(
+        session=session,
+        actor=current_user,
+        action="CREATE_CARRIER_LOGIN",
+        target_user_id=created.id,
+        state_after={
+            "email": created.email,
+            "full_name": created.full_name,
+            "assigned_role": "Carrier",
+            "carrier_code": payload.carrier_code,
+            "is_active": created.is_active,
+        },
+    )
+    return ApiResponse(
+        success=True,
+        data=created,
+        message=f"Carrier login '{created.email}' created successfully.",
         correlation_id=get_correlation_id(),
     )
 

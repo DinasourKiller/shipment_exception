@@ -145,7 +145,7 @@ export default function Header({ currentView, onNavigate }) {
       case 'analytics':
         return 'Analytics & Operational Intelligence Reports';
       case 'exceptions':
-        return 'Exception History & Root-Cause Audit';
+        return 'Exception Queue & Root-Cause Audit';
       case 'sla_rules':
         return 'SLA Deadlines & Automated Rules';
       case 'notifications_config':

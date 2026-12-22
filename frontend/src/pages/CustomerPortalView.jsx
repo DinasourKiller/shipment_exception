@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
@@ -177,6 +177,13 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
   const [activeChatSessionId, setActiveChatSessionId] = useState(
     () => `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   );
+  const csChatEndRef = useRef(null);
+  const custChatEndRef = useRef(null);
+
+  useEffect(() => {
+    csChatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    custChatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [chatMessages]);
 
   // Load backend shipments, exceptions, recoveries & notifications
   useEffect(() => {
@@ -425,35 +432,67 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
     }
   };
 
-  // AI Copilot Send Message (real backend /api/v1/ai/cs-assistant)
+  // AI Copilot Send Message (real backend SSE stream /api/v1/ai/cs-assistant/stream)
   const handleSendChat = async (e, overrideQuestion = null) => {
     if (e) e.preventDefault();
     const query = (overrideQuestion || chatInput || '').trim();
-    if (!query) return;
+    if (!query || aiLoading) return;
 
-    setChatMessages((prev) => [...prev, { sender: 'user', text: query }]);
+    const streamId = `stream-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setChatMessages((prev) => [
+      ...prev,
+      { sender: 'user', text: query },
+      { id: streamId, sender: 'ai', text: '', streaming: true },
+    ]);
     if (!overrideQuestion) setChatInput('');
     setAiLoading(true);
 
+    const updateStreamBubble = (updater) => {
+      setChatMessages((prev) => prev.map((m) => (m.id === streamId ? updater(m) : m)));
+    };
+
     try {
       // Only pass shipment_ref if the user explicitly typed one in the generator or mentioned one in the question
-      const refMatch = query.match(/\b[A-Z]{2,8}-?\d{2,8}\b/i);
+      const refMatch = query.match(/\b[A-Z0-9]{2,10}(?:-[A-Z0-9]{1,12})+\b/i);
       const ref = refMatch ? refMatch[0] : (aiGenerator.consignment?.trim() || null);
-      const res = await api.askCsAiAssistant({
+      const payload = {
         question: query,
         shipment_ref: ref,
         tone: aiGenerator.tone || 'Empathetic',
         mode: 'chat',
         session_id: activeChatSessionId,
+      };
+
+      let receivedTokens = false;
+      let completedData = null;
+
+      const streamRes = await api.streamCsAiAssistant(payload, {
+        onMeta: (meta) => {
+          if (meta?.session_id) setActiveChatSessionId(meta.session_id);
+          updateStreamBubble((m) => ({
+            ...m,
+            provider: meta?.provider || m.provider,
+            fromCache: !!meta?.from_cache,
+          }));
+        },
+        onToken: (token) => {
+          receivedTokens = true;
+          updateStreamBubble((m) => ({ ...m, text: (m.text || '') + token, streaming: true }));
+        },
+        onDone: (doneEvt) => {
+          completedData = doneEvt;
+          if (doneEvt?.session_id) setActiveChatSessionId(doneEvt.session_id);
+          updateStreamBubble((m) => ({
+            ...m,
+            text: doneEvt?.reply ?? m.text,
+            provider: doneEvt?.provider || m.provider,
+            fromCache: !!doneEvt?.from_cache,
+            streaming: false,
+          }));
+        },
       });
 
-      if (res.ok && res.data?.data) {
-        const data = res.data.data;
-        if (data.session_id) setActiveChatSessionId(data.session_id);
-        setChatMessages((prev) => [
-          ...prev,
-          { sender: 'ai', text: data.reply, provider: data.provider, fromCache: !!data.from_cache },
-        ]);
+      if (streamRes.ok && completedData) {
         api.getChatSessions().then((sRes) => {
           if (sRes.ok && Array.isArray(sRes.data?.data)) setChatSessions(sRes.data.data);
         });
@@ -466,23 +505,61 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             consignment: ref || '',
             channel: 'AI_CHAT',
             type: query,
-            status: data.provider === 'policy_guard' ? 'BLOCKED' : 'RECORDED',
-            deliveryConfirmation: data.from_cache ? 'Cached Response' : data.provider === 'policy_guard' ? 'Policy Blocked' : 'Saved',
-            customerResponse: data.reply,
+            status: completedData.provider === 'policy_guard' ? 'BLOCKED' : 'RECORDED',
+            deliveryConfirmation: completedData.from_cache ? 'Cached Response' : completedData.provider === 'policy_guard' ? 'Policy Blocked' : 'Saved',
+            customerResponse: completedData.reply,
           },
           ...prev,
         ]);
+      } else if (!receivedTokens) {
+        // Fallback to non-streaming endpoint if SSE stream is unavailable
+        const res = await api.askCsAiAssistant(payload);
+        if (res.ok && res.data?.data) {
+          const data = res.data.data;
+          if (data.session_id) setActiveChatSessionId(data.session_id);
+          updateStreamBubble(() => ({
+            id: streamId,
+            sender: 'ai',
+            text: data.reply,
+            provider: data.provider,
+            fromCache: !!data.from_cache,
+            streaming: false,
+          }));
+          api.getChatSessions().then((sRes) => {
+            if (sRes.ok && Array.isArray(sRes.data?.data)) setChatSessions(sRes.data.data);
+          });
+          setCommHistory((prev) => [
+            {
+              id: `AI-${Date.now().toString().slice(-5)}`,
+              timestamp: new Date().toLocaleString(),
+              dateIso: new Date().toISOString().slice(0, 10),
+              recipient: 'AI Support Chat',
+              consignment: ref || '',
+              channel: 'AI_CHAT',
+              type: query,
+              status: data.provider === 'policy_guard' ? 'BLOCKED' : 'RECORDED',
+              deliveryConfirmation: data.from_cache ? 'Cached Response' : data.provider === 'policy_guard' ? 'Policy Blocked' : 'Saved',
+              customerResponse: data.reply,
+            },
+            ...prev,
+          ]);
+        } else {
+          updateStreamBubble(() => ({
+            id: streamId,
+            sender: 'ai',
+            text: streamRes.error || 'Unable to reach AI Support Assistant right now. Please verify backend connectivity.',
+            streaming: false,
+          }));
+        }
       } else {
-        setChatMessages((prev) => [
-          ...prev,
-          { sender: 'ai', text: 'Unable to reach AI Support Assistant right now. Please verify backend connectivity.' },
-        ]);
+        updateStreamBubble((m) => ({ ...m, streaming: false }));
       }
-    } catch (err) {
-      setChatMessages((prev) => [
-        ...prev,
-        { sender: 'ai', text: 'Error communicating with AI Support Assistant.' },
-      ]);
+    } catch {
+      updateStreamBubble((m) => ({
+        ...m,
+        text: m.text || 'Error communicating with AI Support Assistant.',
+        streaming: false,
+      }));
     } finally {
       setAiLoading(false);
     }
@@ -1441,7 +1518,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
             <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
               {chatMessages.map((msg, idx) => (
                 <div
-                  key={idx}
+                  key={msg.id || idx}
                   style={{
                     alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
                     maxWidth: '85%',
@@ -1452,9 +1529,21 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                     fontSize: 12,
                   }}
                 >
-                  {msg.sender === 'user' ? msg.text : renderChatMarkdown(msg.text)}
+                  {msg.sender === 'user'
+                    ? msg.text
+                    : msg.streaming && !msg.text
+                      ? <span style={{ color: '#64748B', fontStyle: 'italic' }}>Thinking...</span>
+                      : (
+                        <>
+                          {renderChatMarkdown(msg.text)}
+                          {msg.streaming && (
+                            <span style={{ display: 'inline-block', marginLeft: 2, opacity: 0.7 }}>▍</span>
+                          )}
+                        </>
+                      )}
                 </div>
               ))}
+              <div ref={csChatEndRef} />
             </div>
 
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -2223,7 +2312,7 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
               <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 10, background: '#F8FAFC' }}>
                 {chatMessages.map((msg, idx) => (
                   <div
-                    key={idx}
+                    key={msg.id || idx}
                     style={{
                       alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
                       maxWidth: '85%',
@@ -2234,17 +2323,23 @@ export default function CustomerPortalView({ onNavigate, activeTab: initialTab =
                       borderRadius: msg.sender === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
                       fontSize: 12,
                       lineHeight: 1.45,
-                      whiteSpace: 'pre-wrap',
                     }}
                   >
-                    {msg.text}
+                    {msg.sender === 'user'
+                      ? msg.text
+                      : msg.streaming && !msg.text
+                        ? <span style={{ color: '#64748B', fontStyle: 'italic' }}>Thinking...</span>
+                        : (
+                          <>
+                            {renderChatMarkdown(msg.text)}
+                            {msg.streaming && (
+                              <span style={{ display: 'inline-block', marginLeft: 2, opacity: 0.7 }}>▍</span>
+                            )}
+                          </>
+                        )}
                   </div>
                 ))}
-                {aiLoading && (
-                  <div style={{ alignSelf: 'flex-start', background: '#FFFFFF', border: '1px solid #E2E8F0', color: '#64748B', padding: '8px 12px', borderRadius: 12, fontSize: 11.5 }}>
-                    Thinking...
-                  </div>
-                )}
+                <div ref={custChatEndRef} />
               </div>
 
               <div style={{ padding: '8px 12px 4px', background: '#FFFFFF', borderTop: '1px solid #E2E8F0', display: 'flex', gap: 6, flexWrap: 'wrap' }}>

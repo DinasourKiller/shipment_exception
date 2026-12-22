@@ -165,6 +165,27 @@ async def create_resource(
         assigned_driver=payload.assigned_driver,
     )
     session.add(resource)
+    await session.flush()
+    try:
+        from app.modules.audit.service import AuditService
+
+        await AuditService(session).record_event(
+            action="CARRIER_CREATED" if resource.type == "Carrier" else "FLEET_RESOURCE_CREATED",
+            resource_type="CARRIER" if resource.type == "Carrier" else "FLEET_RESOURCE",
+            resource_id=str(resource.resource_code or resource.id),
+            actor_id=current_user.id,
+            actor_email=current_user.email,
+            state_after={
+                "resource_code": resource.resource_code,
+                "type": resource.type,
+                "carrier_name": resource.carrier_name,
+                "category": resource.category,
+                "email": resource.plate_number if resource.type == "Carrier" else None,
+                "status": resource.status,
+            },
+        )
+    except Exception:
+        pass
     await session.commit()
     await session.refresh(resource)
     return ApiResponse(
@@ -195,6 +216,14 @@ async def update_resource(
     await assert_resource_access(session, current_user, resource)
     from app.core.object_safety import safe_setattr_update
 
+    old_snapshot = {
+        "resource_code": resource.resource_code,
+        "type": resource.type,
+        "carrier_name": resource.carrier_name,
+        "category": resource.category,
+        "plate_number": resource.plate_number,
+        "status": resource.status,
+    }
     updates = payload.model_dump(exclude_unset=True)
     old_carrier_email = (resource.plate_number or "").strip().lower() if resource.type == "Carrier" else None
     new_carrier_email = (updates.get("plate_number") or "").strip().lower() if resource.type == "Carrier" and "plate_number" in updates else None
@@ -235,7 +264,7 @@ async def update_resource(
                     await EmailService(session).send_direct_email(
                         to_email=new_carrier_email,
                         subject="[Account Security] Primary Login Email Updated",
-                        body=f"Hello {u.full_name},\n\nYour Carrier primary login email was updated from {prev_email} to {new_carrier_email} by System Administrator.\nPlease use {new_carrier_email} for future logins.",
+                        body=f"Hello {u.full_name},\n\nYour Carrier primary login email was updated from {prev_email} to {new_carrier_email} by {current_user.full_name or current_user.email}.\nPlease use {new_carrier_email} for future logins.",
                         event_code="ACCOUNT_EMAIL_UPDATED",
                     )
                 except Exception:
@@ -258,6 +287,29 @@ async def update_resource(
             ).scalars().all()
             for u in linked_users:
                 u.is_active = target_active
+
+    try:
+        from app.modules.audit.service import AuditService
+
+        new_snapshot = {
+            "resource_code": resource.resource_code,
+            "type": resource.type,
+            "carrier_name": resource.carrier_name,
+            "category": resource.category,
+            "plate_number": resource.plate_number,
+            "status": resource.status,
+        }
+        await AuditService(session).record_event(
+            action="CARRIER_UPDATED" if resource.type == "Carrier" else "FLEET_RESOURCE_UPDATED",
+            resource_type="CARRIER" if resource.type == "Carrier" else "FLEET_RESOURCE",
+            resource_id=str(resource.resource_code or resource.id),
+            actor_id=current_user.id,
+            actor_email=current_user.email,
+            state_before=old_snapshot,
+            state_after=new_snapshot,
+        )
+    except Exception:
+        pass
 
     await session.commit()
     await session.refresh(resource)
@@ -286,6 +338,25 @@ async def delete_resource(
     if not resource:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fleet resource not found.")
     await assert_resource_access(session, current_user, resource)
+    deleted_snapshot = {
+        "resource_code": resource.resource_code,
+        "type": resource.type,
+        "carrier_name": resource.carrier_name,
+        "status": resource.status,
+    }
+    try:
+        from app.modules.audit.service import AuditService
+
+        await AuditService(session).record_event(
+            action="CARRIER_DELETED" if resource.type == "Carrier" else "FLEET_RESOURCE_DELETED",
+            resource_type="CARRIER" if resource.type == "Carrier" else "FLEET_RESOURCE",
+            resource_id=str(resource.resource_code or resource.id),
+            actor_id=current_user.id,
+            actor_email=current_user.email,
+            state_before=deleted_snapshot,
+        )
+    except Exception:
+        pass
     await session.delete(resource)
     await session.commit()
     return ApiResponse(

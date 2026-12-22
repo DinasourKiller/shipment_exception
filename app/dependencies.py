@@ -10,7 +10,7 @@ from app.common.constants import CORRELATION_ID_HEADER
 from app.config import Settings, get_settings
 from app.core.exceptions import UnauthorizedException
 from app.core.jwt import decode_access_token
-from app.core.logging import get_correlation_id
+from app.core.logging import get_correlation_id, set_audit_actor
 from app.database.connection import get_db_session
 from app.modules.authentication.models import User
 from app.modules.authentication.repository import AuthenticationRepository
@@ -72,6 +72,22 @@ async def get_current_user(
 
     user._token_roles = set(payload.get("roles") or [])
     user._sso_scoped = bool(payload.get("sso_scoped", False))
+    try:
+        from app.modules.roles.repository import RoleRepository
+
+        role_names = await RoleRepository(repo.session).get_user_role_names(user.id)
+        if user._sso_scoped and user._token_roles:
+            role_names = [r for r in role_names if r in user._token_roles]
+        actor_role_str = ", ".join(sorted(set(role_names))) if role_names else (
+            ", ".join(sorted(user._token_roles)) if user._token_roles else None
+        )
+    except Exception:
+        actor_role_str = ", ".join(sorted(user._token_roles)) if user._token_roles else None
+    set_audit_actor(
+        actor_id=user.id,
+        actor_email=user.email,
+        actor_role=actor_role_str,
+    )
     return user
 
 

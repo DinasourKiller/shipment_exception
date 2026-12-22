@@ -245,7 +245,7 @@ export default function WarRoomView({ onNavigate }) {
           shipment_id: activeException.shipment_id,
           strategy: 'carrier_swap',
           carrier_id: linkedShipment?.carrier_code || 'UNASSIGNED',
-          rate: activeException?.estimated_loss ? `$${activeException.estimated_loss}` : 'TBD',
+          rate: activeException?.estimated_loss ? formatCurrency(activeException.estimated_loss, linkedShipment?.currency || 'INR') : 'TBD',
           notes: `War Room Consensus Quorum Authorized by ${voterName}: Emergency reroute directive.`,
         });
       }
@@ -542,11 +542,11 @@ export default function WarRoomView({ onNavigate }) {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Potential Claim Exposure</span>
-                <strong style={{ color: '#EA341F' }}>{formatCurrency(claimExposure, linkedShipment?.currency || 'USD')}</strong>
+                <strong style={{ color: '#EA341F' }}>{formatCurrency(claimExposure, linkedShipment?.currency || 'INR')}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: '#64748B' }}>Saved by Emergency Reroute</span>
-                <strong style={{ color: '#10B981' }}>{formatCurrency(totalCargoValue, linkedShipment?.currency || 'USD')} Cargo Value</strong>
+                <strong style={{ color: '#10B981' }}>{formatCurrency(totalCargoValue, linkedShipment?.currency || 'INR')} Cargo Value</strong>
               </div>
               <div style={{ padding: '8px 10px', background: '#F8FAFC', borderRadius: 6, fontSize: 11, color: '#475569', marginTop: 4 }}>
                 Carrier: <strong>{linkedShipment?.carrier_name || 'Unassigned Carrier'}</strong> • Route: <strong>{linkedShipment?.origin_city || 'Origin'} → {linkedShipment?.destination_city || 'Destination'}</strong>

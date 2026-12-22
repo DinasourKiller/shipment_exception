@@ -70,6 +70,7 @@ class FinancialExposureSummary(BaseModel):
     cargo_damage_usd: float
     contractual_penalties_usd: float
     auto_escalated_exposure_usd: float
+    currency: str = "INR"
     assessments_count: int
 
 

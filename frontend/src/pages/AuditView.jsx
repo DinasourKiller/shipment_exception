@@ -22,6 +22,7 @@ export default function AuditView() {
   const [logs, setLogs] = useState([]);
   const [search, setSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState('ALL');
+  const [roleFilter, setRoleFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [verifying, setVerifying] = useState(false);
@@ -96,6 +97,7 @@ export default function AuditView() {
               resource: shortTarget,
               fullResource: rawTargetId || rType,
               actor_email: item.actor_email || item.actor || 'System Automated',
+              actor_role: item.actor_role || (item.actor_email ? 'Unknown Role' : 'System Automated'),
               details: detailText,
               hash: item.record_hash || item.hash || item.current_hash || '—',
               status: 'Verified',
@@ -157,21 +159,27 @@ export default function AuditView() {
 
   const filteredLogs = useMemo(() => {
     return logs.filter((log) => {
+      const q = search.trim().toLowerCase();
       const matchesSearch =
-        !search ||
-        log.action?.toLowerCase().includes(search.toLowerCase()) ||
-        log.resource?.toLowerCase().includes(search.toLowerCase()) ||
-        log.actor_email?.toLowerCase().includes(search.toLowerCase()) ||
-        log.details?.toLowerCase().includes(search.toLowerCase()) ||
-        log.id?.toLowerCase().includes(search.toLowerCase());
+        !q ||
+        log.action?.toLowerCase().includes(q) ||
+        log.resource?.toLowerCase().includes(q) ||
+        log.actor_email?.toLowerCase().includes(q) ||
+        log.actor_role?.toLowerCase().includes(q) ||
+        log.details?.toLowerCase().includes(q) ||
+        log.id?.toLowerCase().includes(q);
 
       const matchesModule =
         moduleFilter === 'ALL' ||
         log.module?.toLowerCase() === moduleFilter.toLowerCase();
 
-      return matchesSearch && matchesModule;
+      const matchesRole =
+        roleFilter === 'ALL' ||
+        (log.actor_role || '').toLowerCase().includes(roleFilter.toLowerCase());
+
+      return matchesSearch && matchesModule && matchesRole;
     });
-  }, [logs, search, moduleFilter]);
+  }, [logs, search, moduleFilter, roleFilter]);
 
   const paginatedLogs = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -355,32 +363,63 @@ export default function AuditView() {
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>Subsystem:</span>
-          <select
-            value={moduleFilter}
-            onChange={(e) => {
-              setModuleFilter(e.target.value);
-              setPage(1);
-            }}
-            style={{
-              padding: '6px 10px',
-              borderRadius: 8,
-              border: '1px solid #CBD5E1',
-              fontSize: 12,
-              fontWeight: 600,
-              background: '#FFFFFF',
-              color: '#1E293B',
-              cursor: 'pointer',
-            }}
-          >
-            <option value="ALL">All Subsystems</option>
-            <option value="Users">Users & RBAC</option>
-            <option value="Carriers">Carriers</option>
-            <option value="Resources">Fleet Resources</option>
-            <option value="Settings">SLA & Rules</option>
-            <option value="System">System & IoT</option>
-          </select>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>Role:</span>
+            <select
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setPage(1);
+              }}
+              style={{
+                padding: '6px 10px',
+                borderRadius: 8,
+                border: '1px solid #CBD5E1',
+                fontSize: 12,
+                fontWeight: 600,
+                background: '#FFFFFF',
+                color: '#1E293B',
+                cursor: 'pointer',
+              }}
+            >
+              <option value="ALL">All Roles</option>
+              <option value="System Administrator">System Administrator</option>
+              <option value="Control Tower Analyst">Control Tower Analyst</option>
+              <option value="Carrier">Carrier</option>
+              <option value="Warehouse Supervisor">Warehouse Supervisor</option>
+              <option value="Customer Service">Customer Service</option>
+              <option value="Customer">Customer</option>
+              <option value="System Automated">System Automated</option>
+            </select>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>Subsystem:</span>
+            <select
+              value={moduleFilter}
+              onChange={(e) => {
+                setModuleFilter(e.target.value);
+                setPage(1);
+              }}
+              style={{
+                padding: '6px 10px',
+                borderRadius: 8,
+                border: '1px solid #CBD5E1',
+                fontSize: 12,
+                fontWeight: 600,
+                background: '#FFFFFF',
+                color: '#1E293B',
+                cursor: 'pointer',
+              }}
+            >
+              <option value="ALL">All Subsystems</option>
+              <option value="Users">Users &amp; RBAC</option>
+              <option value="Carriers">Carriers</option>
+              <option value="Resources">Fleet Resources</option>
+              <option value="Settings">SLA &amp; Rules</option>
+              <option value="System">System &amp; IoT</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -455,7 +494,35 @@ export default function AuditView() {
                       <td style={{ padding: '12px 16px', color: '#334155', fontWeight: 600, whiteSpace: 'nowrap' }} title={log.fullResource}>
                         {log.resource}
                       </td>
-                      <td style={{ padding: '12px 16px', color: '#475569', fontSize: 11, whiteSpace: 'nowrap' }}>{log.actor_email}</td>
+                      <td style={{ padding: '12px 16px', fontSize: 11, whiteSpace: 'nowrap' }}>
+                        <div style={{ color: '#0F172A', fontWeight: 600 }}>{log.actor_email}</div>
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            marginTop: 3,
+                            fontSize: 9.5,
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            borderRadius: 9999,
+                            background: (log.actor_role || '').includes('Admin')
+                              ? '#EEF2FF'
+                              : (log.actor_role || '').includes('Analyst')
+                                ? '#E0F2FE'
+                                : (log.actor_role || '').includes('Carrier')
+                                  ? '#FEF3C7'
+                                  : '#F1F5F9',
+                            color: (log.actor_role || '').includes('Admin')
+                              ? '#3730A3'
+                              : (log.actor_role || '').includes('Analyst')
+                                ? '#0369A1'
+                                : (log.actor_role || '').includes('Carrier')
+                                  ? '#92400E'
+                                  : '#475569',
+                          }}
+                        >
+                          {log.actor_role}
+                        </span>
+                      </td>
                       <td style={{ padding: '12px 16px', color: '#64748B', whiteSpace: 'nowrap' }}>{log.timestamp}</td>
                       <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: 10.5, color: '#64748B', whiteSpace: 'nowrap' }}>
                         <span title={log.hash}>{log.hash && log.hash !== '—' ? `${log.hash.substring(0, 16)}...` : '—'}</span>

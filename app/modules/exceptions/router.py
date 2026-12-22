@@ -69,6 +69,21 @@ async def create_exception(
 
 
 @router.get(
+    "/allowed-types",
+    response_model=ApiResponse[Dict[str, Any]],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_permissions("exceptions:read"))],
+    summary="Get allowed exception categories for a shipment's carrier SLA",
+)
+async def get_allowed_exception_types(
+    shipment_id: uuid.UUID = Query(..., description="Shipment UUID"),
+    service: ExceptionService = Depends(get_exception_service),
+) -> ApiResponse[Dict[str, Any]]:
+    data = await service.get_allowed_exception_types_for_shipment(shipment_id)
+    return ApiResponse(success=True, data=data, correlation_id=get_correlation_id())
+
+
+@router.get(
     "",
     response_model=ApiResponse[PaginatedExceptionResponse],
     status_code=status.HTTP_200_OK,

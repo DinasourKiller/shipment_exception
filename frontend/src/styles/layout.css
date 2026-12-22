@@ -29,31 +29,37 @@
    SIDEBAR (Matches reference: Light-grey, logo, nav groups, bottom user profile)
    ========================================================================== */
 .app-sidebar {
-  width: 226px;
-  min-width: 226px;
+  position: relative;
+  width: 236px;
+  min-width: 236px;
   height: 100%;
   background-color: var(--color-bg-sidebar);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
+  overflow: visible;
   transition: width var(--transition-normal), min-width var(--transition-normal);
-  z-index: 40;
+  z-index: 1250;
   user-select: none;
 }
 
 .sidebar-is-collapsed .app-sidebar {
-  width: 68px;
-  min-width: 68px;
+  width: 72px;
+  min-width: 72px;
 }
 
 /* Sidebar Top */
 .sidebar-top {
-  height: 58px;
+  position: relative;
+  height: 56px;
+  min-height: 56px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
+  justify-content: flex-start;
+  padding: 0 14px;
   border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .sidebar-brand {
@@ -108,30 +114,92 @@
   justify-content: center;
 }
 
-/* When Sidebar is Collapsed: Show ONLY the Arrow Toggle Button (No Logo / Wordmark) */
+/* Curved Edge-Notch Collapse Toggle Handle */
+.sidebar-notch-toggle {
+  position: absolute;
+  top: 50%;
+  right: -19px;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 56px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0 !important;
+  background: transparent !important;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1260;
+  outline: none;
+  box-shadow: none !important;
+}
+
+.sidebar-notch-toggle:focus-visible .sidebar-notch-edge {
+  stroke: #2563EB;
+  stroke-width: 2;
+}
+
+.sidebar-notch-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.sidebar-notch-path {
+  fill: var(--sidebar-notch-fill, var(--color-bg-sidebar, #0E1626));
+  transition: fill 0.18s ease;
+}
+
+.sidebar-notch-edge {
+  stroke: var(--sidebar-notch-edge, var(--color-border, #1F293D));
+  stroke-width: 1;
+  transition: stroke 0.18s ease;
+}
+
+.sidebar-notch-icon {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sidebar-notch-icon, #E2E8F0);
+  margin-left: -4px;
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+
+.sidebar-notch-toggle:hover .sidebar-notch-path {
+  fill: var(--sidebar-notch-fill-hover, var(--color-border, #1E293B));
+}
+
+.sidebar-notch-toggle:hover .sidebar-notch-icon {
+  color: var(--sidebar-notch-icon-hover, #FFFFFF);
+  transform: translateX(-1px);
+}
+
+.sidebar-is-collapsed .sidebar-notch-toggle:hover .sidebar-notch-icon {
+  transform: translateX(1px);
+}
+
+/* When Sidebar is Collapsed: Show ONLY the centered TransitIQ Icon Mark */
 .sidebar-is-collapsed .sidebar-brand {
-  display: none !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
 }
 
 .sidebar-is-collapsed .sidebar-top {
   justify-content: center !important;
-  padding: 0 !important;
+  padding: 0 8px !important;
 }
 
-.sidebar-is-collapsed .sidebar-collapse-btn {
-  width: 42px;
-  height: 42px;
-  border-radius: 8px;
-  margin: 0 auto;
-}
-
-.sidebar-is-collapsed .sidebar-collapse-btn:hover {
-  background-color: #F1F5F9;
-  color: var(--color-royal-navy);
-}
-
-.sidebar-is-collapsed .sidebar-collapse-btn .collapse-icon-expanded {
-  display: none !important;
+@media (max-width: 768px) {
+  .sidebar-notch-toggle {
+    display: none;
+  }
 }
 
 .sidebar-is-collapsed .sidebar-collapse-btn .collapse-icon-collapsed {
@@ -239,8 +307,27 @@
 }
 
 .sidebar-is-collapsed .nav-link {
+  width: 42px;
+  height: 42px;
   justify-content: center;
-  padding: 9px 0;
+  align-items: center;
+  padding: 0 !important;
+  margin: 2px auto;
+  border-radius: 9999px !important;
+}
+
+.sidebar-is-collapsed .nav-link-left {
+  gap: 0;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.sidebar-is-collapsed .nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
 }
 
 /* Submenu under Shipment */

@@ -97,6 +97,7 @@ class SLARagCandidate(BaseModel):
     grace_period_minutes: int
     delay_penalty_per_hour: float
     max_penalty_cap: float
+    contractual_currency: str = "INR"
     target_compliance_pct: float
     description: Optional[str] = None
 

@@ -3,11 +3,11 @@
  * Replaces hardcoded '$' / USD / imperial assumptions with explicit currency & unit formatting.
  */
 
-export function formatCurrency(amount, currency = 'USD', locale = undefined) {
+export function formatCurrency(amount, currency = 'INR', locale = undefined) {
   if (amount === null || amount === undefined || Number.isNaN(Number(amount))) {
     return 'N/A';
   }
-  const code = (currency || 'USD').toUpperCase();
+  const code = (currency || 'INR').toUpperCase();
   try {
     return new Intl.NumberFormat(locale || undefined, {
       style: 'currency',

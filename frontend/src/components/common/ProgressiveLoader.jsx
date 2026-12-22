@@ -7,12 +7,18 @@ export default function ProgressiveLoader({
   step,
   elapsedSeconds = 0,
   steps = [],
-  modelName = 'Gemma-2:2b (Local Ollama)',
+  modelName = 'Configured AI Engine',
+  engineLabel = 'Active Inference Engine',
+  progressLabel = 'Diagnostic Synthesis Progress',
+  activeBadgeLabel = 'Analyzing...',
+  doneBadgeLabel = 'Verified',
+  footerNote = 'Running neural inference via the active TransitIQ AI runtime.',
+  compact = false,
 }) {
   const defaultSteps = [
     {
       title: 'Neural Runtime Handshake',
-      description: 'Connecting to local Gemma-2 (2B) Ollama daemon & loading weights',
+      description: `Connecting to ${modelName} runtime & initializing inference`,
     },
     {
       title: 'IoT Telematics Ingestion',
@@ -40,11 +46,13 @@ export default function ProgressiveLoader({
   return (
     <div
       style={{
-        padding: '24px 20px',
+        padding: compact ? '14px 14px' : '24px 20px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '20px',
-        background: '#FFFFFF',
+        gap: compact ? '12px' : '20px',
+        background: 'var(--color-white, #FFFFFF)',
+        borderRadius: compact ? '10px' : undefined,
+        border: compact ? '1px solid var(--color-border, #E2E8F0)' : undefined,
       }}
     >
       {/* Top Banner: AI Model & Elapsed Time */}
@@ -55,8 +63,10 @@ export default function ProgressiveLoader({
           justifyContent: 'space-between',
           padding: '10px 14px',
           borderRadius: '8px',
-          background: '#F8FAFC',
-          border: '1px solid #E2E8F0',
+          background: 'var(--color-bg-page, #F8FAFC)',
+          border: '1px solid var(--color-border, #E2E8F0)',
+          flexWrap: 'wrap',
+          gap: '8px',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -75,29 +85,29 @@ export default function ProgressiveLoader({
             <Cpu size={16} />
           </div>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 600, color: '#64748B', textTransform: 'uppercase' }}>
-              Active Inference Engine
+            <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-muted-sage, #64748B)', textTransform: 'uppercase' }}>
+              {engineLabel}
             </div>
-            <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0F172A' }}>
+            <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--color-midnight, #0F172A)' }}>
               {modelName}
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#64748B', fontSize: '12px', fontWeight: 600 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-muted-sage, #64748B)', fontSize: '12px', fontWeight: 600 }}>
           <Clock size={14} />
-          <span>Elapsed: <strong style={{ color: '#0F172A', fontFamily: 'monospace' }}>{elapsedSeconds.toFixed(1)}s</strong></span>
+          <span>Elapsed: <strong style={{ color: 'var(--color-midnight, #0F172A)', fontFamily: 'monospace' }}>{elapsedSeconds.toFixed(1)}s</strong></span>
         </div>
       </div>
 
       {/* Progress Bar & Percentage */}
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-charcoal, #334155)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Sparkles size={14} color="#4F46E5" />
-            <span>Diagnostic Synthesis Progress</span>
+            <span>{progressLabel}</span>
           </span>
-          <span style={{ fontSize: '13px', fontWeight: 800, color: '#0F172A', fontFamily: 'monospace' }}>
+          <span style={{ fontSize: '13px', fontWeight: 800, color: 'var(--color-midnight, #0F172A)', fontFamily: 'monospace' }}>
             {clampedProgress}%
           </span>
         </div>
@@ -106,7 +116,7 @@ export default function ProgressiveLoader({
           style={{
             height: '8px',
             width: '100%',
-            background: '#E2E8F0',
+            background: 'var(--color-border, #E2E8F0)',
             borderRadius: '9999px',
             overflow: 'hidden',
             position: 'relative',
@@ -116,7 +126,7 @@ export default function ProgressiveLoader({
             style={{
               height: '100%',
               width: `${clampedProgress}%`,
-              background: 'linear-gradient(90deg, #0F172A 0%, #4338CA 50%, #6366F1 100%)',
+              background: 'linear-gradient(90deg, #2563EB 0%, #4338CA 50%, #6366F1 100%)',
               borderRadius: '9999px',
               transition: 'width 0.25s ease-out',
             }}
@@ -125,11 +135,10 @@ export default function ProgressiveLoader({
       </div>
 
       {/* Progressive Stage Steps Checklist */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {activeSteps.map((stepItem, idx) => {
           const isDone = idx < resolvedStep || clampedProgress >= 100;
           const isCurrent = idx === resolvedStep && clampedProgress < 100;
-          const isPending = idx > resolvedStep && clampedProgress < 100;
 
           return (
             <div
@@ -138,14 +147,18 @@ export default function ProgressiveLoader({
                 display: 'flex',
                 alignItems: 'flex-start',
                 gap: '12px',
-                padding: '10px 12px',
+                padding: '9px 12px',
                 borderRadius: '8px',
-                background: isCurrent ? '#F0F4FF' : isDone ? '#F8FAFC' : '#FFFFFF',
-                border: isCurrent
-                  ? '1px solid #C7D2FE'
+                background: isCurrent
+                  ? 'rgba(79, 70, 229, 0.08)'
                   : isDone
-                  ? '1px solid #E2E8F0'
-                  : '1px dashed #E2E8F0',
+                  ? 'var(--color-bg-page, #F8FAFC)'
+                  : 'var(--color-white, #FFFFFF)',
+                border: isCurrent
+                  ? '1px solid rgba(99, 102, 241, 0.35)'
+                  : isDone
+                  ? '1px solid var(--color-border, #E2E8F0)'
+                  : '1px dashed var(--color-border, #E2E8F0)',
                 transition: 'all 0.2s ease',
               }}
             >
@@ -215,7 +228,7 @@ export default function ProgressiveLoader({
                   style={{
                     fontSize: '12.5px',
                     fontWeight: isCurrent || isDone ? 700 : 500,
-                    color: isCurrent ? '#1E1B4B' : isDone ? '#0F172A' : '#94A3B8',
+                    color: isCurrent ? '#4F46E5' : isDone ? 'var(--color-midnight, #0F172A)' : '#94A3B8',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '6px',
@@ -235,7 +248,7 @@ export default function ProgressiveLoader({
                         letterSpacing: '0.3px',
                       }}
                     >
-                      Analyzing...
+                      {activeBadgeLabel}
                     </span>
                   )}
                   {isDone && (
@@ -249,14 +262,14 @@ export default function ProgressiveLoader({
                         borderRadius: '4px',
                       }}
                     >
-                      Verified
+                      {doneBadgeLabel}
                     </span>
                   )}
                 </div>
                 <div
                   style={{
                     fontSize: '11.5px',
-                    color: isCurrent ? '#475569' : isDone ? '#64748B' : '#94A3B8',
+                    color: isCurrent ? 'var(--color-charcoal, #475569)' : isDone ? 'var(--color-muted-sage, #64748B)' : '#94A3B8',
                     marginTop: '2px',
                     lineHeight: 1.4,
                   }}
@@ -270,16 +283,18 @@ export default function ProgressiveLoader({
       </div>
 
       {/* Footer reassurance */}
-      <div
-        style={{
-          textAlign: 'center',
-          fontSize: '11px',
-          color: '#64748B',
-          fontStyle: 'italic',
-        }}
-      >
-        Running offline neural inference locally. No proprietary shipment telematics leave your network boundary.
-      </div>
+      {footerNote && (
+        <div
+          style={{
+            textAlign: 'center',
+            fontSize: '11px',
+            color: 'var(--color-muted-sage, #64748B)',
+            fontStyle: 'italic',
+          }}
+        >
+          {footerNote}
+        </div>
+      )}
     </div>
   );
 }

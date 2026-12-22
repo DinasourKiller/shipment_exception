@@ -5,6 +5,8 @@ import { ToastProvider } from './context/ToastContext';
 import { NotificationProvider } from './context/NotificationContext';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
+import FullScreenLoader from './components/common/FullScreenLoader';
+import api from './services/api';
 import Login from './pages/Login';
 
 const DashboardView = lazy(() => import('./pages/DashboardView'));
@@ -33,9 +35,12 @@ const NotificationCentreView = lazy(() => import('./pages/NotificationCentreView
 
 function RouteLoadingFallback() {
   return (
-    <div style={{ padding: 32, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 240, color: '#64748B', fontSize: 13, fontWeight: 600 }}>
-      Loading module...
-    </div>
+    <FullScreenLoader
+      visible={true}
+      message="Loading module..."
+      subtitle="Preparing TransitIQ workspace"
+      delayMs={0}
+    />
   );
 }
 
@@ -91,7 +96,7 @@ function getAllowedViewsForRole(roleName) {
   if (r.includes('admin') || r.includes('system')) {
     return new Set([
       'dashboard', 'users', 'carriers', 'analytics', 'exceptions',
-      'sla_rules', 'notifications_config', 'integrations_config', 'operational_rules_config', 'ai_config', 'database_config', 'audit',
+      'sla_rules', 'notifications_config', 'integrations_config', 'ai_config', 'database_config', 'audit',
       'shipments', 'recovery', 'claims', 'geofences', 'tracking',
       'delivery', 'resources', 'diagnostics', 'investigation', 'war_room', 'notification_centre',
     ]);
@@ -141,6 +146,11 @@ function AppContent() {
   const [currentView, setCurrentView] = useState('dashboard');
   const [viewHistory, setViewHistory] = useState([]);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [activeLoads, setActiveLoads] = useState(0);
+
+  useEffect(() => {
+    return api.onLoadingChange((count) => setActiveLoads(count));
+  }, []);
 
   useEffect(() => {
     if (user?.defaultRoute) {
@@ -242,8 +252,6 @@ function AppContent() {
         return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="notifications" />;
       case 'integrations_config':
         return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="integrations" />;
-      case 'operational_rules_config':
-        return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="dynamic_rules" />;
       case 'ai_config':
         return <SettingsConfigView onNavigate={handleGuardedNavigate} activeTab="ai" />;
       case 'database_config':
@@ -333,7 +341,7 @@ function AppContent() {
     if (view.startsWith('cs_')) return 'cs_portal';
     if (view.startsWith('customer_') || view.startsWith('cust_')) return 'customer_portal';
     if (view.startsWith('warehouse_')) return 'warehouse_hub';
-    if (['sla_rules', 'notifications_config', 'integrations_config', 'operational_rules_config', 'ai_config', 'database_config'].includes(view)) return 'settings_config';
+    if (['sla_rules', 'notifications_config', 'integrations_config', 'ai_config', 'database_config'].includes(view)) return 'settings_config';
     if (['carrier_dashboard', 'carrier_execution'].includes(view)) return 'carrier_dashboard';
     if (['carrier_shipments', 'carrier_disruptions', 'carrier_requests', 'carrier_history'].includes(view)) return 'carrier_workspace';
     return view;
@@ -381,7 +389,6 @@ function AppContent() {
       sla_rules: ['Configuration', 'SLA & Rules'],
       notifications_config: ['Configuration', 'Email & Notifications'],
       integrations_config: ['Configuration', 'Integrations & Connectors'],
-      operational_rules_config: ['Configuration', 'Operational Rules'],
       ai_config: ['Configuration', 'AI & Approvals'],
       database_config: ['Configuration', 'Database Config'],
       carrier_vehicles: ['Fleet Resources', 'Vehicle Management'],
@@ -409,7 +416,7 @@ function AppContent() {
     Governance: ['carriers', 'analyst_carriers', 'users', 'audit', 'carrier_history', 'warehouse_history', 'cs_history', 'customer_history'],
     Intelligence: ['analytics'],
     System: ['diagnostics'],
-    Configuration: ['notifications_config', 'integrations_config', 'operational_rules_config', 'ai_config', 'sla_rules', 'database_config'],
+    Configuration: ['notifications_config', 'integrations_config', 'ai_config', 'sla_rules', 'database_config'],
     'Fleet Resources': ['carrier_vehicles', 'carrier_drivers', 'resources'],
     Telemetry: ['carrier_gps', 'tracking', 'analyst_tracking', 'geofences', 'analyst_events'],
     'AI Assistant': ['cust_ai_assistant', 'cs_ai_assistant'],
@@ -468,6 +475,12 @@ function AppContent() {
           </ErrorBoundary>
         </main>
       </div>
+      <FullScreenLoader
+        visible={activeLoads > 0}
+        delayMs={240}
+        message="Loading data..."
+        subtitle="Synchronizing live records from TransitIQ"
+      />
     </div>
   );
 }

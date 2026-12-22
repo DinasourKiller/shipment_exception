@@ -26,7 +26,7 @@ from app.modules.authentication.models import User
 
 router = APIRouter(prefix="/system", tags=["System Configuration"])
 
-_MODEL_NAME_PATTERN = r"^[A-Za-z0-9._:\-]{1,80}$"
+_MODEL_NAME_PATTERN = r"^[A-Za-z0-9._:/\-]{1,120}$"
 
 
 class ApprovalGatesSchema(BaseModel):
@@ -42,9 +42,15 @@ class ApprovalGatesSchema(BaseModel):
 class AIConfigResponse(BaseModel):
     """Non-secret AI configuration metadata returned to System Administrators."""
 
+    provider: str = "ollama"
     model_engine: str
     ollama_base_url: str
     ollama_model: str
+    embedding_model: str = "qwen3-embedding:0.6b"
+    temperature: float = 0.2
+    top_p: float = 1.0
+    reasoning_effort: str = "medium"
+    max_tokens: int = 2048
     timeout_seconds: int
     optimization_strategy: str
     confidence_threshold: float
@@ -58,23 +64,21 @@ class AIConfigResponse(BaseModel):
 
 
 class AIConfigUpdateRequest(BaseModel):
-    """Strict validated payload for updating AI configuration."""
+    """Validated payload for updating dynamic AI provider & model configuration."""
 
     model_config = ConfigDict(extra="forbid")
 
-    model_engine: Literal[
-        "Local Gemma-2 Neural Diagnostic Engine (Ollama 8B FP16)",
-        "Google Gemini 2.5 Flash Enterprise Logistics Model",
-        "Custom Fine-Tuned Llama-3 Fleet Model (On-Premises)",
-    ]
+    provider: Literal["ollama", "groq", "gemini", "openai", "anthropic", "openai_compatible"] = "ollama"
+    model_engine: str = Field(..., min_length=2, max_length=120)
     ollama_base_url: str = Field(..., min_length=7, max_length=255)
-    ollama_model: str = Field(..., min_length=1, max_length=80, pattern=_MODEL_NAME_PATTERN)
-    timeout_seconds: int = Field(default=30, ge=5, le=120)
-    optimization_strategy: Literal[
-        "Cold-Chain Integrity First (Biopharmaceutical Safe)",
-        "Balanced (Cost vs SLA Risk)",
-        "Aggressive (Minimize SLA Breaches at Any Cost)",
-    ]
+    ollama_model: str = Field(..., min_length=1, max_length=120, pattern=_MODEL_NAME_PATTERN)
+    embedding_model: str = Field(default="qwen3-embedding:0.6b", min_length=1, max_length=120, pattern=_MODEL_NAME_PATTERN)
+    temperature: float = Field(default=0.2, ge=0.0, le=2.0)
+    top_p: float = Field(default=1.0, ge=0.0, le=1.0)
+    reasoning_effort: Literal["none", "low", "medium", "high"] = "medium"
+    max_tokens: int = Field(default=2048, ge=128, le=32768)
+    timeout_seconds: int = Field(default=30, ge=5, le=300)
+    optimization_strategy: str = Field(default="Cold-Chain Integrity First (Biopharmaceutical Safe)", min_length=2, max_length=120)
     confidence_threshold: float = Field(default=0.85, ge=0.5, le=0.99)
     prediction_horizon_hours: int = Field(default=4, ge=1, le=24)
     autonomous_reroute: bool = False
@@ -97,9 +101,11 @@ class AIConfigTestRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    provider: Optional[str] = Field(default=None, max_length=32)
     ollama_base_url: str = Field(..., min_length=7, max_length=255)
-    ollama_model: str = Field(..., min_length=1, max_length=80, pattern=_MODEL_NAME_PATTERN)
-    timeout_seconds: int = Field(default=30, ge=5, le=120)
+    ollama_model: str = Field(..., min_length=1, max_length=120, pattern=_MODEL_NAME_PATTERN)
+    timeout_seconds: int = Field(default=30, ge=5, le=300)
+    api_key: Optional[str] = Field(default=None, max_length=512)
 
     @field_validator("ollama_base_url")
     @classmethod
@@ -112,9 +118,15 @@ def _to_safe_response(cfg: dict, health: Optional[dict] = None) -> AIConfigRespo
     if isinstance(cfg.get("human_approval_gates"), dict):
         gates.update({k: bool(v) for k, v in cfg["human_approval_gates"].items() if k in gates})
     return AIConfigResponse(
-        model_engine=cfg.get("model_engine", "Local Gemma-2 Neural Diagnostic Engine (Ollama 8B FP16)"),
+        provider=cfg.get("provider", "ollama"),
+        model_engine=cfg.get("model_engine", "Ollama Local / Self-Hosted"),
         ollama_base_url=cfg.get("ollama_base_url", "http://127.0.0.1:11434"),
         ollama_model=cfg.get("ollama_model", "gemma2:2b"),
+        embedding_model=cfg.get("embedding_model", "qwen3-embedding:0.6b"),
+        temperature=float(cfg.get("temperature", 0.2)),
+        top_p=float(cfg.get("top_p", 1.0)),
+        reasoning_effort=str(cfg.get("reasoning_effort", "medium")),
+        max_tokens=int(cfg.get("max_tokens", 2048)),
         timeout_seconds=int(cfg.get("timeout_seconds", 30)),
         optimization_strategy=cfg.get("optimization_strategy", "Cold-Chain Integrity First (Biopharmaceutical Safe)"),
         confidence_threshold=float(cfg.get("confidence_threshold", 0.85)),
@@ -208,10 +220,13 @@ async def test_ai_configuration(
     session: AsyncSession = Depends(get_db_session),
     current_user: User = Depends(require_roles("System Administrator")),
 ) -> ApiResponse[dict]:
+    stored_cfg = load_runtime_ai_config()
     health = await OllamaClient(
         base_url=payload.ollama_base_url,
         model=payload.ollama_model,
         timeout_seconds=payload.timeout_seconds,
+        provider=payload.provider or stored_cfg.get("provider"),
+        api_key=payload.api_key if payload.api_key else stored_cfg.get("api_key", ""),
     ).check_health()
 
     audit = AuditService(session)

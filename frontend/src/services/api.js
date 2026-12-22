@@ -21,9 +21,40 @@ class ApiService {
     this.sessionExpiredListeners = new Set();
     this.refreshPromise = null;
     this.lastActivityWriteAt = 0;
+    this.activeRequests = 0;
+    this.loadingListeners = new Set();
     this.wsReconnectTimer = null;
     this.pingInterval = null;
     this.wsPollInterval = null;
+  }
+
+  onLoadingChange(listener) {
+    this.loadingListeners.add(listener);
+    listener(this.activeRequests);
+    return () => this.loadingListeners.delete(listener);
+  }
+
+  _notifyLoading() {
+    this.loadingListeners.forEach((fn) => fn(this.activeRequests));
+  }
+
+  _shouldTrackGlobalLoader(endpoint, options = {}) {
+    if (options.silent) return false;
+    const ep = String(endpoint || '').toLowerCase();
+    const method = String(options.method || 'GET').toUpperCase();
+    if (method !== 'GET') return false;
+    const ignored = [
+      '/health',
+      '/auth/refresh',
+      '/notifications',
+      '/ws/',
+      '/ai/chat-sessions',
+      '/ai/communication-history',
+      '/ai/support-tickets',
+      '/diagnostics',
+      '/integrations/poll',
+    ];
+    return !ignored.some((prefix) => ep.includes(prefix));
   }
 
   onSessionExpired(listener) {
@@ -211,6 +242,12 @@ class ApiService {
       headers['Authorization'] = `Bearer ${this.token}`;
     }
 
+    const trackLoader = !options._isRetry && this._shouldTrackGlobalLoader(endpoint, options);
+    if (trackLoader) {
+      this.activeRequests += 1;
+      this._notifyLoading();
+    }
+
     try {
       const response = await fetch(url, {
         ...options,
@@ -257,6 +294,11 @@ class ApiService {
         error: msg,
         data: { detail: msg },
       };
+    } finally {
+      if (trackLoader) {
+        this.activeRequests = Math.max(0, this.activeRequests - 1);
+        this._notifyLoading();
+      }
     }
   }
 
@@ -478,6 +520,10 @@ class ApiService {
     return this.request(`/exceptions/${id}`);
   }
 
+  async getAllowedExceptionTypes(shipmentId) {
+    return this.request(`/exceptions/allowed-types?shipment_id=${encodeURIComponent(shipmentId)}`);
+  }
+
   async createException(payload) {
     return this.request('/exceptions', {
       method: 'POST',
@@ -615,6 +661,79 @@ class ApiService {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  async streamCsAiAssistant(payload, { onMeta, onToken, onDone, onError, signal } = {}) {
+    const doFetch = async () => fetch(`${API_BASE}/ai/cs-assistant/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+
+    let res = await doFetch();
+    if (res.status === 401) {
+      const refreshed = await this.refreshAccessToken();
+      if (refreshed) {
+        res = await doFetch();
+      }
+    }
+
+    if (!res.ok || !res.body) {
+      const errText = await res.text().catch(() => '');
+      return { ok: false, status: res.status, error: errText || `Stream failed (${res.status})` };
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let donePayload = null;
+    let streamError = null;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop() || '';
+
+      for (const frame of frames) {
+        const lines = frame.split('\n');
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr) continue;
+          let evt;
+          try {
+            evt = JSON.parse(jsonStr);
+          } catch {
+            continue;
+          }
+          if (evt.type === 'meta') {
+            if (onMeta) onMeta(evt);
+          } else if (evt.type === 'token') {
+            if (onToken && typeof evt.content === 'string') onToken(evt.content);
+          } else if (evt.type === 'done') {
+            donePayload = evt;
+            if (onDone) onDone(evt);
+          } else if (evt.type === 'error') {
+            streamError = evt.message || 'Streaming error';
+            if (onError) onError(streamError);
+          }
+        }
+      }
+    }
+
+    if (streamError) {
+      return { ok: false, error: streamError };
+    }
+    return { ok: true, data: donePayload };
   }
 
   async getSupportTickets(params = {}) {
@@ -944,24 +1063,33 @@ class ApiService {
   // ==========================================================================
   // 13. OPERATIONAL ANALYTICS & SCORECARDS
   // ==========================================================================
-  async getCarrierPerformance() {
-    return this.request('/analytics/carrier-performance');
+  _buildAnalyticsQuery(params = {}) {
+    const qs = new URLSearchParams();
+    if (params?.period && params.period !== 'all') qs.set('period', params.period);
+    if (params?.start_date) qs.set('start_date', params.start_date);
+    if (params?.end_date) qs.set('end_date', params.end_date);
+    const s = qs.toString();
+    return s ? `?${s}` : '';
   }
 
-  async getFinancialExposure() {
-    return this.request('/analytics/financial-exposure');
+  async getCarrierPerformance(params = {}) {
+    return this.request(`/analytics/carrier-performance${this._buildAnalyticsQuery(params)}`);
   }
 
-  async getRootCauseDistribution() {
-    return this.request('/analytics/root-cause-distribution');
+  async getFinancialExposure(params = {}) {
+    return this.request(`/analytics/financial-exposure${this._buildAnalyticsQuery(params)}`);
   }
 
-  async getSlaCompliance() {
-    return this.request('/analytics/sla-compliance');
+  async getRootCauseDistribution(params = {}) {
+    return this.request(`/analytics/root-cause-distribution${this._buildAnalyticsQuery(params)}`);
   }
 
-  async exportExceptionsCsv() {
-    return this.request('/analytics/export/exceptions-csv');
+  async getSlaCompliance(params = {}) {
+    return this.request(`/analytics/sla-compliance${this._buildAnalyticsQuery(params)}`);
+  }
+
+  async exportExceptionsCsv(params = {}) {
+    return this.request(`/analytics/export/exceptions-csv${this._buildAnalyticsQuery(params)}`);
   }
 
   // ==========================================================================
@@ -1194,6 +1322,13 @@ class ApiService {
     });
   }
 
+  async createCarrierAccount(payload) {
+    return this.request('/users/carrier-account', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async updateUserStatus(userId, isActive) {
     return this.request(`/users/${userId}/status`, {
       method: 'PATCH',
@@ -1332,6 +1467,80 @@ class ApiService {
       return { ok: res.ok, status: res.status, data };
     } catch (err) {
       return { ok: false, status: 0, error: err.message };
+    }
+  }
+
+  async extractSlaRagStream(file, selectedModes = ['Ground'], carrierCode = '', { onProgress, onDone, onError } = {}) {
+    const buildFormData = () => {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('selected_modes', Array.isArray(selectedModes) ? selectedModes.join(',') : String(selectedModes || 'Ground'));
+      if (carrierCode) fd.append('carrier_code', carrierCode);
+      return fd;
+    };
+
+    const doFetch = async () => fetch(`${API_BASE}/sla-rules/extract-rag/stream`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        Accept: 'text/event-stream',
+        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+      },
+      body: buildFormData(),
+    });
+
+    try {
+      let res = await doFetch();
+      if (res.status === 401) {
+        const refreshed = await this.refreshAccessToken();
+        if (refreshed) res = await doFetch();
+      }
+      if (!res.ok || !res.body) {
+        const errText = await res.text().catch(() => '');
+        return { ok: false, status: res.status, error: errText || `Stream failed (${res.status})` };
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let donePayload = null;
+      let streamError = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() || '';
+        for (const frame of frames) {
+          for (const rawLine of frame.split('\n')) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr) continue;
+            let evt;
+            try {
+              evt = JSON.parse(jsonStr);
+            } catch {
+              continue;
+            }
+            if (evt.type === 'progress') {
+              if (onProgress) onProgress(evt);
+            } else if (evt.type === 'done') {
+              donePayload = evt;
+              if (onDone) onDone(evt);
+            } else if (evt.type === 'error') {
+              streamError = evt.message || 'SLA extraction failed.';
+              if (onError) onError(streamError);
+            }
+          }
+        }
+      }
+
+      if (streamError) return { ok: false, status: 500, error: streamError };
+      return { ok: true, status: 200, data: donePayload };
+    } catch (err) {
+      return { ok: false, status: 0, error: err?.message || 'Network error during SLA extraction stream.' };
     }
   }
 

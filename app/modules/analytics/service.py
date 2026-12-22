@@ -10,7 +10,7 @@ from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
-from app.modules.analytics.repository import AnalyticsRepository
+from app.modules.analytics.repository import AnalyticsRepository, resolve_period_range
 from app.modules.analytics.schemas import (
     CarrierPerformanceMetric,
     CarrierPerformanceResponse,
@@ -30,9 +30,15 @@ class AnalyticsService:
         self.session = session
         self.repository = AnalyticsRepository(session)
 
-    async def get_carrier_performance(self) -> CarrierPerformanceResponse:
+    async def get_carrier_performance(
+        self,
+        period: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> CarrierPerformanceResponse:
         """Calculates multi-dimensional performance scorecards for active carriers."""
-        raw_data = await self.repository.get_carrier_scorecard_data()
+        sdt, edt = resolve_period_range(period, start_date=start_date, end_date=end_date)
+        raw_data = await self.repository.get_carrier_scorecard_data(start_date=sdt, end_date=edt)
         metrics: List[CarrierPerformanceMetric] = []
 
         for item in raw_data:
@@ -130,9 +136,15 @@ class AnalyticsService:
             total_carriers=len(metrics),
         )
 
-    async def get_root_cause_distribution(self) -> RootCauseDistributionResponse:
-        """Calculates Pareto distribution across all logged exception types."""
-        raw_items = await self.repository.get_root_cause_distribution_data()
+    async def get_root_cause_distribution(
+        self,
+        period: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> RootCauseDistributionResponse:
+        """Calculates Pareto distribution across logged exception types."""
+        sdt, edt = resolve_period_range(period, start_date=start_date, end_date=end_date)
+        raw_items = await self.repository.get_root_cause_distribution_data(start_date=sdt, end_date=edt)
         total_exc = sum(r["count"] for r in raw_items)
 
         items: List[RootCauseItem] = []
@@ -154,9 +166,15 @@ class AnalyticsService:
             most_frequent_type=most_frequent,
         )
 
-    async def get_sla_compliance(self) -> SLAComplianceMetric:
+    async def get_sla_compliance(
+        self,
+        period: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> SLAComplianceMetric:
         """Calculates overall operational SLA compliance and breach statistics."""
-        data = await self.repository.get_sla_compliance_data()
+        sdt, edt = resolve_period_range(period, start_date=start_date, end_date=end_date)
+        data = await self.repository.get_sla_compliance_data(start_date=sdt, end_date=edt)
         tot = data["total_exceptions"]
         breached = data["breached_count"]
         resolved_within = data["resolved_within_sla"]
@@ -179,9 +197,50 @@ class AnalyticsService:
             critical_compliance_rate_pct=crit_compliance_rate,
         )
 
-    async def get_financial_exposure(self) -> FinancialExposureSummary:
-        """Retrieves financial damage aggregation across all impact assessments."""
-        data = await self.repository.get_financial_exposure_data()
+    async def get_financial_exposure(
+        self,
+        period: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        currency: str = "USD",
+    ) -> FinancialExposureSummary:
+        """Retrieves financial damage aggregation across impact assessments in target regional currency."""
+        from sqlalchemy import select as _sa_select
+        from app.modules.finance.models import ExchangeRateRecord
+
+        sdt, edt = resolve_period_range(period, start_date=start_date, end_date=end_date)
+        data = await self.repository.get_financial_exposure_data(start_date=sdt, end_date=edt)
+        curr = (currency or "INR").strip().upper()
+        fx_mult = 1.0
+        if curr != "USD":
+            try:
+                fx_row = (
+                    await self.repository.session.execute(
+                        _sa_select(ExchangeRateRecord).where(
+                            ExchangeRateRecord.currency_code == curr,
+                            ExchangeRateRecord.is_active.is_(True),
+                        )
+                    )
+                ).scalars().first()
+                if fx_row and fx_row.rate_per_usd:
+                    fx_mult = float(fx_row.rate_per_usd)
+                elif curr == "INR":
+                    fx_mult = 84.50
+            except Exception:
+                if curr == "INR":
+                    fx_mult = 84.50
+
+        if fx_mult != 1.0:
+            for k in (
+                "total_exposure_usd",
+                "delay_costs_usd",
+                "cargo_damage_usd",
+                "contractual_penalties_usd",
+                "auto_escalated_exposure_usd",
+            ):
+                if k in data and data[k] is not None:
+                    data[k] = round(float(data[k]) * fx_mult, 2)
+        data["currency"] = curr
         return FinancialExposureSummary(**data)
 
     async def get_pilot_business_value(
@@ -227,9 +286,15 @@ class AnalyticsService:
             assumption_note=note,
         )
 
-    async def generate_exceptions_csv(self) -> str:
+    async def generate_exceptions_csv(
+        self,
+        period: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> str:
         """Compiles a CSV formatted report of operational disruptions and shipments."""
-        records = await self.repository.get_exceptions_for_export()
+        sdt, edt = resolve_period_range(period, start_date=start_date, end_date=end_date)
+        records = await self.repository.get_exceptions_for_export(start_date=sdt, end_date=edt)
         output = io.StringIO()
         writer = csv.writer(output)
 

@@ -44,6 +44,7 @@ async def list_audit_logs(
     resource_type: Optional[str] = Query(None, description="Filter by resource type"),
     resource_id: Optional[str] = Query(None, description="Filter by resource ID"),
     actor_email: Optional[str] = Query(None, description="Filter by actor email"),
+    actor_role: Optional[str] = Query(None, description="Filter by actor role"),
     from_date: Optional[datetime] = Query(None, description="Filter start date"),
     to_date: Optional[datetime] = Query(None, description="Filter end date"),
     service: AuditService = Depends(get_audit_service),
@@ -56,6 +57,7 @@ async def list_audit_logs(
         resource_type=resource_type,
         resource_id=resource_id,
         actor_email=actor_email,
+        actor_role=actor_role,
         from_date=from_date,
         to_date=to_date,
     )

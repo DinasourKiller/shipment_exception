@@ -7,6 +7,7 @@ proactive customer communications, and Ollama subsystem health checks.
 from typing import List, Optional
 import uuid
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
@@ -280,6 +281,28 @@ async def cs_support_assistant(
         data=result,
         message="AI Support Assistant response generated.",
         correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/cs-assistant/stream",
+    status_code=status.HTTP_200_OK,
+    summary="Streaming Customer Service AI Support Assistant (SSE)",
+    description="Streams AI assistant responses token-by-token over Server-Sent Events using live PostgreSQL context.",
+)
+async def cs_support_assistant_stream(
+    payload: CSAssistantRequest,
+    service: AIService = Depends(get_ai_service),
+    current_user: User = Depends(require_permissions("exceptions:read")),
+) -> StreamingResponse:
+    return StreamingResponse(
+        service.stream_cs_query(payload, current_user=current_user),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 

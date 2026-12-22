@@ -1364,7 +1364,7 @@ export default function Login({ onLoginSuccess }) {
           <div
             style={{
               width: '100%',
-              maxWidth: '380px',
+              maxWidth: '430px',
               backgroundColor: '#FFFFFF',
               borderRadius: '20px',
               padding: '24px',
@@ -1609,7 +1609,7 @@ export default function Login({ onLoginSuccess }) {
                     outline: 'none',
                   }}
                 />
-                <div style={{ display: 'flex', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '12px', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     onClick={() => {
@@ -1620,15 +1620,17 @@ export default function Login({ onLoginSuccess }) {
                       background: 'none',
                       border: 'none',
                       padding: 0,
-                      fontSize: '11.5px',
-                      color: '#0F172A',
+                      fontSize: '12px',
+                      color: '#2563EB',
                       cursor: 'pointer',
                       fontWeight: 600,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
                     Have a reset token?
                   </button>
-                  <div style={{ display: 'flex', gap: '8px' }}>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexShrink: 0 }}>
                     <button
                       type="button"
                       onClick={() => {
@@ -1644,6 +1646,8 @@ export default function Login({ onLoginSuccess }) {
                         fontSize: '12px',
                         fontWeight: 600,
                         cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
                       }}
                     >
                       Cancel
@@ -1660,6 +1664,8 @@ export default function Login({ onLoginSuccess }) {
                         fontSize: '12px',
                         fontWeight: 600,
                         cursor: forgotLoading ? 'not-allowed' : 'pointer',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
                       }}
                     >
                       {forgotLoading ? 'Sending...' : 'Send Reset Link'}

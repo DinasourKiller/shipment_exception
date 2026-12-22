@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
 import Pagination from '../components/common/Pagination';
+import { formatCurrency } from '../utils/formatters';
 import {
   RefreshCw,
   Truck,
@@ -708,7 +709,7 @@ export default function RecoveryView({ onNavigate }) {
                     <StatusBadge status={p.status} />
                   </div>
                   <span style={{ fontSize: 12.5, fontWeight: 800, color: '#166534', whiteSpace: 'nowrap' }}>
-                    ${Number(p.estimated_cost || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                    {formatCurrency(p.estimated_cost || 0, p.currency || 'INR')}{' '}
                     <span style={{ fontSize: 11, fontWeight: 600, color: '#64748B' }}>&bull; {p.estimated_recovery_hours || 0}h</span>
                   </span>
                 </div>
@@ -991,7 +992,7 @@ export default function RecoveryView({ onNavigate }) {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Authorized Spot Rate (USD)
+                  Authorized Spot Rate (INR)
                 </label>
                 <input placeholder="e.g. 1200.00"
                   type="number"
@@ -1044,7 +1045,7 @@ export default function RecoveryView({ onNavigate }) {
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Alt. Est. Cost (USD)
+                  Alt. Est. Cost (INR)
                 </label>
                 <input
                   type="number"
@@ -1283,7 +1284,7 @@ export default function RecoveryView({ onNavigate }) {
               <div><strong>Carrier:</strong> {detailsModalPlan.carrier_name} ({detailsModalPlan.carrier_code})</div>
               <div><strong>Driver:</strong> {detailsModalPlan.driver_name || 'Pending'} {detailsModalPlan.driver_phone ? `(${detailsModalPlan.driver_phone})` : ''}</div>
               <div><strong>Vehicle:</strong> {detailsModalPlan.vehicle_plate || 'Pending'}</div>
-              <div><strong>Est. Cost:</strong> ${Number(detailsModalPlan.estimated_cost || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })} {detailsModalPlan.currency || 'USD'}</div>
+              <div><strong>Est. Cost:</strong> {formatCurrency(detailsModalPlan.estimated_cost || 0, detailsModalPlan.currency || 'INR')}</div>
               <div><strong>Turnaround:</strong> {detailsModalPlan.estimated_recovery_hours || 0} hrs</div>
             </div>
             <div style={{ background: '#F8FAFC', borderLeft: '3px solid #2563EB', padding: '10px 12px', borderRadius: 6, color: '#1E293B', lineHeight: 1.5, whiteSpace: 'pre-line' }}>

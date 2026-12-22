@@ -320,6 +320,14 @@ class ShipmentService:
         except Exception:
             mode_val = CanonicalTransportMode.ROAD
 
+        from app.core.regional_context import RegionalContextResolver
+        orig_cc = RegionalContextResolver.infer_country_from_city_or_code(
+            payload.origin_city, getattr(payload, "origin_country", None)
+        ) or "IN"
+        dest_cc = RegionalContextResolver.infer_country_from_city_or_code(
+            payload.destination_city, getattr(payload, "destination_country", None)
+        ) or orig_cc
+
         canonical = CanonicalShipment(
             external_reference=ref_id,
             order_number=payload.order_number,
@@ -330,14 +338,14 @@ class ShipmentService:
             shipper=CanonicalParty(
                 name=payload.shipper_name,
                 contact_email=(payload.customer_email.strip().lower() if payload.customer_email else None),
-                address=CanonicalAddress(city=payload.origin_city, country_code="US"),
+                address=CanonicalAddress(city=payload.origin_city, country_code=orig_cc),
             ),
             consignee=CanonicalParty(
                 name=payload.consignee_name,
-                address=CanonicalAddress(city=payload.destination_city, country_code="US"),
+                address=CanonicalAddress(city=payload.destination_city, country_code=dest_cc),
             ),
-            origin=CanonicalAddress(city=payload.origin_city, country_code="US"),
-            destination=CanonicalAddress(city=payload.destination_city, country_code="US"),
+            origin=CanonicalAddress(city=payload.origin_city, country_code=orig_cc),
+            destination=CanonicalAddress(city=payload.destination_city, country_code=dest_cc),
             carrier_code=payload.carrier_code,
             carrier_name=payload.carrier_name,
             total_packages=payload.total_packages,

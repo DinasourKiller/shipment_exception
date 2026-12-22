@@ -10,9 +10,9 @@ export default function BrandLogo({ collapsed = false, size = 'sm' }) {
         src={transitIqIcon}
         alt="TransitIQ"
         style={{
-          height: 34,
+          height: 30,
           width: 'auto',
-          maxWidth: 42,
+          maxWidth: 38,
           objectFit: 'contain',
           display: 'block',
         }}
@@ -35,7 +35,7 @@ export default function BrandLogo({ collapsed = false, size = 'sm' }) {
         src={transitIqIcon}
         alt=""
         style={{
-          height: isLarge ? 64 : 42,
+          height: isLarge ? 64 : 36,
           width: 'auto',
           objectFit: 'contain',
           display: 'block',

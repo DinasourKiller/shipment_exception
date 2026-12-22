@@ -472,45 +472,34 @@ export default function CarriersView() {
 
       if (!editingCarrier && createLoginOnOnboard) {
         try {
-          let carrierRoleIds = [];
-          const rolesRes = await api.getRoles();
-          if (rolesRes.ok && rolesRes.data) {
-            const rolesList = rolesRes.data.data || rolesRes.data.items || rolesRes.data || [];
-            const carrierRole = rolesList.find((r) => (r.name || '').toLowerCase().includes('carrier'));
-            if (carrierRole?.id) carrierRoleIds = [carrierRole.id];
-          }
-          if (carrierRoleIds.length === 0) {
-            showToast(`Carrier "${name}" saved, but Carrier role was not found in database.`, 'warning');
-          } else {
-            const loginRes = await api.createUser({
-              email: onboardForm.email.trim().toLowerCase(),
-              full_name: `${name} (${onboardForm.contact.trim() || 'Carrier Operator'})`,
-              password: onboardTempPassword,
-              role_ids: carrierRoleIds,
-              is_active: true,
-              is_verified: true,
-              send_welcome_email: true,
-            });
-            if (loginRes.ok) {
-              const created = loginRes.data?.data;
-              if (created?.welcome_email_sent === true) {
-                showToast(`Carrier "${name}" saved & login credentials emailed to ${onboardForm.email}!`, 'success');
-              } else if (created?.welcome_email_sent === false) {
-                showToast(
-                  `Carrier "${name}" & login created, but email failed: ${created?.welcome_email_error || 'SMTP error'}.`,
-                  'warning'
-                );
-              } else {
-                showToast(`Carrier "${name}" & portal login created!`, 'success');
-              }
-            } else {
+          const loginRes = await api.createCarrierAccount({
+            email: onboardForm.email.trim().toLowerCase(),
+            full_name: `${name} (${onboardForm.contact.trim() || 'Carrier Operator'})`,
+            carrier_code: code,
+            password: onboardTempPassword,
+            is_active: true,
+            is_verified: true,
+            send_welcome_email: true,
+          });
+          if (loginRes.ok) {
+            const created = loginRes.data?.data;
+            if (created?.welcome_email_sent === true) {
+              showToast(`Carrier "${name}" saved & login credentials emailed to ${onboardForm.email}!`, 'success');
+            } else if (created?.welcome_email_sent === false) {
               showToast(
-                `Carrier "${name}" saved, but login creation failed: ${loginRes.data?.error?.message || loginRes.data?.detail || 'Error'}`,
+                `Carrier "${name}" & login created, but email failed: ${created?.welcome_email_error || 'SMTP error'}.`,
                 'warning'
               );
+            } else {
+              showToast(`Carrier "${name}" & portal login created!`, 'success');
             }
+          } else {
+            showToast(
+              `Carrier "${name}" saved, but login creation failed: ${loginRes.data?.error?.message || loginRes.data?.detail || 'Error'}`,
+              'warning'
+            );
           }
-        } catch (loginErr) {
+        } catch {
           showToast(`Carrier "${name}" saved, but login creation hit a network error.`, 'warning');
         }
       } else {
@@ -760,28 +749,12 @@ export default function CarriersView() {
     }
     setCreatingAccount(true);
     try {
-      // Resolve the exact UUID of the 'Carrier' role from PostgreSQL
-      let carrierRoleIds = [];
-      const rolesRes = await api.getRoles();
-      if (rolesRes.ok && rolesRes.data) {
-        const rolesList = rolesRes.data.data || rolesRes.data.items || rolesRes.data || [];
-        const carrierRole = rolesList.find((r) => (r.name || '').toLowerCase().includes('carrier'));
-        if (carrierRole?.id) {
-          carrierRoleIds = [carrierRole.id];
-        }
-      }
-
-      if (carrierRoleIds.length === 0) {
-        showToast('Could not locate Carrier role in database. Please verify roles.', 'error');
-        return;
-      }
-
       const normalizedEmail = accountForm.email.trim().toLowerCase();
-      const res = await api.createUser({
+      const res = await api.createCarrierAccount({
         email: normalizedEmail,
         full_name: `${accountForm.carrier_name} (${accountForm.contact_name || 'Carrier Operator'})`,
+        carrier_code: accountForm.carrier_code || selectedCarrier?.code || null,
         password: accountForm.temp_password,
-        role_ids: carrierRoleIds,
         is_active: true,
         is_verified: true,
         send_welcome_email: true,

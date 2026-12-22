@@ -244,7 +244,7 @@ export default function DispatcherPlanningView({ onNavigate }) {
 
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Spot Tender Value ($ USD)
+                  Spot Tender Value (₹ INR)
                 </label>
                 <input placeholder="e.g. 1250"
                   type="number"

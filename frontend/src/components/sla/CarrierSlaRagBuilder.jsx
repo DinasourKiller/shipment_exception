@@ -1,7 +1,35 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sparkles, Upload, Plus, Trash2, Edit2, Check, FileText } from 'lucide-react';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import ProgressiveLoader from '../common/ProgressiveLoader';
+
+const SLA_EXTRACTION_STEPS = [
+  {
+    title: 'Reading & Parsing Document',
+    description: 'Extracting text from uploaded PDF, DOCX, TXT, MD, or CSV agreement',
+  },
+  {
+    title: 'Chunking Agreement Text',
+    description: 'Splitting contract text into overlapping semantic RAG chunks',
+  },
+  {
+    title: 'Generating Embeddings & Indexing',
+    description: 'Embedding chunks via qwen3-embedding:0.6b and storing vectors',
+  },
+  {
+    title: 'Retrieving Relevant SLA Clauses',
+    description: 'Matching clauses scoped to selected transport modes & priorities',
+  },
+  {
+    title: 'Extracting Structured SLA Rules',
+    description: 'Parsing deadlines, grace periods, and penalties via gemma2:2b',
+  },
+  {
+    title: 'Validating & Archiving Document',
+    description: 'Checking extracted rules and saving agreement metadata',
+  },
+];
 
 const PRIORITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const CATEGORIES = ['Cooling Chamber', 'Normal', 'Cold-Chain', 'Hazardous', 'Fragile'];
@@ -21,8 +49,21 @@ export default function CarrierSlaRagBuilder({
 }) {
   const { showToast } = useToast();
   const [extracting, setExtracting] = useState(false);
+  const [extractProgress, setExtractProgress] = useState(0);
+  const [extractStep, setExtractStep] = useState(0);
+  const [extractSteps, setExtractSteps] = useState(SLA_EXTRACTION_STEPS);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [ragMeta, setRagMeta] = useState(null);
   const [editingIdx, setEditingIdx] = useState(null);
+
+  useEffect(() => {
+    if (!extracting) return undefined;
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      setElapsedSeconds((Date.now() - startedAt) / 1000);
+    }, 100);
+    return () => clearInterval(timer);
+  }, [extracting]);
 
   const modes = selectedModes.length > 0 ? selectedModes : ['Ground'];
 
@@ -30,26 +71,72 @@ export default function CarrierSlaRagBuilder({
     const file = e.target.files?.[0];
     if (!file) return;
     setExtracting(true);
+    setExtractProgress(4);
+    setExtractStep(0);
+    setElapsedSeconds(0);
+    setExtractSteps(
+      SLA_EXTRACTION_STEPS.map((s, idx) =>
+        idx === 0 ? { ...s, description: `Uploading & preparing '${file.name}'...` } : s
+      )
+    );
+
+    const applyExtractedResult = (d) => {
+      onChangeDocName(d.document_name || file.name);
+      if (onChangeDocId && d.document_id) {
+        onChangeDocId(d.document_id);
+      }
+      onChangeRules(Array.isArray(d.rules) ? d.rules : []);
+      setRagMeta({
+        provider: d.provider,
+        chunks: d.chunks_indexed,
+        modes: d.selected_modes,
+      });
+      showToast(
+        `Extracted ${(d.rules || []).length} SLA rule(s) via ${d.embedding_model} + ${d.llm_model} for ${modes.join(', ')}.`,
+        'success'
+      );
+    };
+
     try {
-      const res = await api.extractSlaRag(file, modes, carrierCode);
-      if (res.ok && res.data?.data) {
-        const d = res.data.data;
-        onChangeDocName(d.document_name || file.name);
-        if (onChangeDocId && d.document_id) {
-          onChangeDocId(d.document_id);
+      let receivedStreamEvent = false;
+      let streamDoneData = null;
+
+      const streamRes = await api.extractSlaRagStream(file, modes, carrierCode, {
+        onProgress: (evt) => {
+          receivedStreamEvent = true;
+          if (typeof evt.progress === 'number') setExtractProgress(evt.progress);
+          if (typeof evt.step === 'number') {
+            setExtractStep(evt.step);
+            setExtractSteps((prev) =>
+              prev.map((s, idx) =>
+                idx === evt.step
+                  ? { ...s, title: evt.title || s.title, description: evt.detail || s.description }
+                  : s
+              )
+            );
+          }
+        },
+        onDone: (evt) => {
+          receivedStreamEvent = true;
+          setExtractProgress(100);
+          setExtractStep(SLA_EXTRACTION_STEPS.length - 1);
+          streamDoneData = evt?.data || null;
+        },
+      });
+
+      if (streamRes.ok && streamDoneData) {
+        applyExtractedResult(streamDoneData);
+      } else if (!receivedStreamEvent) {
+        // Fallback to non-streaming extraction if SSE is unavailable
+        const res = await api.extractSlaRag(file, modes, carrierCode);
+        if (res.ok && res.data?.data) {
+          setExtractProgress(100);
+          applyExtractedResult(res.data.data);
+        } else {
+          showToast(res.data?.error?.message || res.data?.detail || 'Failed to extract SLA from document.', 'error');
         }
-        onChangeRules(Array.isArray(d.rules) ? d.rules : []);
-        setRagMeta({
-          provider: d.provider,
-          chunks: d.chunks_indexed,
-          modes: d.selected_modes,
-        });
-        showToast(
-          `Extracted ${(d.rules || []).length} SLA rule(s) via ${d.embedding_model} + ${d.llm_model} for ${modes.join(', ')}.`,
-          'success'
-        );
       } else {
-        showToast(res.data?.error?.message || res.data?.detail || 'Failed to extract SLA from document.', 'error');
+        showToast(streamRes.error || 'Failed to extract SLA from document.', 'error');
       }
     } catch {
       showToast('Network error during RAG SLA extraction.', 'error');
@@ -170,6 +257,22 @@ export default function CarrierSlaRagBuilder({
           </button>
         </div>
       </div>
+
+      {extracting && (
+        <ProgressiveLoader
+          compact
+          progress={extractProgress}
+          currentStep={extractStep}
+          elapsedSeconds={elapsedSeconds}
+          steps={extractSteps}
+          modelName="qwen3-embedding:0.6b + gemma2:2b"
+          engineLabel="SLA RAG Extraction Pipeline"
+          progressLabel="SLA Document Extraction Progress"
+          activeBadgeLabel="In Progress..."
+          doneBadgeLabel="Done"
+          footerNote="Extracting SLA rules locally. You can review and edit every rule before saving."
+        />
+      )}
 
       {loading && (
         <div style={{ fontSize: 11.5, color: '#64748B', padding: '4px 0' }}>

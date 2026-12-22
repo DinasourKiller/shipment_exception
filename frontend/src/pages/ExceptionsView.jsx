@@ -68,6 +68,13 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
   const [scanRunning, setScanRunning] = useState(false);
   const [sendingRecovery, setSendingRecovery] = useState(false);
   const [carrierEmailOverride, setCarrierEmailOverride] = useState('');
+  const [allowedExceptionOptions, setAllowedExceptionOptions] = useState([]);
+  const [allowedSlaMeta, setAllowedSlaMeta] = useState({ has_carrier_sla: false, carrier_name: '', sla_categories: [] });
+  const [activeAiConfig, setActiveAiConfig] = useState({
+    provider: 'ollama',
+    model_engine: 'Configured AI Engine',
+    ollama_model: '',
+  });
   const [reportForm, setReportForm] = useState({
     shipment_id: '',
     exception_type: 'VEHICLE_BREAKDOWN',
@@ -75,6 +82,33 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
     title: '',
     description: '',
   });
+
+  useEffect(() => {
+    let active = true;
+    async function loadAllowed() {
+      if (!reportForm.shipment_id) return;
+      try {
+        const res = await api.getAllowedExceptionTypes(reportForm.shipment_id);
+        if (active && res.ok && res.data?.data) {
+          const d = res.data.data;
+          const opts = Array.isArray(d.options) ? d.options : [];
+          setAllowedExceptionOptions(opts);
+          setAllowedSlaMeta({
+            has_carrier_sla: Boolean(d.has_carrier_sla),
+            carrier_name: d.carrier_name || '',
+            sla_categories: d.sla_categories || [],
+          });
+          if (opts.length > 0 && !opts.some((o) => o.value === reportForm.exception_type)) {
+            setReportForm((prev) => ({ ...prev, exception_type: opts[0].value }));
+          }
+        }
+      } catch {
+        // Fallback handled by existing options if API fails
+      }
+    }
+    loadAllowed();
+    return () => { active = false; };
+  }, [reportForm.shipment_id]);
 
   useEffect(() => {
     if (openReportModal) {
@@ -101,6 +135,11 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
 
   useEffect(() => {
     loadShipmentsForReport();
+    api.getAiConfig().then((res) => {
+      if (res.ok && res.data?.data) {
+        setActiveAiConfig(res.data.data);
+      }
+    }).catch(() => {});
   }, []);
 
   async function loadShipmentsForReport() {
@@ -213,16 +252,20 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
         carrier_fault_attribution: rpt.carrier_fault_attribution || 'Carrier SLA accountability under active corridor agreement',
         confidence: rpt.confidence_score ?? 0.94,
         primary_strategy: rpt.primary_strategy || 'VEHICLE_REPLACEMENT',
-        estimated_cost_usd: rpt.estimated_cost_usd ?? 950,
+        estimated_cost_usd: rpt.estimated_cost ?? rpt.estimated_cost_usd ?? 0,
         estimated_recovery_hours: rpt.estimated_recovery_hours ?? 2.5,
         alternative_strategy: rpt.alternative_strategy || 'ROUTE_REDIRECT',
         alternative_summary: rpt.alternative_summary || '',
-        alternative_cost_usd: rpt.alternative_cost_usd ?? 450,
+        alternative_cost_usd: rpt.alternative_cost ?? rpt.alternative_cost_usd ?? 0,
+        cost_breakdown: rpt.cost_breakdown || null,
+        compliance_checks: rpt.compliance_checks || rpt.cost_breakdown?.compliance_checks || [],
+        route_distance_km: rpt.route_distance_km ?? rpt.cost_breakdown?.distance_km ?? null,
+        fuel_rate_per_liter: rpt.fuel_rate_per_liter ?? null,
         shipment_parameters: rpt.shipment_parameters || null,
         exception_parameters: rpt.exception_parameters || null,
         financial_impact: rpt.financial_impact || null,
         regional_context: rpt.regional_context || null,
-        currency: rpt.currency || rpt.financial_impact?.currency || 'USD',
+        currency: rpt.currency || rpt.regional_context?.operational_currency || rpt.financial_impact?.currency || 'INR',
         cost_source_type: rpt.cost_source_type || rpt.financial_impact?.cost_source_type || null,
         is_verified: Boolean(rpt.is_verified ?? rpt.financial_impact?.is_verified),
         data_limitations: rpt.data_limitations || rpt.financial_impact?.data_limitations || [],
@@ -276,11 +319,16 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
           carrier_fault_attribution: pkgData?.carrier_fault_attribution || 'Carrier SLA accountability under active corridor agreement',
           confidence: pkgData?.confidence_score ?? 0.94,
           primary_strategy: pkgData?.primary_strategy || 'VEHICLE_REPLACEMENT',
-          estimated_cost_usd: pkgData?.estimated_cost_usd ?? 950,
+          estimated_cost_usd: pkgData?.estimated_cost ?? pkgData?.estimated_cost_usd ?? 0,
           estimated_recovery_hours: pkgData?.estimated_recovery_hours ?? 2.5,
           alternative_strategy: pkgData?.alternative_strategy || 'ROUTE_REDIRECT',
           alternative_summary: pkgData?.alternative_summary || 'Dynamic corridor route diversion',
-          alternative_cost_usd: pkgData?.alternative_cost_usd ?? 450,
+          alternative_cost_usd: pkgData?.alternative_cost ?? pkgData?.alternative_cost_usd ?? 0,
+          cost_breakdown: pkgData?.cost_breakdown || null,
+          compliance_checks: pkgData?.compliance_checks || pkgData?.cost_breakdown?.compliance_checks || [],
+          route_distance_km: pkgData?.route_distance_km ?? pkgData?.cost_breakdown?.distance_km ?? null,
+          fuel_rate_per_liter: pkgData?.fuel_rate_per_liter ?? null,
+          currency: pkgData?.currency || pkgData?.regional_context?.operational_currency || pkgData?.financial_impact?.currency || 'INR',
           shipment_parameters: pkgData?.shipment_parameters || null,
           exception_parameters: pkgData?.exception_parameters || null,
           financial_impact: pkgData?.financial_impact || null,
@@ -1049,82 +1097,145 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
       )}
 
       {/* Modal: AI Root Cause Diagnostics */}
-      {activeModal === 'ai' && (
+      {activeModal === 'ai' && (() => {
+        const dynamicModelLabel = activeAiConfig?.ollama_model
+          ? `${activeAiConfig.ollama_model}${activeAiConfig.model_engine ? ` (${activeAiConfig.model_engine})` : ''}`
+          : (activeAiConfig?.model_engine || 'Configured AI Engine');
+        const isLocal = (activeAiConfig?.provider || 'ollama') === 'ollama';
+        return (
         <Modal
           isOpen={activeModal === 'ai'}
           onClose={() => {
             if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
             setActiveModal(null);
           }}
-          title="AI Diagnostics &amp; Recovery Playbook (Gemma-2 Local Engine)"
-          maxWidth={620}
+          title={`AI Diagnostics & Recovery Playbook (${dynamicModelLabel})`}
+          maxWidth={840}
         >
           {loaderProgress < 100 && !aiAnalysis ? (
             <ProgressiveLoader
               progress={loaderProgress}
               currentStep={loaderStep}
               elapsedSeconds={elapsedSeconds}
-              modelName="Gemma-2 (Local Ollama Engine)"
+              modelName={dynamicModelLabel}
+              footerNote={
+                isLocal
+                  ? 'Running offline neural inference locally. No proprietary shipment telematics leave your network boundary.'
+                  : `Running cloud neural inference via ${activeAiConfig?.model_engine || activeAiConfig?.provider || 'configured LLM provider'}.`
+              }
             />
           ) : aiAnalysis ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {/* Primary Root Cause Attribution */}
-              <div style={{ background: '#F8FAFC', padding: '14px 16px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
-                    Primary Root Cause Attribution
-                  </span>
-                  <span style={{ fontSize: 11, fontWeight: 800, color: '#166534', background: '#DCFCE7', padding: '2px 8px', borderRadius: 4 }}>
-                    Confidence: {aiAnalysis.confidence ? (aiAnalysis.confidence * 100).toFixed(0) + '%' : '94%'}
+              {/* Carrier Alternative Requirement Banner (when re-analyzed per carrier request) */}
+              {aiAnalysis.carrier_reopen_expectation && (
+                <div style={{ background: '#FFFBEB', padding: '10px 14px', borderRadius: 8, border: '1px solid #FDE68A', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <div>
+                    <div style={{ fontSize: 10.5, fontWeight: 800, color: '#92400E', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Tailored to Carrier Alternative Requirement
+                    </div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: '#78350F', marginTop: 2 }}>
+                      &ldquo;{aiAnalysis.carrier_reopen_expectation}&rdquo;
+                    </div>
+                  </div>
+                  <span style={{ fontSize: 10.5, fontWeight: 800, color: '#92400E', background: '#FEF3C7', padding: '3px 8px', borderRadius: 999, border: '1px solid #FCD34D', whiteSpace: 'nowrap' }}>
+                    Carrier Constraint Active
                   </span>
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', lineHeight: 1.4 }}>
-                  {aiAnalysis.primary_cause}
-                </div>
-              </div>
+              )}
 
-              {/* Telemetry Evidence & Contributing Factors */}
+              {/* 2-Column Executive Summary: Root Cause (Left) + Recommended Solution (Right) */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }}>
-                  <div style={{ fontWeight: 700, color: '#475569', marginBottom: 6, fontSize: 11, textTransform: 'uppercase' }}>
-                    Contributing Factors
+                <div style={{ background: '#F8FAFC', padding: '14px 16px', borderRadius: 10, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 10.5, fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Root Cause Attribution
+                    </span>
+                    <span style={{ fontSize: 10.5, fontWeight: 800, color: '#166534', background: '#DCFCE7', padding: '2px 8px', borderRadius: 999 }}>
+                      {aiAnalysis.confidence ? (aiAnalysis.confidence * 100).toFixed(0) + '% Conf.' : '94% Conf.'}
+                    </span>
                   </div>
-                  <ul style={{ margin: 0, paddingLeft: 16, color: '#334155' }}>
-                    {aiAnalysis.contributing_factors.map((f, i) => (
-                      <li key={i} style={{ marginBottom: 3 }}>{f}</li>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', lineHeight: 1.45 }}>
+                    {aiAnalysis.primary_cause}
+                  </div>
+                  {Array.isArray(aiAnalysis.contributing_factors) && aiAnalysis.contributing_factors.length > 0 && (
+                    <ul style={{ margin: '2px 0 0', paddingLeft: 16, fontSize: 11.5, color: '#475569', borderTop: '1px solid #E2E8F0', paddingTop: 6 }}>
+                      {aiAnalysis.contributing_factors.map((f, i) => (
+                        <li key={i} style={{ marginBottom: 2 }}>{f}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div style={{ background: 'linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%)', padding: '14px 16px', borderRadius: 10, border: '1px solid #BFDBFE', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 10.5, fontWeight: 800, color: '#1E40AF', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Recommended: {aiAnalysis.primary_strategy || 'RECOVERY'}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: '#1E3A8A', background: '#DBEAFE', padding: '2px 8px', borderRadius: 999 }}>
+                        {formatCurrency(aiAnalysis.estimated_cost_usd || 0, aiAnalysis.currency || 'INR')}
+                      </span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#1E40AF', background: '#FFFFFF', padding: '2px 8px', borderRadius: 999, border: '1px solid #BFDBFE' }}>
+                        {aiAnalysis.estimated_recovery_hours || 2.5}h{aiAnalysis.route_distance_km ? ` • ${aiAnalysis.route_distance_km} km` : ''}
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1E3A8A', lineHeight: 1.45 }}>
+                    {aiAnalysis.suggested_playbook}
+                  </div>
+                  {aiAnalysis.alternative_summary && (
+                    <div style={{ fontSize: 11.5, color: '#3730A3', borderTop: '1px solid #BFDBFE', paddingTop: 6, marginTop: 'auto' }}>
+                      <strong>Secondary Option ({aiAnalysis.alternative_strategy}):</strong> {aiAnalysis.alternative_summary} ({formatCurrency(aiAnalysis.alternative_cost_usd || 0, aiAnalysis.currency || 'INR')})
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Telemetry Corroboration Strip */}
+              {aiAnalysis.telemetry_summary && (
+                <div style={{ background: '#F8FAFC', padding: '8px 12px', borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 11.5, color: '#334155', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <strong style={{ color: '#475569', fontSize: 10.5, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Telemetry Corroboration:</strong>
+                  <span>{aiAnalysis.telemetry_summary}</span>
+                </div>
+              )}
+
+              {/* Dynamic Route, Fuel & Statutory Cost Breakdown */}
+              {aiAnalysis.cost_breakdown?.breakdown?.length > 0 && (
+                <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', textTransform: 'uppercase' }}>
+                      Dynamic Cost Breakdown ({aiAnalysis.currency || 'INR'})
+                    </span>
+                    <span style={{ fontSize: 11, color: '#475569' }}>
+                      {aiAnalysis.route_distance_km ? `${aiAnalysis.route_distance_km} km` : ''}
+                      {aiAnalysis.fuel_rate_per_liter ? ` • Diesel ${formatCurrency(aiAnalysis.fuel_rate_per_liter, aiAnalysis.currency || 'INR')}/L` : ''}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {aiAnalysis.cost_breakdown.breakdown.map((item, idx) => (
+                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#334155', borderBottom: '1px dashed #E2E8F0', paddingBottom: 3 }}>
+                        <span>
+                          {item.label}
+                          {item.assumption_note ? <span style={{ color: '#64748B', marginLeft: 6 }}>({item.assumption_note})</span> : null}
+                        </span>
+                        <span style={{ fontWeight: 700 }}>
+                          {item.amount != null ? formatCurrency(item.amount, item.currency || aiAnalysis.currency || 'INR') : 'Rate Required'}
+                        </span>
+                      </div>
                     ))}
-                  </ul>
-                </div>
-
-                <div style={{ background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }}>
-                  <div style={{ fontWeight: 700, color: '#475569', marginBottom: 6, fontSize: 11, textTransform: 'uppercase' }}>
-                    Telemetry Corroboration
                   </div>
-                  <div style={{ color: '#334155', lineHeight: 1.4 }}>
-                    {aiAnalysis.telemetry_summary}
-                  </div>
+                  {aiAnalysis.compliance_checks?.length > 0 && (
+                    <div style={{ marginTop: 4, paddingTop: 6, borderTop: '1px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 800, color: '#0F766E', textTransform: 'uppercase' }}>
+                        Regional Statutory &amp; Legal Compliance
+                      </span>
+                      {aiAnalysis.compliance_checks.map((chk, i) => (
+                        <div key={i} style={{ fontSize: 11, color: '#115E59' }}>• {chk}</div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-
-              {/* Recommended Resolution Playbook + Cost + Alternative */}
-              <div style={{ background: '#EFF6FF', padding: 14, borderRadius: 8, border: '1px solid #BFDBFE', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#1E40AF', textTransform: 'uppercase' }}>
-                    Recommended Solution ({aiAnalysis.primary_strategy || 'RECOVERY'})
-                  </span>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1E3A8A' }}>
-                    Est. {formatCurrency(aiAnalysis.estimated_cost_usd || 0, aiAnalysis.currency || 'USD')} &bull; {aiAnalysis.estimated_recovery_hours || 2.5}h
-                  </span>
-                </div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#1E3A8A' }}>
-                  {aiAnalysis.suggested_playbook}
-                </div>
-                {aiAnalysis.alternative_summary && (
-                  <div style={{ fontSize: 11.5, color: '#3730A3', borderTop: '1px solid #BFDBFE', paddingTop: 6, marginTop: 2 }}>
-                    <strong>Alternative Option ({aiAnalysis.alternative_strategy}):</strong> {aiAnalysis.alternative_summary} (Est. {formatCurrency(aiAnalysis.alternative_cost_usd || 0, aiAnalysis.currency || 'USD')})
-                  </div>
-                )}
-              </div>
+              )}
 
               {/* Current Route vs. Alternative Route Options */}
               {aiAnalysis.route_plan && (
@@ -1188,7 +1299,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                               )}
                             </div>
                             <span style={{ fontSize: 11, fontWeight: 700, color: '#1E3A8A' }}>
-                              +{rt.estimated_additional_hours}h &bull; Est. {formatCurrency(rt.estimated_cost_usd || 0, aiAnalysis.currency || 'USD')}
+                              +{rt.estimated_additional_hours}h &bull; Est. {formatCurrency(rt.estimated_cost_usd || 0, aiAnalysis.currency || aiAnalysis.regional_context?.operational_currency || 'INR')}
                             </span>
                           </div>
                           <div style={{ fontSize: 11.5, color: '#334155' }}>
@@ -1249,7 +1360,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 <div style={{ background: '#F0FDF4', padding: 12, borderRadius: 8, border: '1px solid #BBF7D0', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, fontSize: 10.5 }}>
                     <span style={{ color: '#166534', fontWeight: 700 }}>
-                      REGIONAL CONTEXT: {aiAnalysis.regional_context?.exception_country || 'GLOBAL'} ({aiAnalysis.currency || 'USD'}) &bull; {aiAnalysis.cost_source_type || 'ESTIMATE'}
+                      REGIONAL CONTEXT: {aiAnalysis.regional_context?.exception_country || 'IN'} ({aiAnalysis.currency || aiAnalysis.regional_context?.operational_currency || 'INR'}) &bull; {aiAnalysis.cost_source_type || 'ESTIMATE'}
                     </span>
                     <span style={{ padding: '2px 8px', borderRadius: 999, fontWeight: 700, background: aiAnalysis.is_verified ? '#DCFCE7' : '#FEF3C7', color: aiAnalysis.is_verified ? '#166534' : '#92400E' }}>
                       {aiAnalysis.is_verified ? 'Verified Rate' : 'Unverified / Pending Regional Rate'}
@@ -1258,19 +1369,19 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, fontSize: 11.5 }}>
                     <div>
                       <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Cargo at Risk</div>
-                      <div style={{ fontWeight: 800, color: '#0F172A', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.cargo_at_risk_usd || 0, aiAnalysis.currency || 'USD')}</div>
+                      <div style={{ fontWeight: 800, color: '#0F172A', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.cargo_at_risk_usd || 0, aiAnalysis.currency || aiAnalysis.regional_context?.operational_currency || 'INR')}</div>
                     </div>
                     <div>
                       <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>SLA Penalty</div>
-                      <div style={{ fontWeight: 800, color: '#B45309', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.sla_penalty_exposure_usd || 0, aiAnalysis.currency || 'USD')}</div>
+                      <div style={{ fontWeight: 800, color: '#B45309', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.sla_penalty_exposure_usd || 0, aiAnalysis.currency || aiAnalysis.regional_context?.operational_currency || 'INR')}</div>
                     </div>
                     <div>
                       <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Recovery Cost</div>
-                      <div style={{ fontWeight: 800, color: '#1D4ED8', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.estimated_recovery_cost_usd || 0, aiAnalysis.currency || 'USD')}</div>
+                      <div style={{ fontWeight: 800, color: '#1D4ED8', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.estimated_recovery_cost_usd || 0, aiAnalysis.currency || aiAnalysis.regional_context?.operational_currency || 'INR')}</div>
                     </div>
                     <div>
                       <div style={{ color: '#166534', fontWeight: 700, fontSize: 10, textTransform: 'uppercase' }}>Total Exposure</div>
-                      <div style={{ fontWeight: 800, color: '#DC2626', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.total_financial_exposure_usd || 0, aiAnalysis.currency || 'USD')}</div>
+                      <div style={{ fontWeight: 800, color: '#DC2626', fontSize: 13 }}>{formatCurrency(aiAnalysis.financial_impact.total_financial_exposure_usd || 0, aiAnalysis.currency || aiAnalysis.regional_context?.operational_currency || 'INR')}</div>
                     </div>
                   </div>
                   {Array.isArray(aiAnalysis.data_limitations) && aiAnalysis.data_limitations.length > 0 && (
@@ -1336,7 +1447,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                                 <td style={{ padding: '4px 6px', fontWeight: 700 }}>#{opt.rank || '-'}</td>
                                 <td style={{ padding: '4px 6px', fontWeight: 600 }}>{opt.title}</td>
                                 <td style={{ padding: '4px 6px' }}>{opt.feasibility?.status || 'FEASIBLE'}</td>
-                                <td style={{ padding: '4px 6px' }}>{opt.estimated_cost !== null && opt.estimated_cost !== undefined ? formatCurrency(opt.estimated_cost, opt.currency || 'USD') : 'Rate Required'}</td>
+                                <td style={{ padding: '4px 6px' }}>{opt.estimated_cost !== null && opt.estimated_cost !== undefined ? formatCurrency(opt.estimated_cost, opt.currency || aiAnalysis.currency || aiAnalysis.regional_context?.operational_currency || 'INR') : 'Rate Required'}</td>
                                 <td style={{ padding: '4px 6px' }}>{opt.estimated_duration_hours ?? '-'}h</td>
                                 <td style={{ padding: '4px 6px', fontWeight: 700, color: '#1D4ED8' }}>{opt.topsis_score !== null && opt.topsis_score !== undefined ? opt.topsis_score.toFixed(3) : '-'}</td>
                               </tr>
@@ -1400,7 +1511,17 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
               </div>
 
               {/* Action Buttons */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
+              {(() => {
+                const st = (currentException?.status || '').toUpperCase();
+                const canProposeOrReanalyze = ['OPEN', 'ACKNOWLEDGED', 'INVESTIGATING', 'UNDER_ANALYSIS', 'REOPENED', 'ESCALATED'].includes(st);
+                const isAwaitingCarrier = ['AWAITING_CARRIER_RESPONSE', 'AWAITING_CARRIER_ACTION', 'SOLUTION_PROPOSED'].includes(st);
+                return (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
+                {isAwaitingCarrier && (
+                  <span style={{ marginRight: 'auto', fontSize: 11.5, fontWeight: 600, color: '#B45309', background: '#FEF3C7', padding: '5px 10px', borderRadius: 6, border: '1px solid #FDE68A' }}>
+                    Awaiting Carrier Response — Reanalysis &amp; re-dispatch unlock if the carrier requests an alternative solution.
+                  </span>
+                )}
                 <button
                   onClick={() => setActiveModal(null)}
                   style={{
@@ -1416,7 +1537,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                 >
                   Dismiss
                 </button>
-                {currentException && !['CLOSED', 'RESOLVED'].includes((currentException.status || '').toUpperCase()) && (
+                {currentException && canProposeOrReanalyze && (
                   <button
                     type="button"
                     disabled={sendingRecovery}
@@ -1439,6 +1560,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                     <span>Reanalyze</span>
                   </button>
                 )}
+                {currentException && canProposeOrReanalyze && (
                 <button
                   disabled={sendingRecovery}
                   onClick={async () => {
@@ -1491,11 +1613,15 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
                       ? 'Auto-Dispatch to Driver & Notify Carrier'
                       : 'Send for Recovery to Carrier (App + Email)'}
                 </button>
+                )}
               </div>
+                );
+              })()}
             </div>
           ) : null}
         </Modal>
-      )}
+        );
+      })()}
 
       {/* Modal: Report Transit Disruption */}
       {activeModal === 'report' && (
@@ -1579,22 +1705,25 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                 Disruption Category
+                {allowedSlaMeta.has_carrier_sla && (
+                  <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 600, color: '#0369A1' }}>
+                    (Scoped to {allowedSlaMeta.carrier_name} SLA)
+                  </span>
+                )}
               </label>
               <CustomSelect
                 value={reportForm.exception_type}
                 onChange={(e) => setReportForm({ ...reportForm, exception_type: e.target.value })}
-                options={[
-                  { value: 'VEHICLE_BREAKDOWN', label: 'Mechanical Tractor / Reefer Breakdown' },
-                  { value: 'TEMPERATURE_EXCURSION', label: 'Cold-Chain Thermal Excursion' },
-                  { value: 'DELAY', label: 'Highway Closure / Transit Delay' },
-                  { value: 'ROUTE_DEVIATION', label: 'Unauthorized Route Deviation' },
-                  { value: 'WEATHER_DISRUPTION', label: 'Extreme Weather / Flash Flood' },
-                  { value: 'CUSTOMS_HOLD', label: 'Customs / Border Regulatory Hold' },
-                  { value: 'COMMUNICATION_LOSS', label: 'GPS / Telemetry Communication Loss' },
-                  { value: 'GEOFENCE_BREACH', label: 'Geofence Breach' },
-                  { value: 'UNAUTHORIZED_DWELL', label: 'Unauthorized Dwell' },
-                  { value: 'OTHER', label: 'Other Operational Disruption' },
-                ]}
+                options={
+                  allowedExceptionOptions.length > 0
+                    ? allowedExceptionOptions
+                    : [
+                        { value: 'VEHICLE_BREAKDOWN', label: 'Mechanical Tractor / Reefer Breakdown' },
+                        { value: 'DELAY', label: 'Highway Closure / Transit Delay' },
+                        { value: 'ROUTE_DEVIATION', label: 'Unauthorized Route Deviation' },
+                        { value: 'WEATHER_DISRUPTION', label: 'Extreme Weather / Flash Flood' },
+                      ]
+                }
                 style={{ width: '100%', height: 36, fontSize: 12 }}
               />
             </div>

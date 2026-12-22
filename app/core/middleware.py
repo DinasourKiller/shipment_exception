@@ -12,7 +12,7 @@ from app.common.constants import CORRELATION_ID_HEADER
 from app.config import get_settings
 from app.core.exceptions import UnauthorizedException
 from app.core.jwt import decode_access_token
-from app.core.logging import get_logger, set_correlation_id
+from app.core.logging import clear_audit_actor, get_logger, set_audit_actor, set_correlation_id
 
 settings = get_settings()
 logger = get_logger("control_tower.middleware")
@@ -44,9 +44,17 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         correlation_id = request.headers.get(CORRELATION_ID_HEADER) or uuid.uuid4().hex
         set_correlation_id(correlation_id)
+        forwarded_for = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        client_ip = forwarded_for or (request.client.host if request.client else None)
+        user_agent = (request.headers.get("User-Agent") or "")[:255] or None
+        clear_audit_actor()
+        set_audit_actor(ip_address=client_ip, user_agent=user_agent)
 
         start_time = time.perf_counter()
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        finally:
+            clear_audit_actor()
         process_time_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
         response.headers[CORRELATION_ID_HEADER] = correlation_id

@@ -4,6 +4,7 @@ import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
 import SLACountdownTimer from '../components/common/SLACountdownTimer';
+import { formatCurrency } from '../utils/formatters';
 import {
   RefreshCw,
   Package,
@@ -1284,17 +1285,21 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 )}
               </div>
             )}
-            {excAnalysisModal.ai_analysis_report?.financial_impact && (
-              <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', padding: '10px 12px', borderRadius: 8, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12 }}>
-                <div><strong>Cargo at Risk:</strong> ${Number(excAnalysisModal.ai_analysis_report.financial_impact.cargo_at_risk_usd || 0).toLocaleString()}</div>
-                <div><strong>SLA Penalty Exposure:</strong> ${Number(excAnalysisModal.ai_analysis_report.financial_impact.sla_penalty_exposure_usd || 0).toLocaleString()}</div>
-                <div><strong>Est. Recovery Cost:</strong> ${Number(excAnalysisModal.ai_analysis_report.financial_impact.estimated_recovery_cost_usd || 0).toLocaleString()}</div>
-                <div><strong>Total Exposure:</strong> ${Number(excAnalysisModal.ai_analysis_report.financial_impact.total_financial_exposure_usd || 0).toLocaleString()}</div>
-              </div>
-            )}
+            {excAnalysisModal.ai_analysis_report?.financial_impact && (() => {
+              const rep = excAnalysisModal.ai_analysis_report;
+              const curr = rep.currency || rep.regional_context?.operational_currency || rep.financial_impact?.currency || 'INR';
+              return (
+                <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', padding: '10px 12px', borderRadius: 8, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12 }}>
+                  <div><strong>Cargo at Risk:</strong> {formatCurrency(rep.financial_impact.cargo_at_risk_usd || 0, curr)}</div>
+                  <div><strong>SLA Penalty Exposure:</strong> {formatCurrency(rep.financial_impact.sla_penalty_exposure_usd || 0, curr)}</div>
+                  <div><strong>Est. Recovery Cost:</strong> {formatCurrency(rep.financial_impact.estimated_recovery_cost_usd || 0, curr)}</div>
+                  <div><strong>Total Exposure:</strong> {formatCurrency(rep.financial_impact.total_financial_exposure_usd || 0, curr)}</div>
+                </div>
+              );
+            })()}
             {excAnalysisModal.ai_analysis_report?.alternative_summary && (
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '8px 12px', borderRadius: 6, fontSize: 12, color: '#334155' }}>
-                <strong>Alternative Option ({excAnalysisModal.ai_analysis_report.alternative_strategy}):</strong> {excAnalysisModal.ai_analysis_report.alternative_summary} (${Number(excAnalysisModal.ai_analysis_report.alternative_cost_usd || 0).toLocaleString()})
+                <strong>Alternative Option ({excAnalysisModal.ai_analysis_report.alternative_strategy}):</strong> {excAnalysisModal.ai_analysis_report.alternative_summary} ({formatCurrency(excAnalysisModal.ai_analysis_report.alternative_cost ?? excAnalysisModal.ai_analysis_report.alternative_cost_usd ?? 0, excAnalysisModal.ai_analysis_report.currency || excAnalysisModal.ai_analysis_report.regional_context?.operational_currency || 'INR')})
               </div>
             )}
             {Array.isArray(excAnalysisModal.resolution_evidence) && excAnalysisModal.resolution_evidence.length > 0 && (
@@ -1581,7 +1586,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                         <StatusBadge status={statusUpper.toLowerCase()} />
                       </div>
                       <span style={{ fontSize: 12, fontWeight: 800, color: '#0F172A', background: '#F8FAFC', padding: '3px 8px', borderRadius: 6, border: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>
-                        ${Number(plan.estimated_cost || 0).toLocaleString()} <span style={{ fontWeight: 600, color: '#64748B' }}>&bull; {plan.estimated_recovery_hours || 0}h</span>
+                        {formatCurrency(plan.estimated_cost || 0, ship?.origin_country === 'IN' ? 'INR' : (plan.currency || 'INR'))} <span style={{ fontWeight: 600, color: '#64748B' }}>&bull; {plan.estimated_recovery_hours || 0}h</span>
                       </span>
                     </div>
 
@@ -1696,7 +1701,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                           onClick={async () => {
                             const reason = window.prompt('Enter recovery failure reason (returns exception to analysis):');
                             if (!reason || !reason.trim()) return;
-                            const costStr = window.prompt('Actual incurred cost USD (optional, e.g. 250):');
+                            const costStr = window.prompt('Actual incurred cost INR (optional, e.g. 2500):');
                             const actualCost = costStr && !Number.isNaN(Number(costStr)) ? Number(costStr) : undefined;
                             setSubmittingAction(true);
                             try {
@@ -1894,7 +1899,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, background: '#F8FAFC', padding: 12, borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12 }}>
                   <div><strong>Tracking Ref:</strong> {trackingRef}</div>
                   <div><strong>Proposal Status:</strong> {detailsModalPlan.status}</div>
-                  <div><strong>Est. Cost:</strong> ${Number(detailsModalPlan.estimated_cost || 0).toLocaleString()}</div>
+                  <div><strong>Est. Cost:</strong> {formatCurrency(detailsModalPlan.estimated_cost || 0, ship?.origin_country === 'IN' ? 'INR' : (detailsModalPlan.currency || 'INR'))}</div>
                   <div><strong>Turnaround:</strong> {detailsModalPlan.estimated_recovery_hours || 0}h</div>
                   <div><strong>Carrier:</strong> {detailsModalPlan.carrier_name} ({detailsModalPlan.carrier_code})</div>
                   <div><strong>Required Delivery:</strong> {ship?.estimated_delivery ? new Date(ship.estimated_delivery).toLocaleString() : 'As scheduled'}</div>

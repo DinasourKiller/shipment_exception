@@ -3,7 +3,6 @@ import Modal from '../components/common/Modal';
 import AiGovernanceTab from './settings/AiGovernanceTab';
 import DatabaseConfigTab from './settings/DatabaseConfigTab';
 import IntegrationsStudioTab from './settings/IntegrationsStudioTab';
-import OperationalRulesTab from './settings/OperationalRulesTab';
 import NotificationAdminSuite from '../components/notifications/NotificationAdminSuite';
 import {
   Clock,
@@ -100,7 +99,6 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
       if (initialTab.includes('sla')) setTab('sla_rules');
       else if (initialTab.includes('notif') || initialTab.includes('email')) setTab('notifications');
       else if (initialTab.includes('integration') && isSystemAdmin) setTab('integrations');
-      else if ((initialTab.includes('dynamic_rules') || initialTab.includes('operational')) && isSystemAdmin) setTab('dynamic_rules');
       else if (initialTab.includes('ai') && isSystemAdmin) setTab('ai');
       else if ((initialTab.includes('db') || initialTab.includes('database')) && isSystemAdmin) setTab('database');
     }
@@ -137,7 +135,7 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
             maxPenaltyCap: r.max_penalty_cap,
             targetCompliancePct: r.target_compliance_pct,
             description: r.description || '',
-            contractualCurrency: r.contractual_currency || 'USD',
+            contractualCurrency: r.contractual_currency || 'INR',
             approvalStatus: r.approval_status || 'APPROVED',
           }))
         );
@@ -1461,7 +1459,6 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
       )}
 
       {tab === 'integrations' && isSystemAdmin && <IntegrationsStudioTab />}
-      {tab === 'dynamic_rules' && isSystemAdmin && <OperationalRulesTab />}
       {tab === 'ai' && isSystemAdmin && <AiGovernanceTab />}
       {tab === 'database' && isSystemAdmin && <DatabaseConfigTab />}
 

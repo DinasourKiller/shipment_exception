@@ -84,15 +84,19 @@ class RegionalContextResolver:
 
     @staticmethod
     def infer_country_from_city_or_code(city: Optional[str], country_code: Optional[str] = None) -> Optional[str]:
-        if country_code and len(country_code.strip()) == 2:
-            cc = country_code.strip().upper()
-            if cc in COUNTRY_METADATA:
-                return cc
         if city:
             c_clean = city.strip().lower()
             for hint, cc in CITY_COUNTRY_HINTS.items():
                 if hint in c_clean:
                     return cc
+        if country_code:
+            raw_cc = country_code.strip().upper()
+            if raw_cc == "USA":
+                raw_cc = "US"
+            elif raw_cc == "IND":
+                raw_cc = "IN"
+            if len(raw_cc) == 2 and raw_cc in COUNTRY_METADATA:
+                return raw_cc
         return None
 
     @staticmethod

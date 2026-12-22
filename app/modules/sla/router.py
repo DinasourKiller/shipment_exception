@@ -1,14 +1,17 @@
 """SLA Rules & RAG Extraction REST API Endpoints."""
 
+import asyncio
+import json
 import uuid
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.schemas import ApiResponse
 from app.core.file_security import save_isolated_upload, validate_uploaded_file
-from app.core.logging import get_correlation_id
+from app.core.logging import get_correlation_id, get_logger
 from app.core.object_auth import (
     _carrier_matches,
     get_carrier_identity_tokens,
@@ -16,7 +19,7 @@ from app.core.object_auth import (
     is_global_operator,
 )
 from app.core.permissions import require_permissions, require_roles
-from app.database.connection import get_db_session
+from app.database.connection import AsyncSessionLocal, get_db_session
 from app.modules.authentication.models import User
 from app.modules.documents.models import EntityDocument
 from app.modules.sla.models import SLARule
@@ -31,6 +34,7 @@ from app.modules.sla.schemas import (
     SLARuleUpdate,
 )
 
+logger = get_logger("control_tower.modules.sla.router")
 router = APIRouter()
 
 
@@ -185,10 +189,12 @@ async def extract_sla_via_rag(
             uploaded_by_name=current_user.full_name or current_user.email,
         )
         session.add(doc)
-        await session.flush()
+        await session.commit()
         await session.refresh(doc)
         doc_id_str = str(doc.id)
-    except Exception:
+    except Exception as doc_err:
+        logger.warning("Failed to persist SLA EntityDocument metadata: %s", doc_err)
+        await session.rollback()
         doc_id_str = None
 
     return ApiResponse(
@@ -196,6 +202,112 @@ async def extract_sla_via_rag(
         data=SLARagExtractResponse(**result, document_id=doc_id_str),
         message=f"Extracted {len(result['rules'])} SLA condition(s) scoped to {', '.join(modes)}.",
         correlation_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/extract-rag/stream",
+    status_code=status.HTTP_200_OK,
+    summary="Extract SLA rules from an uploaded agreement with live SSE progress updates",
+)
+async def extract_sla_via_rag_stream(
+    file: UploadFile = File(...),
+    selected_modes: str = Form("Ground", description="Comma-separated transport modes: Ground, Air, Water"),
+    carrier_code: Optional[str] = Form(None),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst")),
+) -> StreamingResponse:
+    content = await file.read()
+    filename = file.filename or "sla_agreement.txt"
+    content_type = file.content_type or "application/octet-stream"
+    modes = normalize_selected_modes([selected_modes])
+    user_id_str = str(current_user.id)
+    user_name = current_user.full_name or current_user.email
+
+    async def event_generator():
+        queue: asyncio.Queue = asyncio.Queue()
+
+        async def _progress(step_idx: int, pct: int, title: str, detail: str) -> None:
+            await queue.put({
+                "type": "progress",
+                "step": step_idx,
+                "progress": pct,
+                "title": title,
+                "detail": detail,
+            })
+
+        async def _runner() -> None:
+            try:
+                async with AsyncSessionLocal() as stream_session:
+                    rag = SLARagService(stream_session)
+                    result = await rag.extract_from_document(
+                        filename=filename,
+                        content_bytes=content,
+                        selected_modes=modes,
+                        carrier_code=carrier_code,
+                        on_progress=_progress,
+                    )
+
+                    doc_id_str: Optional[str] = None
+                    try:
+                        safe_name, ext = validate_uploaded_file(
+                            filename or "sla_agreement.pdf",
+                            content,
+                            allowed_extensions=(".pdf", ".docx", ".txt", ".md", ".csv"),
+                        )
+                        stored_path = save_isolated_upload(content, ext)
+                        doc = EntityDocument(
+                            entity_type="carrier",
+                            entity_id=(carrier_code or "PENDING").strip(),
+                            document_type="SLA",
+                            original_filename=safe_name,
+                            content_type=content_type,
+                            file_size=len(content),
+                            storage_path=str(stored_path),
+                            status="Active",
+                            uploaded_by_user_id=user_id_str,
+                            uploaded_by_name=user_name,
+                        )
+                        stream_session.add(doc)
+                        await stream_session.commit()
+                        await stream_session.refresh(doc)
+                        doc_id_str = str(doc.id)
+                    except Exception as doc_err:
+                        logger.warning("Failed to persist streamed SLA EntityDocument metadata: %s", doc_err)
+                        await stream_session.rollback()
+                        doc_id_str = None
+
+                payload = SLARagExtractResponse(**result, document_id=doc_id_str).model_dump(mode="json")
+                await queue.put({
+                    "type": "done",
+                    "progress": 100,
+                    "data": payload,
+                    "message": f"Extracted {len(result['rules'])} SLA condition(s) scoped to {', '.join(modes)}.",
+                })
+            except Exception as exc:
+                detail = getattr(exc, "detail", None) or getattr(exc, "message", None) or str(exc)
+                await queue.put({"type": "error", "message": str(detail)})
+            finally:
+                await queue.put(None)
+
+        task = asyncio.create_task(_runner())
+        try:
+            while True:
+                evt = await queue.get()
+                if evt is None:
+                    break
+                yield f"data: {json.dumps(evt, ensure_ascii=False)}\n\n"
+        finally:
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 

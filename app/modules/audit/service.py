@@ -9,7 +9,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.logging import get_correlation_id, get_logger
+from app.core.logging import get_audit_actor, get_correlation_id, get_logger
 from app.modules.audit.hasher import GENESIS_PREV_HASH, compute_audit_hash
 from app.modules.audit.models import SystemAuditLog
 from app.modules.audit.schemas import (
@@ -57,6 +57,40 @@ class AuditService:
         correlation_id: Optional[str] = None,
     ) -> SystemAuditLog:
         """Appends an immutable, cryptographically chained audit log record."""
+        ctx_actor = get_audit_actor()
+        if actor_id is None and ctx_actor.get("actor_id") is not None:
+            actor_id = ctx_actor.get("actor_id")
+        if actor_email is None and ctx_actor.get("actor_email") is not None:
+            actor_email = ctx_actor.get("actor_email")
+        if actor_role is None and ctx_actor.get("actor_role") is not None:
+            actor_role = ctx_actor.get("actor_role")
+        if ip_address is None and ctx_actor.get("ip_address") is not None:
+            ip_address = ctx_actor.get("ip_address")
+        if user_agent is None and ctx_actor.get("user_agent") is not None:
+            user_agent = ctx_actor.get("user_agent")
+
+        # Resolve actor_role from DB when actor_id is known but role wasn't supplied
+        if actor_id is not None and not actor_role:
+            try:
+                from app.modules.roles.repository import RoleRepository
+
+                roles = await RoleRepository(self.session).get_user_role_names(actor_id)
+                if roles:
+                    actor_role = ", ".join(sorted(set(roles)))
+            except Exception:
+                pass
+        if actor_id is not None and not actor_email:
+            try:
+                from app.modules.authentication.models import User
+
+                u_email = (
+                    await self.session.execute(select(User.email).where(User.id == actor_id))
+                ).scalar_one_or_none()
+                if u_email:
+                    actor_email = u_email
+            except Exception:
+                pass
+
         b = state_before or {}
         a = state_after or {}
         delta = diff_summary if diff_summary is not None else self.calculate_diff(b, a)
@@ -128,11 +162,12 @@ class AuditService:
                 channel=CHANNEL_AUDIT_LIVE,
                 event_type=EVENT_AUDIT_LOG_RECORDED,
                 payload={
-                    "audit_sequence_num": audit_entry.audit_sequence_num,
+                    "sequence_number": audit_entry.sequence_number,
                     "action": audit_entry.action,
                     "resource_type": audit_entry.resource_type,
                     "resource_id": audit_entry.resource_id,
                     "actor_email": audit_entry.actor_email,
+                    "actor_role": audit_entry.actor_role,
                     "created_at": audit_entry.created_at.isoformat() if audit_entry.created_at else None,
                     "record_hash": audit_entry.record_hash,
                     "diff_summary": audit_entry.diff_summary,
@@ -151,6 +186,7 @@ class AuditService:
         resource_type: Optional[str] = None,
         resource_id: Optional[str] = None,
         actor_email: Optional[str] = None,
+        actor_role: Optional[str] = None,
         from_date: Optional[datetime] = None,
         to_date: Optional[datetime] = None,
     ) -> PaginatedAuditLogsResponse:
@@ -169,6 +205,15 @@ class AuditService:
             query = query.where(
                 SystemAuditLog.actor_email.ilike(build_ilike_pattern(actor_email), escape="\\")
             )
+        if actor_role:
+            from app.core.sql_safety import build_ilike_pattern
+
+            if actor_role.strip().upper() in {"SYSTEM", "SYSTEM_AUTOMATED"}:
+                query = query.where(SystemAuditLog.actor_role.is_(None))
+            else:
+                query = query.where(
+                    SystemAuditLog.actor_role.ilike(build_ilike_pattern(actor_role), escape="\\")
+                )
         if from_date:
             query = query.where(SystemAuditLog.created_at >= from_date)
         if to_date:

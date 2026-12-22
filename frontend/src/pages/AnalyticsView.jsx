@@ -47,7 +47,84 @@ export default function AnalyticsView({ onNavigate }) {
 
   // Advanced Filtration Controls
   const [showFiltersDrawer, setShowFiltersDrawer] = useState(false);
+  const nowDate = new Date();
+  const [timePeriod, setTimePeriod] = useState('all'); // 'all' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+  const [selectedYear, setSelectedYear] = useState(nowDate.getUTCFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(nowDate.getUTCMonth()); // 0..11
+  const [selectedQuarter, setSelectedQuarter] = useState(Math.floor(nowDate.getUTCMonth() / 3) + 1); // 1..4
+  const [selectedWeekAnchor, setSelectedWeekAnchor] = useState(() => {
+    const d = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate()));
+    const diffToMon = (d.getUTCDay() + 6) % 7;
+    d.setUTCDate(d.getUTCDate() - diffToMon);
+    return d.toISOString().slice(0, 10);
+  });
   const [timeHorizon, setTimeHorizon] = useState('30d');
+
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const QUARTER_LABELS = {
+    1: 'Q1 (Jan–Mar)',
+    2: 'Q2 (Apr–Jun)',
+    3: 'Q3 (Jul–Sep)',
+    4: 'Q4 (Oct–Dec)',
+  };
+
+  const availableYears = useMemo(() => {
+    const cy = new Date().getUTCFullYear();
+    const yrs = new Set([cy, cy - 1, cy - 2]);
+    allExceptions.forEach((e) => {
+      if (e.created_at) yrs.add(new Date(e.created_at).getUTCFullYear());
+    });
+    return Array.from(yrs).sort((a, b) => b - a);
+  }, [allExceptions]);
+
+  const activePeriodRange = useMemo(() => {
+    if (timePeriod === 'monthly') {
+      const start = new Date(Date.UTC(selectedYear, selectedMonth, 1));
+      const end = new Date(Date.UTC(selectedYear, selectedMonth + 1, 1));
+      return {
+        period: 'monthly',
+        start_date: start.toISOString(),
+        end_date: end.toISOString(),
+        label: `${MONTH_NAMES[selectedMonth]} ${selectedYear}`,
+      };
+    }
+    if (timePeriod === 'quarterly') {
+      const startMonth = (selectedQuarter - 1) * 3;
+      const start = new Date(Date.UTC(selectedYear, startMonth, 1));
+      const end = new Date(Date.UTC(selectedYear, startMonth + 3, 1));
+      return {
+        period: 'quarterly',
+        start_date: start.toISOString(),
+        end_date: end.toISOString(),
+        label: `Q${selectedQuarter} ${selectedYear}`,
+      };
+    }
+    if (timePeriod === 'yearly') {
+      const start = new Date(Date.UTC(selectedYear, 0, 1));
+      const end = new Date(Date.UTC(selectedYear + 1, 0, 1));
+      return {
+        period: 'yearly',
+        start_date: start.toISOString(),
+        end_date: end.toISOString(),
+        label: String(selectedYear),
+      };
+    }
+    if (timePeriod === 'weekly') {
+      const parsed = selectedWeekAnchor ? new Date(`${selectedWeekAnchor}T00:00:00Z`) : new Date();
+      const diffToMon = (parsed.getUTCDay() + 6) % 7;
+      const start = new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate() - diffToMon));
+      const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
+      const endDisplay = new Date(end.getTime() - 1);
+      const fmt = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      return {
+        period: 'weekly',
+        start_date: start.toISOString(),
+        end_date: end.toISOString(),
+        label: `${fmt(start)} – ${fmt(endDisplay)}, ${endDisplay.getUTCFullYear()}`,
+      };
+    }
+    return { period: 'all', start_date: null, end_date: null, label: 'All Time' };
+  }, [timePeriod, selectedYear, selectedMonth, selectedQuarter, selectedWeekAnchor]);
   const [selectedCarrier, setSelectedCarrier] = useState('ALL');
   const [selectedSeverity, setSelectedSeverity] = useState('ALL');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -74,24 +151,38 @@ export default function AnalyticsView({ onNavigate }) {
   // Printable Summary Modal
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
-  // Fetch all live database records from backend APIs
-  const fetchAnalytics = async () => {
+  // Fetch all live database records from backend APIs scoped to exact selected period range
+  const fetchAnalytics = async (range = activePeriodRange) => {
     setLoading(true);
     try {
+      const apiParams = range?.period && range.period !== 'all'
+        ? { period: range.period, start_date: range.start_date, end_date: range.end_date }
+        : {};
       const [carrierRes, rootRes, finRes, slaRes, excRes, shipRes] = await Promise.allSettled([
-        api.getCarrierPerformance(),
-        api.getRootCauseDistribution(),
-        api.getFinancialExposure(),
-        api.getSlaCompliance(),
+        api.getCarrierPerformance(apiParams),
+        api.getRootCauseDistribution(apiParams),
+        api.getFinancialExposure(apiParams),
+        api.getSlaCompliance(apiParams),
         api.getExceptions({ page: 1, page_size: 500 }),
         api.getShipments({ page: 1, page_size: 500 }),
       ]);
 
-      // 1. Exceptions (Strictly from PostgreSQL)
+      // 1. Exceptions (Strictly from PostgreSQL, filtered by exact [start_date, end_date) range)
       let excItems = [];
       if (excRes.status === 'fulfilled' && excRes.value?.ok) {
         const payload = excRes.value.data?.data || excRes.value.data;
         excItems = payload?.items || (Array.isArray(payload) ? payload : []) || [];
+      }
+      if (range?.start_date || range?.end_date) {
+        const startMs = range.start_date ? new Date(range.start_date).getTime() : null;
+        const endMs = range.end_date ? new Date(range.end_date).getTime() : null;
+        excItems = excItems.filter((e) => {
+          if (!e.created_at) return false;
+          const t = new Date(e.created_at).getTime();
+          if (startMs !== null && t < startMs) return false;
+          if (endMs !== null && t >= endMs) return false;
+          return true;
+        });
       }
       setAllExceptions(excItems);
 
@@ -176,8 +267,10 @@ export default function AnalyticsView({ onNavigate }) {
   };
 
   useEffect(() => {
-    fetchAnalytics();
-  }, []);
+    fetchAnalytics(activePeriodRange);
+    setReportPage(1);
+    setCarrierPage(1);
+  }, [activePeriodRange.period, activePeriodRange.start_date, activePeriodRange.end_date]);
 
   // Filtered Exceptions calculated dynamically based on active filter criteria
   const filteredExceptions = useMemo(() => {
@@ -281,7 +374,11 @@ export default function AnalyticsView({ onNavigate }) {
   // CSV Export handler
   const handleExportCsv = async () => {
     try {
-      const res = await api.exportExceptionsCsv();
+      const res = await api.exportExceptionsCsv(
+        activePeriodRange.period !== 'all'
+          ? { period: activePeriodRange.period, start_date: activePeriodRange.start_date, end_date: activePeriodRange.end_date }
+          : {}
+      );
       if (res.ok) {
         const blob = new Blob([res.data], { type: 'text/csv' });
         const url = window.URL.createObjectURL(blob);
@@ -347,12 +444,12 @@ export default function AnalyticsView({ onNavigate }) {
   // DYNAMIC KPI CALCULATIONS (Derived from Backend API data)
   // =========================================================================
   const totalExposureFormatted = useMemo(() => {
-    const curr = financialStats?.currency || 'USD';
+    const curr = financialStats?.currency || 'INR';
     return formatCurrency(financialStats?.total_exposure_usd || 0, curr);
   }, [financialStats]);
 
   const cargoDamageFormatted = useMemo(() => {
-    const curr = financialStats?.currency || 'USD';
+    const curr = financialStats?.currency || 'INR';
     return formatCurrency(financialStats?.cargo_damage_usd || 0, curr);
   }, [financialStats]);
 
@@ -374,48 +471,102 @@ export default function AnalyticsView({ onNavigate }) {
   // DYNAMIC CHART DATA GENERATION (100% computed from database records)
   // =========================================================================
 
-  // 1. DYNAMIC TREND TIMELINE (Computed dynamically from allExceptions)
+  // 1. DYNAMIC TREND TIMELINE (Continuous period buckets matching Weekly/Monthly/Quarterly/Yearly)
   const dynamicTrendPoints = useMemo(() => {
-    if (allExceptions.length === 0) return [];
+    const bucketMap = {};
+    const orderedKeys = [];
+    const registerBucket = (key, label, rawDate) => {
+      if (!bucketMap[key]) {
+        bucketMap[key] = { label, total: 0, breaches: 0, resolved: 0, rawDate };
+        orderedKeys.push(key);
+      }
+    };
 
-    const dateMap = {};
+    if (timePeriod === 'yearly') {
+      for (let m = 0; m < 12; m += 1) {
+        const dt = new Date(Date.UTC(selectedYear, m, 1));
+        const key = `${selectedYear}-${String(m + 1).padStart(2, '0')}`;
+        const label = dt.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+        registerBucket(key, label, dt.getTime());
+      }
+    } else if (timePeriod === 'quarterly') {
+      const startMonth = (selectedQuarter - 1) * 3;
+      for (let offset = 0; offset < 3; offset += 1) {
+        const m = startMonth + offset;
+        const dt = new Date(Date.UTC(selectedYear, m, 1));
+        const key = `${selectedYear}-${String(m + 1).padStart(2, '0')}`;
+        const label = dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+        registerBucket(key, label, dt.getTime());
+      }
+    } else if (timePeriod === 'monthly') {
+      const daysInMonth = new Date(Date.UTC(selectedYear, selectedMonth + 1, 0)).getUTCDate();
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        const dt = new Date(Date.UTC(selectedYear, selectedMonth, day));
+        const key = dt.toISOString().slice(0, 10);
+        const label = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+        registerBucket(key, label, dt.getTime());
+      }
+    } else if (timePeriod === 'weekly' && activePeriodRange.start_date) {
+      const start = new Date(activePeriodRange.start_date);
+      for (let i = 0; i < 7; i += 1) {
+        const dt = new Date(start.getTime() + i * 24 * 60 * 60 * 1000);
+        const key = dt.toISOString().slice(0, 10);
+        const label = dt.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+        registerBucket(key, label, dt.getTime());
+      }
+    }
+
+    if (allExceptions.length === 0 && orderedKeys.length === 0) return [];
+
     allExceptions.forEach((item) => {
       const d = item.created_at ? new Date(item.created_at) : new Date();
-      const key = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      if (!dateMap[key]) {
-        dateMap[key] = { label: key, total: 0, breaches: 0, resolved: 0, rawDate: d.getTime() };
+      let key;
+      let label;
+      let rawDate;
+      if (timePeriod === 'yearly' || timePeriod === 'quarterly') {
+        key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        label = d.toLocaleDateString('en-US', { month: 'short', year: timePeriod === 'quarterly' ? 'numeric' : undefined, timeZone: 'UTC' });
+        rawDate = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+      } else {
+        key = d.toISOString().slice(0, 10);
+        label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+        rawDate = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
       }
-      dateMap[key].total += 1;
-      if (item.is_sla_breached || item.sla_breached) {
-        dateMap[key].breaches += 1;
+      if (!bucketMap[key]) {
+        if (timePeriod !== 'all') return;
+        registerBucket(key, label, rawDate);
       }
-      if (item.status === 'RESOLVED' || item.status === 'CLOSED') {
-        dateMap[key].resolved += 1;
+      bucketMap[key].total += 1;
+      const isBreached = Boolean(item.is_sla_breached || item.sla_breached);
+      if (isBreached) {
+        bucketMap[key].breaches += 1;
+      }
+      if ((item.status === 'RESOLVED' || item.status === 'CLOSED') && !isBreached) {
+        bucketMap[key].resolved += 1;
       }
     });
 
-    const sorted = Object.values(dateMap).sort((a, b) => a.rawDate - b.rawDate);
-    return sorted.slice(-10);
-  }, [allExceptions]);
+    const sorted = Object.values(bucketMap).sort((a, b) => a.rawDate - b.rawDate);
+    return timePeriod === 'all' ? sorted.slice(-12) : sorted;
+  }, [allExceptions, timePeriod, selectedYear, selectedMonth, selectedQuarter, activePeriodRange.start_date]);
 
   const maxTrendVal = useMemo(() => {
-    if (dynamicTrendPoints.length === 0) return 10;
-    const max = Math.max(...dynamicTrendPoints.map((p) => p.total), 5);
-    return Math.ceil(max / 5) * 5;
+    if (dynamicTrendPoints.length === 0) return 5;
+    const max = Math.max(...dynamicTrendPoints.map((p) => p.total), 1);
+    return max <= 5 ? 5 : Math.ceil(max / 5) * 5;
   }, [dynamicTrendPoints]);
 
-  // 2. DYNAMIC FINANCIAL DONUT SLICES (Computed from financialStats)
+  // 2. DYNAMIC FINANCIAL DONUT SLICES (Computed from financialStats; guaranteed 100% sum)
   const dynamicFinancialSlices = useMemo(() => {
     if (!financialStats) return [];
-    const damage = financialStats.cargo_damage_usd || 0;
-    const penalties = financialStats.contractual_penalties_usd || 0;
-    const delays = financialStats.delay_costs_usd || 0;
-    const other = financialStats.auto_escalated_exposure_usd
-      ? Math.max(0, financialStats.auto_escalated_exposure_usd - damage - penalties)
-      : 0;
+    const damage = Number(financialStats.cargo_damage_usd || 0);
+    const penalties = Number(financialStats.contractual_penalties_usd || 0);
+    const delays = Number(financialStats.delay_costs_usd || 0);
+    const reportedTotal = Number(financialStats.total_exposure_usd || 0);
+    const other = Math.max(0, reportedTotal - damage - penalties - delays);
     const total = damage + penalties + delays + other;
 
-    if (total === 0) return [];
+    if (total <= 0) return [];
 
     return [
       { label: 'Direct Cargo Damage', value: damage, color: '#EA341F', pct: ((damage / total) * 100).toFixed(1) },
@@ -482,7 +633,7 @@ export default function AnalyticsView({ onNavigate }) {
               Operational Intelligence &amp; Analytics
             </h2>
             <span style={{ background: '#EFF6FF', color: '#1D4ED8', fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 5, border: '1px solid #BFDBFE' }}>
-              PostgreSQL Live ({allExceptions.length} records)
+              {activePeriodRange.label} ({allExceptions.length} records)
             </span>
           </div>
           <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748B' }}>
@@ -556,7 +707,7 @@ export default function AnalyticsView({ onNavigate }) {
           </button>
 
           <button
-            onClick={fetchAnalytics}
+            onClick={() => fetchAnalytics(activePeriodRange)}
             style={{
               padding: '6px 9px',
               borderRadius: 6,
@@ -574,8 +725,9 @@ export default function AnalyticsView({ onNavigate }) {
         </div>
       </div>
 
-      {/* 2. TAB NAVIGATION (Prominently Placed at the Top) */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', background: '#FFFFFF', padding: '6px 10px', borderRadius: 16, border: '1px solid #E2E8F0' }}>
+      {/* 2. TAB NAVIGATION & PERIOD FILTER (Weekly / Monthly / Quarterly / Yearly) */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: 'var(--color-white, #FFFFFF)', padding: '6px 10px', borderRadius: 16, border: '1px solid var(--color-border, #E2E8F0)' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <button
           onClick={() => setActiveTab('overview')}
           style={{
@@ -655,6 +807,146 @@ export default function AnalyticsView({ onNavigate }) {
           <FileText size={14} />
           <span>Filtered Exceptions Intelligence Report ({filteredExceptions.length})</span>
         </button>
+        </div>
+
+        {/* Period Filter Selector: All / Weekly / Monthly / Quarterly / Yearly + Exact Period Picker */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div
+            role="group"
+            aria-label="Analytics time period"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: 3,
+              borderRadius: 9999,
+              background: 'var(--color-bg-page, #F1F5F9)',
+              border: '1px solid var(--color-border, #E2E8F0)',
+              flexWrap: 'wrap',
+            }}
+          >
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'weekly', label: 'Weekly' },
+              { id: 'monthly', label: 'Monthly' },
+              { id: 'quarterly', label: 'Quarterly' },
+              { id: 'yearly', label: 'Yearly' },
+            ].map((opt) => {
+              const active = timePeriod === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setTimePeriod(opt.id)}
+                  style={{
+                    padding: '5px 12px',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    borderRadius: 9999,
+                    border: 'none',
+                    cursor: 'pointer',
+                    background: active ? '#2563EB' : 'transparent',
+                    color: active ? '#FFFFFF' : 'var(--color-muted-sage, #64748B)',
+                    transition: 'background 0.15s ease, color 0.15s ease',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {timePeriod === 'weekly' && (
+            <input
+              type="date"
+              aria-label="Select week"
+              value={selectedWeekAnchor}
+              onChange={(e) => setSelectedWeekAnchor(e.target.value)}
+              title="Pick any date to view that Mon–Sun week"
+              style={{
+                height: 30,
+                padding: '0 10px',
+                borderRadius: 9999,
+                border: '1px solid var(--color-border, #CBD5E1)',
+                background: 'var(--color-white, #FFFFFF)',
+                color: 'var(--color-midnight, #0F172A)',
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            />
+          )}
+
+          {timePeriod === 'monthly' && (
+            <select
+              aria-label="Select month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(Number(e.target.value))}
+              style={{
+                height: 30,
+                padding: '0 10px',
+                borderRadius: 9999,
+                border: '1px solid var(--color-border, #CBD5E1)',
+                background: 'var(--color-white, #FFFFFF)',
+                color: 'var(--color-midnight, #0F172A)',
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {MONTH_NAMES.map((mName, idx) => (
+                <option key={mName} value={idx}>{mName}</option>
+              ))}
+            </select>
+          )}
+
+          {timePeriod === 'quarterly' && (
+            <select
+              aria-label="Select quarter"
+              value={selectedQuarter}
+              onChange={(e) => setSelectedQuarter(Number(e.target.value))}
+              style={{
+                height: 30,
+                padding: '0 10px',
+                borderRadius: 9999,
+                border: '1px solid var(--color-border, #CBD5E1)',
+                background: 'var(--color-white, #FFFFFF)',
+                color: 'var(--color-midnight, #0F172A)',
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {[1, 2, 3, 4].map((q) => (
+                <option key={q} value={q}>{QUARTER_LABELS[q]}</option>
+              ))}
+            </select>
+          )}
+
+          {(timePeriod === 'monthly' || timePeriod === 'quarterly' || timePeriod === 'yearly') && (
+            <select
+              aria-label="Select year"
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(Number(e.target.value))}
+              style={{
+                height: 30,
+                padding: '0 10px',
+                borderRadius: 9999,
+                border: '1px solid var(--color-border, #CBD5E1)',
+                background: 'var(--color-white, #FFFFFF)',
+                color: 'var(--color-midnight, #0F172A)',
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>{yr}</option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
 
       {/* 3. TAB 1: EXECUTIVE CHARTS & TRENDS (Includes KPIs + Charts) */}
@@ -762,54 +1054,72 @@ export default function AnalyticsView({ onNavigate }) {
                       );
                     })}
 
-                    {/* Plot dynamic points */}
+                    {/* Plot dynamic points (supports 1+ buckets & prevents X-axis label overlap) */}
                     {(() => {
                       const count = dynamicTrendPoints.length;
-                      if (count < 2) return null;
-                      const stepX = (500 - 40) / (count - 1);
+                      if (count === 0) return null;
+                      const stepX = count > 1 ? (500 - 40) / (count - 1) : 0;
+                      const labelStep = count > 12 ? Math.ceil(count / 7) : 1;
 
                       const pointsTotal = dynamicTrendPoints.map((pt, i) => {
-                        const x = 40 + i * stepX;
+                        const x = count === 1 ? 270 : 40 + i * stepX;
                         const y = 140 - (pt.total / maxTrendVal) * 120;
-                        return { x, y, pt };
+                        return { x, y, pt, i };
                       });
 
                       const pointsBreach = dynamicTrendPoints.map((pt, i) => {
-                        const x = 40 + i * stepX;
+                        const x = count === 1 ? 270 : 40 + i * stepX;
                         const y = 140 - (pt.breaches / maxTrendVal) * 120;
                         return { x, y, pt };
                       });
 
-                      const pathTotalArea = `M ${pointsTotal[0].x},${pointsTotal[0].y} ` +
-                        pointsTotal.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ') +
-                        ` L ${pointsTotal[count - 1].x},140 L ${pointsTotal[0].x},140 Z`;
+                      const pathTotalArea = count > 1
+                        ? `M ${pointsTotal[0].x},${pointsTotal[0].y} ` +
+                          pointsTotal.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ') +
+                          ` L ${pointsTotal[count - 1].x},140 L ${pointsTotal[0].x},140 Z`
+                        : '';
 
-                      const pathTotalLine = `M ${pointsTotal[0].x},${pointsTotal[0].y} ` +
-                        pointsTotal.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ');
+                      const pathTotalLine = count > 1
+                        ? `M ${pointsTotal[0].x},${pointsTotal[0].y} ` +
+                          pointsTotal.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ')
+                        : '';
 
-                      const pathBreachLine = `M ${pointsBreach[0].x},${pointsBreach[0].y} ` +
-                        pointsBreach.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ');
+                      const pathBreachLine = count > 1
+                        ? `M ${pointsBreach[0].x},${pointsBreach[0].y} ` +
+                          pointsBreach.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ')
+                        : '';
 
                       return (
                         <>
-                          <path d={pathTotalArea} fill="url(#areaGradientBlue)" />
-                          <path d={pathTotalLine} fill="none" stroke="#3B82F6" strokeWidth="2.5" strokeLinecap="round" />
-                          <path d={pathBreachLine} fill="none" stroke="#EA341F" strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" />
+                          {pathTotalArea && <path d={pathTotalArea} fill="url(#areaGradientBlue)" />}
+                          {pathTotalLine && <path d={pathTotalLine} fill="none" stroke="#3B82F6" strokeWidth="2.5" strokeLinecap="round" />}
+                          {pathBreachLine && <path d={pathBreachLine} fill="none" stroke="#EA341F" strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" />}
 
-                          {pointsTotal.map((p, i) => (
-                            <g
-                              key={i}
-                              onMouseEnter={() => setHoveredTrendPoint({ ...p.pt, cx: p.x, cyTotal: p.y })}
-                              onMouseLeave={() => setHoveredTrendPoint(null)}
-                              style={{ cursor: 'pointer' }}
-                            >
-                              <circle cx={p.x} cy={p.y} r="3.5" fill="#3B82F6" stroke="var(--color-white, #FFFFFF)" strokeWidth="1.5" />
-                              <circle cx={pointsBreach[i].x} cy={pointsBreach[i].y} r="3" fill="#EA341F" stroke="var(--color-white, #FFFFFF)" strokeWidth="1.5" />
-                              <text x={p.x} y="158" fontSize="8.5" fill="#64748B" textAnchor="middle">
-                                {p.pt.label}
-                              </text>
-                            </g>
-                          ))}
+                          {pointsTotal.map((p, i) => {
+                            const showLabel = i === 0 || i === count - 1 || i % labelStep === 0;
+                            const showDot = count <= 16 || p.pt.total > 0 || p.pt.breaches > 0 || hoveredTrendPoint?.label === p.pt.label;
+                            return (
+                              <g
+                                key={i}
+                                onMouseEnter={() => setHoveredTrendPoint({ ...p.pt, cx: p.x, cyTotal: p.y })}
+                                onMouseLeave={() => setHoveredTrendPoint(null)}
+                                style={{ cursor: 'pointer' }}
+                              >
+                                <rect x={p.x - Math.max(8, stepX / 2)} y="15" width={Math.max(16, stepX)} height="135" fill="transparent" />
+                                {showDot && (
+                                  <>
+                                    <circle cx={p.x} cy={p.y} r="3.5" fill="#3B82F6" stroke="var(--color-white, #FFFFFF)" strokeWidth="1.5" />
+                                    <circle cx={pointsBreach[i].x} cy={pointsBreach[i].y} r="3" fill="#EA341F" stroke="var(--color-white, #FFFFFF)" strokeWidth="1.5" />
+                                  </>
+                                )}
+                                {showLabel && (
+                                  <text x={p.x} y="158" fontSize="8.5" fill="#64748B" textAnchor="middle">
+                                    {p.pt.label}
+                                  </text>
+                                )}
+                              </g>
+                            );
+                          })}
                         </>
                       );
                     })()}
@@ -908,13 +1218,8 @@ export default function AnalyticsView({ onNavigate }) {
                       pointerEvents: 'none',
                     }}
                   >
-                    <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--color-midnight, #0F172A)' }}>
-                      {(() => {
-                        const v = Number(financialStats?.total_exposure_usd || 0);
-                        if (v >= 1000000) return `$${(v / 1000000).toFixed(2)}M`;
-                        if (v >= 1000) return `$${(v / 1000).toFixed(1)}k`;
-                        return `$${Math.round(v)}`;
-                      })()}
+                    <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--color-midnight, #0F172A)' }}>
+                      {formatCurrency(Number(financialStats?.total_exposure_usd || 0), financialStats?.currency || 'INR')}
                     </div>
                     <div style={{ fontSize: 9.5, color: '#94A3B8' }}>Total Loss</div>
                   </div>
@@ -947,7 +1252,7 @@ export default function AnalyticsView({ onNavigate }) {
                           <span>{s.pct}%</span>
                         </div>
                         <div style={{ color: '#94A3B8', fontSize: 10.5, marginTop: 1, paddingLeft: 14 }}>
-                          ${Number(s.value).toLocaleString()}
+                          {formatCurrency(Number(s.value || 0), financialStats?.currency || 'INR')}
                         </div>
                       </div>
                     ))

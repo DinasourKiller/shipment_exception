@@ -519,7 +519,7 @@ async def create_recovery_action_item(
         assigned_role=str(payload.get("assigned_role") or "Carrier"),
         assigned_organization=payload.get("assigned_organization") or plan.carrier_name,
         due_date=due_dt,
-        currency=str(payload.get("currency") or "USD"),
+        currency=str(payload.get("currency") or "INR"),
     )
     session.add(item)
     await session.flush()

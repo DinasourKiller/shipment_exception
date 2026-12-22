@@ -56,9 +56,15 @@ def apply_ai_config_to_settings(cfg: Dict[str, Any]) -> None:
 def _default_ai_config() -> Dict[str, Any]:
     settings = get_settings()
     return {
-        "model_engine": "Local Gemma-2 Neural Diagnostic Engine (Ollama 8B FP16)",
+        "provider": "ollama",
+        "model_engine": "Ollama Local / Self-Hosted",
         "ollama_base_url": settings.OLLAMA_BASE_URL,
         "ollama_model": settings.OLLAMA_MODEL,
+        "embedding_model": "qwen3-embedding:0.6b",
+        "temperature": 0.2,
+        "top_p": 1.0,
+        "reasoning_effort": "medium",
+        "max_tokens": 2048,
         "timeout_seconds": int(settings.OLLAMA_TIMEOUT_SECONDS),
         "optimization_strategy": "Cold-Chain Integrity First (Biopharmaceutical Safe)",
         "confidence_threshold": 0.85,

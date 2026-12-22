@@ -3,12 +3,70 @@ import { ShieldCheck, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 
+const PROVIDER_PRESETS = {
+  ollama: {
+    label: 'Ollama (Local / Self-Hosted)',
+    engineName: 'Ollama Local / Self-Hosted',
+    defaultUrl: 'http://127.0.0.1:11434',
+    defaultModel: 'gemma2:2b',
+    suggestedModels: ['gemma2:2b', 'gemma2:9b', 'llama3.1:8b', 'qwen2.5:7b', 'mistral:7b'],
+    requiresKey: false,
+  },
+  groq: {
+    label: 'Groq Cloud (https://api.groq.com)',
+    engineName: 'Groq Ultra-Fast Inference',
+    defaultUrl: 'https://api.groq.com/openai/v1',
+    defaultModel: 'openai/gpt-oss-120b',
+    suggestedModels: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'gemma2-9b-it'],
+    defaultTemperature: 1,
+    requiresKey: true,
+  },
+  gemini: {
+    label: 'Google Gemini API',
+    engineName: 'Google Gemini Enterprise Model',
+    defaultUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    defaultModel: 'gemini-2.5-flash',
+    suggestedModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+    requiresKey: true,
+  },
+  openai: {
+    label: 'OpenAI / Azure OpenAI',
+    engineName: 'OpenAI Enterprise Model',
+    defaultUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    suggestedModels: ['gpt-4o-mini', 'gpt-4o', 'o3-mini'],
+    requiresKey: true,
+  },
+  anthropic: {
+    label: 'Anthropic Claude',
+    engineName: 'Anthropic Claude Enterprise Model',
+    defaultUrl: 'https://api.anthropic.com/v1',
+    defaultModel: 'claude-3-5-sonnet-latest',
+    suggestedModels: ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'],
+    requiresKey: true,
+  },
+  openai_compatible: {
+    label: 'Custom OpenAI-Compatible (vLLM / LM Studio / Groq)',
+    engineName: 'Custom OpenAI-Compatible LLM',
+    defaultUrl: 'http://127.0.0.1:8001/v1',
+    defaultModel: 'meta-llama/Llama-3.1-8B-Instruct',
+    suggestedModels: [],
+    requiresKey: false,
+  },
+};
+
 export default function AiGovernanceTab() {
   const { showToast } = useToast();
   const [aiConfig, setAiConfig] = useState({
-    modelEngine: 'Local Gemma-2 Neural Diagnostic Engine (Ollama 8B FP16)',
-    ollama_base_url: 'http://localhost:11434',
-    ollama_model: 'gemma2:latest',
+    provider: 'ollama',
+    modelEngine: 'Ollama Local / Self-Hosted',
+    ollama_base_url: 'http://127.0.0.1:11434',
+    ollama_model: 'gemma2:2b',
+    embedding_model: 'qwen3-embedding:0.6b',
+    temperature: 0.2,
+    top_p: 1,
+    reasoning_effort: 'medium',
+    max_tokens: 2048,
     timeout_seconds: 30,
     optimizationStrategy: 'Cold-Chain Integrity First (Biopharmaceutical Safe)',
     predictionHorizon: 4,
@@ -43,9 +101,15 @@ export default function AiGovernanceTab() {
           const d = res.data.data;
           setAiConfig((prev) => ({
             ...prev,
+            provider: d.provider || 'ollama',
             modelEngine: d.model_engine || prev.modelEngine,
-            ollama_base_url: d.ollama_base_url || 'http://localhost:11434',
-            ollama_model: d.ollama_model || 'gemma2:latest',
+            ollama_base_url: d.ollama_base_url || 'http://127.0.0.1:11434',
+            ollama_model: d.ollama_model || 'gemma2:2b',
+            embedding_model: d.embedding_model || 'qwen3-embedding:0.6b',
+            temperature: d.temperature ?? 0.2,
+            top_p: d.top_p ?? 1,
+            reasoning_effort: d.reasoning_effort || 'medium',
+            max_tokens: d.max_tokens ?? 2048,
             timeout_seconds: d.timeout_seconds ?? 30,
             optimizationStrategy: d.optimization_strategy || prev.optimizationStrategy,
             confidenceThreshold: d.confidence_threshold ?? prev.confidenceThreshold,
@@ -78,9 +142,11 @@ export default function AiGovernanceTab() {
     setAiTestResult(null);
     try {
       const res = await api.testAiConfig({
+        provider: aiConfig.provider || 'ollama',
         ollama_base_url: (aiConfig.ollama_base_url || '').trim(),
         ollama_model: (aiConfig.ollama_model || '').trim(),
         timeout_seconds: parseInt(aiConfig.timeout_seconds, 10) || 30,
+        ...(aiConfig.api_key && aiConfig.api_key.trim() ? { api_key: aiConfig.api_key.trim() } : {}),
       });
       if (res.ok && res.data?.data) {
         const r = res.data.data;
@@ -113,9 +179,15 @@ export default function AiGovernanceTab() {
     setSavingAiConfig(true);
     try {
       const payload = {
+        provider: aiConfig.provider || 'ollama',
         model_engine: aiConfig.modelEngine,
         ollama_base_url: (aiConfig.ollama_base_url || '').trim(),
         ollama_model: (aiConfig.ollama_model || '').trim(),
+        embedding_model: (aiConfig.embedding_model || 'qwen3-embedding:0.6b').trim(),
+        temperature: Number(aiConfig.temperature ?? 0.2),
+        top_p: Number(aiConfig.top_p ?? 1),
+        reasoning_effort: aiConfig.reasoning_effort || 'medium',
+        max_tokens: parseInt(aiConfig.max_tokens, 10) || 2048,
         timeout_seconds: parseInt(aiConfig.timeout_seconds, 10) || 30,
         optimization_strategy: aiConfig.optimizationStrategy,
         confidence_threshold: Number(aiConfig.confidenceThreshold),
@@ -154,10 +226,10 @@ export default function AiGovernanceTab() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
           <div>
             <h3 style={{ margin: '0 0 4px 0', fontSize: 15, fontWeight: 800, color: '#0F172A' }}>
-              Predictive Diagnostics &amp; Local Gemma-2 Engine Directives
+              Dynamic AI &amp; LLM Provider Configuration
             </h3>
             <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>
-              Configure autonomous root cause telemetry correlation, runtime endpoint security, and mandatory human supervisor review gates.
+              Switch between local Ollama models or external cloud LLMs (Gemini, OpenAI, Anthropic, vLLM) at runtime with zero restarts.
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -178,39 +250,151 @@ export default function AiGovernanceTab() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
           <div>
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-              Ollama Runtime Endpoint URL (SSRF-Protected)
+              LLM Provider
+            </label>
+            <select
+              value={aiConfig.provider}
+              onChange={(e) => {
+                const p = e.target.value;
+                const preset = PROVIDER_PRESETS[p] || PROVIDER_PRESETS.ollama;
+                setAiConfig({
+                  ...aiConfig,
+                  provider: p,
+                  modelEngine: preset.engineName,
+                  ollama_base_url: preset.defaultUrl,
+                  ollama_model: preset.defaultModel,
+                  temperature: preset.defaultTemperature ?? aiConfig.temperature,
+                });
+              }}
+              style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+            >
+              {Object.entries(PROVIDER_PRESETS).map(([key, info]) => (
+                <option key={key} value={key}>{info.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+              Runtime Endpoint URL (SSRF-Protected)
             </label>
             <input
               type="url"
               required
               value={aiConfig.ollama_base_url}
               onChange={(e) => setAiConfig({ ...aiConfig, ollama_base_url: e.target.value })}
-              placeholder="http://localhost:11434"
+              placeholder={PROVIDER_PRESETS[aiConfig.provider]?.defaultUrl || 'http://127.0.0.1:11434'}
+              style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+              Active LLM Model ID (Select or Type Any)
+            </label>
+            <input
+              type="text"
+              required
+              list="ai-model-suggestions"
+              value={aiConfig.ollama_model}
+              onChange={(e) => setAiConfig({ ...aiConfig, ollama_model: e.target.value })}
+              placeholder="e.g. openai/gpt-oss-120b, gemma2:2b, llama3.1:8b"
+              style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+            />
+            <datalist id="ai-model-suggestions">
+              {Array.from(new Set([
+                ...(aiConfig.installed_models || []),
+                ...(PROVIDER_PRESETS[aiConfig.provider]?.suggestedModels || []),
+              ])).map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+              Embedding Model
+            </label>
+            <input
+              type="text"
+              value={aiConfig.embedding_model}
+              onChange={(e) => setAiConfig({ ...aiConfig, embedding_model: e.target.value })}
+              placeholder="qwen3-embedding:0.6b"
               style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
             />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-              Model Tag &amp; Inference Timeout (Seconds)
+              Temperature ({aiConfig.temperature})
             </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8 }}>
-              <input
-                type="text"
-                required
-                value={aiConfig.ollama_model}
-                onChange={(e) => setAiConfig({ ...aiConfig, ollama_model: e.target.value })}
-                placeholder="gemma2:latest"
-                style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
-              />
-              <input
-                type="number"
-                min="5"
-                max="300"
-                value={aiConfig.timeout_seconds}
-                onChange={(e) => setAiConfig({ ...aiConfig, timeout_seconds: parseInt(e.target.value, 10) || 30 })}
-                style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
-              />
-            </div>
+            <input
+              type="number"
+              min="0"
+              max="2"
+              step="0.1"
+              value={aiConfig.temperature}
+              onChange={(e) => setAiConfig({ ...aiConfig, temperature: parseFloat(e.target.value) || 0 })}
+              style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+              Timeout (Sec)
+            </label>
+            <input
+              type="number"
+              min="5"
+              max="300"
+              value={aiConfig.timeout_seconds}
+              onChange={(e) => setAiConfig({ ...aiConfig, timeout_seconds: parseInt(e.target.value, 10) || 30 })}
+              style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 16 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+              Max Completion Tokens
+            </label>
+            <input
+              type="number"
+              min="128"
+              max="32768"
+              step="128"
+              value={aiConfig.max_tokens}
+              onChange={(e) => setAiConfig({ ...aiConfig, max_tokens: parseInt(e.target.value, 10) || 2048 })}
+              style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+              Top P ({aiConfig.top_p})
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="1"
+              step="0.05"
+              value={aiConfig.top_p}
+              onChange={(e) => setAiConfig({ ...aiConfig, top_p: parseFloat(e.target.value) || 1 })}
+              style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5, boxSizing: 'border-box' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+              Reasoning Effort
+            </label>
+            <select
+              value={aiConfig.reasoning_effort}
+              onChange={(e) => setAiConfig({ ...aiConfig, reasoning_effort: e.target.value })}
+              style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12.5 }}
+            >
+              <option value="none">None / Disabled</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
           </div>
         </div>
 
@@ -266,23 +450,15 @@ export default function AiGovernanceTab() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
           <div>
             <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-              Inference Model Engine
+              Display Engine Label
             </label>
-            <select
+            <input
+              type="text"
               value={aiConfig.modelEngine}
               onChange={(e) => setAiConfig({ ...aiConfig, modelEngine: e.target.value })}
-              style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12 }}
-            >
-              <option value="Local Gemma-2 Neural Diagnostic Engine (Ollama 8B FP16)">
-                Local Gemma-2 Neural Diagnostic Engine (Ollama 8B FP16)
-              </option>
-              <option value="Google Gemini 2.5 Flash Enterprise Logistics Model">
-                Google Gemini 2.5 Flash Enterprise Logistics Model (Sub-second Ingestion)
-              </option>
-              <option value="Custom Fine-Tuned Llama-3 Fleet Model (On-Premises)">
-                Custom Fine-Tuned Llama-3 Fleet Model (On-Premises)
-              </option>
-            </select>
+              placeholder="e.g. Ollama Local / Self-Hosted"
+              style={{ width: '100%', height: 38, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, boxSizing: 'border-box' }}
+            />
           </div>
 
           <div>

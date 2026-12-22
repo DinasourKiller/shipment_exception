@@ -233,6 +233,14 @@ class ExceptionService:
         if not shipment:
             raise EntityNotFoundException("Shipment", request.shipment_id)
 
+        allowed_info = await self.get_allowed_exception_types_for_shipment(request.shipment_id)
+        if allowed_info.get("has_carrier_sla") and request.exception_type.value not in allowed_info["allowed_types"]:
+            allowed_str = ", ".join(allowed_info["allowed_types"]) or "None"
+            raise ValidationException(
+                f"Exception type '{request.exception_type.value}' is not covered by carrier '{shipment.carrier_name}' SLA agreement. "
+                f"Allowed categories: {allowed_str}."
+            )
+
         meta_in = dict(request.metadata_payload or {})
         corr_id = meta_in.get("correlation_id")
         if not corr_id and deduplicate:
@@ -284,20 +292,13 @@ class ExceptionService:
 
         sla_deadline = request.sla_breach_at
         if not sla_deadline:
-            sla_hours = DEFAULT_SLA_HOURS.get(request.severity.value, 12)
-            try:
-                from app.modules.integrations_config.service import DynamicConfigService
-                rules = await DynamicConfigService(self.session).get_rules_map()
-                sla_key = f"sla.{request.severity.value.lower()}_hours"
-                if sla_key in rules:
-                    sla_hours = int(rules[sla_key])
-            except Exception:
-                pass
-            if sla_snap and sla_snap.get("delivery_deadline_hours") and request.severity.value == "LOW":
-                sla_hours = min(sla_hours, max(1, int(round(float(sla_snap["delivery_deadline_hours"])))))
+            if sla_snap and sla_snap.get("delivery_deadline_hours"):
+                sla_hours = max(1.0, float(sla_snap["delivery_deadline_hours"]))
+            else:
+                sla_hours = float(DEFAULT_SLA_HOURS.get(request.severity.value, 12))
             sla_deadline = now_ts + timedelta(hours=sla_hours)
 
-        est_resolve_at = now_ts + timedelta(hours=DEFAULT_SLA_HOURS.get(request.severity.value, 12))
+        est_resolve_at = sla_deadline
         exception = ShipmentException(
             id=uuid.uuid4(),
             shipment_id=request.shipment_id,
@@ -1262,6 +1263,108 @@ class ExceptionService:
         await SLANotificationEngine(self.session).mark_sla_completed(exception, actor_id=actor_id)
 
         return await self.repository.get_by_id(exception.id)
+
+    async def get_allowed_exception_types_for_shipment(
+        self,
+        shipment_id: uuid.UUID,
+        shipment: Optional[Shipment] = None,
+    ) -> Dict[str, Any]:
+        """Return allowed ExceptionType values derived from the shipment carrier's approved SLA rules."""
+        from sqlalchemy import or_, select
+        from app.modules.sla.models import SLARule
+
+        EXCEPTION_LABELS: Dict[str, str] = {
+            ExceptionType.VEHICLE_BREAKDOWN.value: "Mechanical Tractor / Reefer Breakdown",
+            ExceptionType.TEMPERATURE_EXCURSION.value: "Cold-Chain Thermal Excursion",
+            ExceptionType.DELAY.value: "Highway Closure / Transit Delay",
+            ExceptionType.ROUTE_DEVIATION.value: "Unauthorized Route Deviation",
+            ExceptionType.WEATHER_DISRUPTION.value: "Extreme Weather / Flash Flood",
+            ExceptionType.CUSTOMS_HOLD.value: "Customs / Border Regulatory Hold",
+            ExceptionType.COMMUNICATION_LOSS.value: "GPS / Telemetry Communication Loss",
+            ExceptionType.GEOFENCE_BREACH.value: "Geofence Breach",
+            ExceptionType.UNAUTHORIZED_DWELL.value: "Unauthorized Dwell",
+            ExceptionType.CARGO_DISCREPANCY.value: "Cargo Discrepancy / Damage",
+            ExceptionType.LOADING_DELAY.value: "Loading / Dock Delay",
+            ExceptionType.DOCUMENTATION_MISMATCH.value: "Documentation / e-Way Bill Mismatch",
+            ExceptionType.DELIVERY_FAILED.value: "Delivery Attempt Failed",
+            ExceptionType.OTHER.value: "Other Operational Disruption",
+        }
+
+        if shipment is None:
+            shipment = await self.shipment_repo.get_by_id(shipment_id)
+        if not shipment:
+            return {
+                "has_carrier_sla": False,
+                "allowed_types": list(EXCEPTION_LABELS.keys()),
+                "options": [{"value": k, "label": v} for k, v in EXCEPTION_LABELS.items()],
+            }
+
+        c_code = (getattr(shipment, "carrier_code", None) or "").strip()
+        c_name = (getattr(shipment, "carrier_name", None) or "").strip()
+        conds = []
+        if c_code:
+            conds.append(SLARule.carrier_code == c_code)
+        if c_name:
+            conds.append(SLARule.carrier_name.ilike(c_name))
+
+        rules: List[SLARule] = []
+        if conds:
+            try:
+                res = await self.session.execute(
+                    select(SLARule).where(
+                        SLARule.is_active.is_(True),
+                        SLARule.approval_status == "APPROVED",
+                        or_(*conds),
+                    )
+                )
+                raw_rows = res.scalars().all()
+                if isinstance(raw_rows, list):
+                    rules = [r for r in raw_rows if isinstance(r, SLARule)]
+            except Exception as exc:
+                logger.debug("Allowed exception types SLA lookup skipped: %s", exc)
+
+        if not rules:
+            return {
+                "has_carrier_sla": False,
+                "carrier_name": c_name or c_code,
+                "allowed_types": list(EXCEPTION_LABELS.keys()),
+                "options": [{"value": k, "label": v} for k, v in EXCEPTION_LABELS.items()],
+            }
+
+        allowed: Set[str] = {
+            ExceptionType.DELAY.value,
+            ExceptionType.VEHICLE_BREAKDOWN.value,
+            ExceptionType.ROUTE_DEVIATION.value,
+            ExceptionType.WEATHER_DISRUPTION.value,
+            ExceptionType.COMMUNICATION_LOSS.value,
+            ExceptionType.GEOFENCE_BREACH.value,
+            ExceptionType.UNAUTHORIZED_DWELL.value,
+            ExceptionType.LOADING_DELAY.value,
+            ExceptionType.DELIVERY_FAILED.value,
+        }
+
+        for r in rules:
+            cat = (r.cargo_category or "").lower()
+            fleet = (r.fleet_type or "").lower()
+            text_blob = f"{r.name or ''} {r.description or ''} {r.customer_expectations or ''} {cat} {fleet}".lower()
+
+            if any(k in cat or k in text_blob for k in ("cooling", "cold", "temp", "thermal", "reefer", "chilled", "frozen")):
+                allowed.add(ExceptionType.TEMPERATURE_EXCURSION.value)
+            if any(k in fleet or k in text_blob for k in ("air", "water", "ocean", "customs", "border", "import", "export")):
+                allowed.add(ExceptionType.CUSTOMS_HOLD.value)
+                allowed.add(ExceptionType.DOCUMENTATION_MISMATCH.value)
+            if any(k in cat or k in text_blob for k in ("fragile", "hazard", "damage", "discrepancy", "cargo", "e-way", "eway")):
+                allowed.add(ExceptionType.CARGO_DISCREPANCY.value)
+                allowed.add(ExceptionType.DOCUMENTATION_MISMATCH.value)
+
+        ordered_types = [k for k in EXCEPTION_LABELS if k in allowed]
+        return {
+            "has_carrier_sla": True,
+            "carrier_name": c_name or c_code,
+            "sla_categories": sorted({r.cargo_category for r in rules if r.cargo_category}),
+            "allowed_types": ordered_types,
+            "options": [{"value": k, "label": EXCEPTION_LABELS[k]} for k in ordered_types],
+        }
 
     async def _resolve_carrier_sla_rule(
         self,

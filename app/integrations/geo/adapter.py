@@ -1,7 +1,38 @@
 """Provider-Independent Geocoding & Routing Adapter with Caching and Explicit Approximations."""
 
 import math
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+
+# Reference coordinates and state codes for major logistics hubs (used when GPS coordinates are absent)
+CITY_COORDS_AND_STATE: Dict[str, Tuple[float, float, str, str]] = {
+    "visakhapatnam": (17.6868, 83.2185, "IN", "AP"),
+    "vizag": (17.6868, 83.2185, "IN", "AP"),
+    "vijayawada": (16.5062, 80.6480, "IN", "AP"),
+    "hyderabad": (17.3850, 78.4867, "IN", "TS"),
+    "mumbai": (19.0760, 72.8777, "IN", "MH"),
+    "pune": (18.5204, 73.8567, "IN", "MH"),
+    "nagpur": (21.1458, 79.0882, "IN", "MH"),
+    "bengaluru": (12.9716, 77.5946, "IN", "KA"),
+    "bangalore": (12.9716, 77.5946, "IN", "KA"),
+    "chennai": (13.0827, 80.2707, "IN", "TN"),
+    "coimbatore": (11.0168, 76.9558, "IN", "TN"),
+    "delhi": (28.7041, 77.1025, "IN", "DL"),
+    "new delhi": (28.6139, 77.2090, "IN", "DL"),
+    "gurugram": (28.4595, 77.0266, "IN", "HR"),
+    "noida": (28.5355, 77.3910, "IN", "UP"),
+    "kolkata": (22.5726, 88.3639, "IN", "WB"),
+    "ahmedabad": (23.0225, 72.5714, "IN", "GJ"),
+    "surat": (21.1702, 72.8311, "IN", "GJ"),
+    "bhubaneswar": (20.2961, 85.8245, "IN", "OD"),
+    "jajpur": (20.8378, 86.3377, "IN", "OD"),
+    "jaipur": (26.9124, 75.7873, "IN", "RJ"),
+    "lucknow": (26.8467, 80.9462, "IN", "UP"),
+    "kochi": (9.9312, 76.2673, "IN", "KL"),
+}
+
+# Approximate road-circuitry multiplier over straight-line Haversine distance
+ROAD_CIRCUITRY_FACTOR = 1.25
 
 
 class GeocodingAdapter:
@@ -60,6 +91,17 @@ class GeocodingAdapter:
         return res
 
     @classmethod
+    def resolve_city_coords(cls, city_name: Optional[str]) -> Optional[Tuple[float, float, str, str]]:
+        """Resolve (lat, lon, country_code, state_code) from a city name if known."""
+        if not city_name:
+            return None
+        clean = city_name.strip().lower()
+        for key, val in CITY_COORDS_AND_STATE.items():
+            if key in clean:
+                return val
+        return None
+
+    @classmethod
     def estimate_route_distance(
         cls,
         lat1: Optional[float],
@@ -75,4 +117,49 @@ class GeocodingAdapter:
             "distance_km": straight_km,
             "is_approximation": True,
             "method": "STRAIGHT_LINE_HAVERSINE_APPROXIMATION",
+        }
+
+    @classmethod
+    def estimate_road_route_distance(
+        cls,
+        lat1: Optional[float],
+        lon1: Optional[float],
+        lat2: Optional[float],
+        lon2: Optional[float],
+        origin_city: Optional[str] = None,
+        destination_city: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Return road distance estimate using GPS coordinates or city hub fallback."""
+        states: List[str] = []
+        method = "GPS_ROAD_CIRCUITRY"
+        if None in (lat1, lon1):
+            resolved_orig = cls.resolve_city_coords(origin_city)
+            if resolved_orig:
+                lat1, lon1, _, st1 = resolved_orig
+                states.append(st1)
+                method = "HUB_CITY_ROAD_CIRCUITRY"
+        if None in (lat2, lon2):
+            resolved_dest = cls.resolve_city_coords(destination_city)
+            if resolved_dest:
+                lat2, lon2, _, st2 = resolved_dest
+                if st2 not in states:
+                    states.append(st2)
+                method = "HUB_CITY_ROAD_CIRCUITRY"
+
+        if None in (lat1, lon1, lat2, lon2):
+            return {
+                "distance_km": None,
+                "straight_line_km": None,
+                "states_crossed": states,
+                "is_approximation": True,
+                "method": "UNAVAILABLE",
+            }
+        straight_km = cls.haversine_km(float(lat1), float(lon1), float(lat2), float(lon2))
+        road_km = round(max(15.0, straight_km * ROAD_CIRCUITRY_FACTOR), 2)
+        return {
+            "distance_km": road_km,
+            "straight_line_km": straight_km,
+            "states_crossed": states,
+            "is_approximation": True,
+            "method": method,
         }
