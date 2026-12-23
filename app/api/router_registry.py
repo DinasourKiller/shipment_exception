@@ -27,6 +27,7 @@ from app.modules.shipments.router import router as shipments_router
 from app.modules.sla.router import router as sla_router
 from app.modules.system.ai_config_router import router as ai_config_router
 from app.modules.system.db_config_router import router as db_config_router
+from app.modules.system.search_router import router as search_router
 from app.modules.integrations_config.router import router as integrations_config_router
 from app.modules.tracking.router import router as tracking_router
 from app.modules.users.router import router as users_router
@@ -61,7 +62,7 @@ def register_api_routers(app: FastAPI, settings: Settings) -> None:
     for router, sub_prefix, tags in prefixed_routes:
         app.include_router(router, prefix=f"{v1}{sub_prefix}", tags=tags)
 
-    for router in (claims_router, delivery_router, geofence_router, schedules_router, db_config_router, ai_config_router, integrations_config_router, realtime_router, ws_notifications_router):
+    for router in (claims_router, delivery_router, geofence_router, schedules_router, db_config_router, ai_config_router, integrations_config_router, search_router, realtime_router, ws_notifications_router):
         app.include_router(router, prefix=v1)
 
     app.include_router(realtime_router, prefix=f"{v1}/realtime")

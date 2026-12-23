@@ -51,6 +51,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [configSectionOpen, setConfigSectionOpen] = useState(true);
+  const [analyticsSectionOpen, setAnalyticsSectionOpen] = useState(() => (currentView || '').startsWith('analytics'));
   const [openExceptionsCount, setOpenExceptionsCount] = useState(null);
   const [csQueueCount, setCsQueueCount] = useState(null);
 
@@ -384,12 +385,30 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
         <ul className="nav-list" style={{ gap: '2px' }}>
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = currentView === item.id;
+            const isAnalyticsParent = item.id === 'analytics';
+            const isActive = isAnalyticsParent
+              ? (isCollapsed && (currentView === 'analytics' || (currentView || '').startsWith('analytics_')))
+              : currentView === item.id;
+            const analyticsSubItems = [
+              { id: 'analytics_overview', label: 'Charts & Trends', icon: BarChart3 },
+              { id: 'analytics_scorecards', label: 'Carrier Scorecards', icon: Truck },
+              { id: 'analytics_pareto', label: 'Root Cause Pareto', icon: Activity },
+              { id: 'analytics_report', label: 'Exceptions Report', icon: FileText },
+            ];
             return (
               <li key={item.id}>
                 <div
                   className={`nav-link ${isActive ? 'active' : ''}`}
-                  onClick={() => onNavigate(item.id)}
+                  onClick={() => {
+                    if (isAnalyticsParent && !isCollapsed) {
+                      setAnalyticsSectionOpen((o) => !o);
+                      if (!(currentView || '').startsWith('analytics')) {
+                        onNavigate('analytics_overview');
+                      }
+                    } else {
+                      onNavigate(item.id);
+                    }
+                  }}
                   title={item.label}
                   style={
                     isCollapsed
@@ -403,7 +422,12 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
                     </span>
                     {!isCollapsed && <span className="nav-label">{item.label}</span>}
                   </div>
-                  {!isCollapsed && item.badge && (
+                  {!isCollapsed && isAnalyticsParent && (
+                    <span style={{ opacity: 0.75, display: 'inline-flex', alignItems: 'center' }}>
+                      {analyticsSectionOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    </span>
+                  )}
+                  {!isCollapsed && !isAnalyticsParent && item.badge && (
                     <span
                       style={{
                         fontSize: 10,
@@ -418,6 +442,31 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
                     </span>
                   )}
                 </div>
+                {!isCollapsed && isAnalyticsParent && analyticsSectionOpen && (
+                  <ul className="nav-list" style={{ gap: '2px', marginTop: 2, paddingLeft: 14 }}>
+                    {analyticsSubItems.map((sub) => {
+                      const SubIcon = sub.icon;
+                      const subActive = currentView === sub.id || (sub.id === 'analytics_overview' && currentView === 'analytics');
+                      return (
+                        <li key={sub.id}>
+                          <div
+                            className={`nav-link ${subActive ? 'active' : ''}`}
+                            onClick={() => onNavigate(sub.id)}
+                            title={sub.label}
+                            style={{ padding: '6px 10px', fontSize: '11.5px' }}
+                          >
+                            <div className="nav-link-left">
+                              <span className="nav-icon">
+                                <SubIcon size={14} />
+                              </span>
+                              <span className="nav-label">{sub.label}</span>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </li>
             );
           })}
@@ -425,9 +474,10 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
 
         {/* Configuration Section */}
         {configNavItems.length > 0 && (
-          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #E2E8F0' }}>
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(15, 23, 42, 0.14)' }}>
             {!isCollapsed && (
               <div
+                className="sidebar-config-header"
                 onClick={() => setConfigSectionOpen((prev) => !prev)}
                 style={{
                   display: 'flex',
@@ -436,7 +486,7 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
                   padding: '4px 12px 8px',
                   cursor: 'pointer',
                   userSelect: 'none',
-                  color: '#64748B',
+                  color: '#0F172A',
                   fontSize: 10.5,
                   fontWeight: 800,
                   letterSpacing: '0.06em',

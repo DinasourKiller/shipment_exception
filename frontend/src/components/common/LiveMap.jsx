@@ -116,7 +116,7 @@ export default function LiveMap({ height = '420px', interactive = true, selected
 
       const marker = L.marker([hub.lat, hub.lng], { icon: hubIcon }).addTo(map);
       marker.bindPopup(`
-        <div style="padding: 4px; font-family: 'Plus Jakarta Sans', sans-serif;">
+        <div style="padding: 4px; font-family: 'Geist', sans-serif;">
           <strong style="color: #0F172A; font-size: 13px;">${hub.name}</strong><br/>
           <span style="font-size: 11px; color: #64748B;">Type: ${hub.type}</span><br/>
           <span style="font-size: 11px; font-weight: 600; color: #0F172A;">Active Units: ${hub.activeCount}</span>
@@ -182,7 +182,7 @@ export default function LiveMap({ height = '420px', interactive = true, selected
 
       const marker = L.marker([v.lat, v.lng], { icon: truckIcon }).addTo(map);
       marker.bindPopup(`
-        <div style="padding: 6px; font-family: 'Plus Jakarta Sans', sans-serif; min-width: 180px;">
+        <div style="padding: 6px; font-family: 'Geist', sans-serif; min-width: 180px;">
           <div style="font-weight: 700; font-size: 13px; color: #0F172A; margin-bottom: 4px;">${v.label}</div>
           <div style="font-size: 11px; color: #475569; margin-bottom: 2px;">Route: <strong>${v.route}</strong></div>
           <div style="font-size: 11px; margin-bottom: 2px;">Status: <span style="font-weight: 600; color: ${bgColor}">${v.status}</span></div>

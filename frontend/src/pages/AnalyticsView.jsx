@@ -31,7 +31,7 @@ import api from '../services/api';
 import { formatCurrency } from '../utils/formatters';
 import { useToast } from '../context/ToastContext';
 
-export default function AnalyticsView({ onNavigate }) {
+export default function AnalyticsView({ onNavigate, initialTab = 'overview' }) {
   const { showToast } = useToast();
 
   // API State (Loaded Dynamically from PostgreSQL)
@@ -42,8 +42,12 @@ export default function AnalyticsView({ onNavigate }) {
   const [allExceptions, setAllExceptions] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Active Tab
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'scorecards' | 'pareto' | 'report'
+  // Active Tab (controlled from Sidenav Analytics & Reports submenu)
+  const [activeTab, setActiveTab] = useState(initialTab || 'overview'); // 'overview' | 'scorecards' | 'pareto' | 'report'
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Advanced Filtration Controls
   const [showFiltersDrawer, setShowFiltersDrawer] = useState(false);
@@ -371,8 +375,13 @@ export default function AnalyticsView({ onNavigate }) {
     showToast('Filters reset to default', 'info');
   };
 
-  // CSV Export handler
+  // CSV Export handler (uses filtered client CSV when carrier/severity/category/SLA filters are active)
   const handleExportCsv = async () => {
+    const hasClientFilters = selectedCarrier !== 'ALL' || selectedSeverity !== 'ALL' || selectedCategory !== 'ALL' || selectedSlaStatus !== 'ALL' || searchQuery.trim() !== '';
+    if (hasClientFilters) {
+      generateClientCsv();
+      return;
+    }
     try {
       const res = await api.exportExceptionsCsv(
         activePeriodRange.period !== 'all'
@@ -424,7 +433,7 @@ export default function AnalyticsView({ onNavigate }) {
   const handleExportJson = () => {
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({
       report_generated_at: new Date().toISOString(),
-      active_filters: { timeHorizon, selectedCarrier, selectedSeverity, selectedCategory, selectedSlaStatus },
+      active_filters: { period: activePeriodRange.label, start_date: activePeriodRange.start_date, end_date: activePeriodRange.end_date, selectedCarrier, selectedSeverity, selectedCategory, selectedSlaStatus },
       financial_summary: financialStats,
       sla_metrics: slaStats,
       carrier_benchmarks: carriers,
@@ -441,31 +450,62 @@ export default function AnalyticsView({ onNavigate }) {
   };
 
   // =========================================================================
-  // DYNAMIC KPI CALCULATIONS (Derived from Backend API data)
+  // DYNAMIC KPI CALCULATIONS (Scoped to active Carrier / Filters when selected)
   // =========================================================================
+  const hasScopedFilters = selectedCarrier !== 'ALL' || selectedSeverity !== 'ALL' || selectedCategory !== 'ALL' || selectedSlaStatus !== 'ALL' || searchQuery.trim() !== '';
+
   const totalExposureFormatted = useMemo(() => {
     const curr = financialStats?.currency || 'INR';
+    if (hasScopedFilters) {
+      const sum = filteredExceptions.reduce((acc, ex) => {
+        const val = Number(ex.financial_impact?.total_financial_exposure_usd || ex.ai_analysis_report?.financial_impact?.total_financial_exposure_usd || ex.estimated_loss || 0);
+        return acc + val;
+      }, 0);
+      return formatCurrency(sum, curr);
+    }
     return formatCurrency(financialStats?.total_exposure_usd || 0, curr);
-  }, [financialStats]);
+  }, [financialStats, hasScopedFilters, filteredExceptions]);
 
   const cargoDamageFormatted = useMemo(() => {
     const curr = financialStats?.currency || 'INR';
+    if (hasScopedFilters) {
+      const sum = filteredExceptions.reduce((acc, ex) => {
+        const val = Number(ex.financial_impact?.cargo_at_risk_usd || ex.ai_analysis_report?.financial_impact?.cargo_at_risk_usd || 0);
+        return acc + val;
+      }, 0);
+      return formatCurrency(sum, curr);
+    }
     return formatCurrency(financialStats?.cargo_damage_usd || 0, curr);
-  }, [financialStats]);
+  }, [financialStats, hasScopedFilters, filteredExceptions]);
 
   const complianceRate = useMemo(() => {
+    if (hasScopedFilters) {
+      const tot = filteredExceptions.length;
+      if (tot === 0) return '0.0%';
+      const breached = filteredExceptions.filter((ex) => ex.is_sla_breached || ex.sla_breached || ex.status === 'BREACHED').length;
+      return `${(((tot - breached) / tot) * 100).toFixed(1)}%`;
+    }
     if (slaStats && slaStats.total_exceptions > 0 && slaStats.compliance_rate_pct !== undefined) {
       return `${slaStats.compliance_rate_pct}%`;
     }
     return '0.0%';
-  }, [slaStats]);
+  }, [slaStats, hasScopedFilters, filteredExceptions]);
 
   const avgResolutionHours = useMemo(() => {
+    if (hasScopedFilters) {
+      const resolved = filteredExceptions.filter((ex) => ex.resolved_at && ex.created_at);
+      if (resolved.length === 0) return '0.0 hrs';
+      const totalHrs = resolved.reduce((acc, ex) => {
+        const diff = (new Date(ex.resolved_at).getTime() - new Date(ex.created_at).getTime()) / 3600000;
+        return acc + Math.max(0, diff);
+      }, 0);
+      return `${(totalHrs / resolved.length).toFixed(1)} hrs`;
+    }
     if (slaStats?.avg_resolution_hours !== undefined) {
       return `${slaStats.avg_resolution_hours} hrs`;
     }
     return '0.0 hrs';
-  }, [slaStats]);
+  }, [slaStats, hasScopedFilters, filteredExceptions]);
 
   // =========================================================================
   // DYNAMIC CHART DATA GENERATION (100% computed from database records)
@@ -576,41 +616,72 @@ export default function AnalyticsView({ onNavigate }) {
     ];
   }, [financialStats]);
 
-  // 3. DYNAMIC DIURNAL HOURLY DISTRIBUTION (Computed from allExceptions UTC hours)
+  // 3. DYNAMIC DIURNAL HOURLY DISTRIBUTION (Computed from filteredExceptions in local timezone)
   const dynamicHourlyData = useMemo(() => {
     const slots = ['00', '02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22'];
     const counts = {};
     slots.forEach((s) => { counts[s] = 0; });
 
-    allExceptions.forEach((e) => {
+    (filteredExceptions.length > 0 ? filteredExceptions : allExceptions).forEach((e) => {
       if (e.created_at) {
-        const h = new Date(e.created_at).getUTCHours();
-        const slotHour = Math.floor(h / 2) * 2;
-        const slotKey = slotHour < 10 ? `0${slotHour}` : `${slotHour}`;
-        if (counts[slotKey] !== undefined) {
-          counts[slotKey] += 1;
+        const d = new Date(e.created_at);
+        if (!Number.isNaN(d.getTime())) {
+          const h = d.getHours();
+          const slotHour = Math.floor(h / 2) * 2;
+          const slotKey = slotHour < 10 ? `0${slotHour}` : `${slotHour}`;
+          if (counts[slotKey] !== undefined) {
+            counts[slotKey] += 1;
+          }
         }
       }
     });
 
     return slots.map((s) => ({ hour: s, count: counts[s] }));
-  }, [allExceptions]);
+  }, [filteredExceptions, allExceptions]);
 
   const maxHourlyCount = useMemo(() => {
     return Math.max(...dynamicHourlyData.map((d) => d.count), 1);
   }, [dynamicHourlyData]);
 
+  // Carrier-scoped & currency-aligned Root Cause Pareto
+  const displayedRootCauses = useMemo(() => {
+    const isFiltered = selectedCarrier !== 'ALL' || selectedSeverity !== 'ALL' || selectedCategory !== 'ALL' || selectedSlaStatus !== 'ALL' || searchQuery.trim() !== '';
+    if (!isFiltered && rootCauses.length > 0) {
+      const fx = (financialStats?.currency || 'INR') === 'INR' ? 84.5 : 1;
+      return rootCauses.map((r) => ({
+        ...r,
+        total_financial_loss_usd: Number(r.total_financial_loss_usd || 0) * fx,
+      }));
+    }
+    const total = filteredExceptions.length;
+    if (total === 0) return [];
+    const byType = {};
+    filteredExceptions.forEach((ex) => {
+      const t = (ex.exception_type || 'OTHER').toUpperCase();
+      if (!byType[t]) byType[t] = { exception_type: t, count: 0, total_financial_loss_usd: 0 };
+      byType[t].count += 1;
+      const loss = Number(ex.financial_impact?.total_financial_exposure_usd || ex.ai_analysis_report?.financial_impact?.total_financial_exposure_usd || ex.estimated_loss || 0);
+      byType[t].total_financial_loss_usd += loss;
+    });
+    return Object.values(byType)
+      .sort((a, b) => b.count - a.count)
+      .map((r) => ({
+        ...r,
+        percentage: (r.count / total) * 100,
+      }));
+  }, [rootCauses, filteredExceptions, selectedCarrier, selectedSeverity, selectedCategory, selectedSlaStatus, searchQuery, financialStats]);
+
   // Dynamic Mitigation Playbooks mapped directly to top root causes
   const dynamicPlaybooks = useMemo(() => {
-    if (!rootCauses || rootCauses.length === 0) return [];
+    if (!displayedRootCauses || displayedRootCauses.length === 0) return [];
 
-    return rootCauses.slice(0, 4).map((rc, i) => {
+    return displayedRootCauses.slice(0, 4).map((rc, i) => {
       const type = rc.exception_type || 'DEVIATION';
       const isCold = type.includes('TEMPERATURE') || type.includes('COLD');
       const isMech = type.includes('BREAKDOWN') || type.includes('MECHANICAL');
       const code = isCold ? 'PB-COLD-01' : isMech ? 'PB-MECH-01' : `PB-STD-0${i + 1}`;
       const name = `${type.replace(/_/g, ' ')} Mitigation Playbook`;
-      const risk = `${rc.percentage}% Disruption Frequency`;
+      const risk = `${Number(rc.percentage || 0).toFixed(1)}% Disruption Frequency`;
       return {
         code,
         name,
@@ -621,7 +692,7 @@ export default function AnalyticsView({ onNavigate }) {
         desc: `Standard automated operating remediation procedure for ${type.replace(/_/g, ' ')}. Mitigation initiated dynamically from PostgreSQL telemetry data.`,
       };
     });
-  }, [rootCauses]);
+  }, [displayedRootCauses]);
 
   return (
     <div style={{ padding: '16px 20px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 14 }}>
@@ -633,7 +704,7 @@ export default function AnalyticsView({ onNavigate }) {
               Operational Intelligence &amp; Analytics
             </h2>
             <span style={{ background: '#EFF6FF', color: '#1D4ED8', fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 5, border: '1px solid #BFDBFE' }}>
-              {activePeriodRange.label} ({allExceptions.length} records)
+              {activePeriodRange.label} ({hasScopedFilters ? `${filteredExceptions.length} of ${allExceptions.length}` : allExceptions.length} records)
             </span>
           </div>
           <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748B' }}>
@@ -725,92 +796,49 @@ export default function AnalyticsView({ onNavigate }) {
         </div>
       </div>
 
-      {/* 2. TAB NAVIGATION & PERIOD FILTER (Weekly / Monthly / Quarterly / Yearly) */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: 'var(--color-white, #FFFFFF)', padding: '6px 10px', borderRadius: 16, border: '1px solid var(--color-border, #E2E8F0)' }}>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        <button
-          onClick={() => setActiveTab('overview')}
-          style={{
-            padding: '8px 16px',
-            fontSize: 12.5,
-            fontWeight: 700,
-            borderRadius: 9999,
-            border: 'none',
-            cursor: 'pointer',
-            background: activeTab === 'overview' ? '#0F172A' : 'transparent',
-            color: activeTab === 'overview' ? '#FFFFFF' : '#64748B',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <BarChart3 size={14} />
-          <span>Executive Charts &amp; Trends</span>
-        </button>
+      {/* 2. CARRIER & PERIOD FILTER BAR */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: 'var(--color-white, #FFFFFF)', padding: '8px 14px', borderRadius: 12, border: '1px solid var(--color-border, #E2E8F0)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-midnight, #0F172A)' }}>
+            {activeTab === 'overview' && 'Executive Charts & Trends'}
+            {activeTab === 'scorecards' && `Carrier Performance Scorecards (${filteredCarriers.length})`}
+            {activeTab === 'pareto' && 'Root Cause Pareto & Loss'}
+            {activeTab === 'report' && `Filtered Exceptions Intelligence Report (${filteredExceptions.length})`}
+          </span>
 
-        <button
-          onClick={() => setActiveTab('scorecards')}
-          style={{
-            padding: '8px 16px',
-            fontSize: 12.5,
-            fontWeight: 700,
-            borderRadius: 9999,
-            border: 'none',
-            cursor: 'pointer',
-            background: activeTab === 'scorecards' ? '#0F172A' : 'transparent',
-            color: activeTab === 'scorecards' ? '#FFFFFF' : '#64748B',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Truck size={14} />
-          <span>Carrier Performance Scorecards ({carriers.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('pareto')}
-          style={{
-            padding: '8px 16px',
-            fontSize: 12.5,
-            fontWeight: 700,
-            borderRadius: 9999,
-            border: 'none',
-            cursor: 'pointer',
-            background: activeTab === 'pareto' ? '#0F172A' : 'transparent',
-            color: activeTab === 'pareto' ? '#FFFFFF' : '#64748B',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <PieIcon size={14} />
-          <span>Root Cause Pareto &amp; Loss</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('report')}
-          style={{
-            padding: '8px 16px',
-            fontSize: 12.5,
-            fontWeight: 700,
-            borderRadius: 9999,
-            border: 'none',
-            cursor: 'pointer',
-            background: activeTab === 'report' ? '#0F172A' : 'transparent',
-            color: activeTab === 'report' ? '#FFFFFF' : '#64748B',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <FileText size={14} />
-          <span>Filtered Exceptions Intelligence Report ({filteredExceptions.length})</span>
-        </button>
+          <select
+            aria-label="Filter analytics by carrier"
+            value={selectedCarrier}
+            onChange={(e) => {
+              setSelectedCarrier(e.target.value);
+              setReportPage(1);
+            }}
+            style={{
+              height: 30,
+              padding: '0 10px',
+              borderRadius: 9999,
+              border: '1px solid var(--color-border, #CBD5E1)',
+              background: selectedCarrier !== 'ALL' ? '#EFF6FF' : 'var(--color-bg-page, #F8FAFC)',
+              color: selectedCarrier !== 'ALL' ? '#1D4ED8' : 'var(--color-midnight, #0F172A)',
+              fontSize: 11.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            <option value="ALL">All Carriers ({carriers.length})</option>
+            {carriers.map((c) => {
+              const code = c.carrier_code || c.carrier_name;
+              return (
+                <option key={code} value={code}>
+                  {c.carrier_name || code} ({code})
+                </option>
+              );
+            })}
+          </select>
         </div>
 
         {/* Period Filter Selector: All / Weekly / Monthly / Quarterly / Yearly + Exact Period Picker */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <div
             role="group"
             aria-label="Analytics time period"
@@ -1075,18 +1103,18 @@ export default function AnalyticsView({ onNavigate }) {
 
                       const pathTotalArea = count > 1
                         ? `M ${pointsTotal[0].x},${pointsTotal[0].y} ` +
-                          pointsTotal.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ') +
-                          ` L ${pointsTotal[count - 1].x},140 L ${pointsTotal[0].x},140 Z`
+                        pointsTotal.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ') +
+                        ` L ${pointsTotal[count - 1].x},140 L ${pointsTotal[0].x},140 Z`
                         : '';
 
                       const pathTotalLine = count > 1
                         ? `M ${pointsTotal[0].x},${pointsTotal[0].y} ` +
-                          pointsTotal.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ')
+                        pointsTotal.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ')
                         : '';
 
                       const pathBreachLine = count > 1
                         ? `M ${pointsBreach[0].x},${pointsBreach[0].y} ` +
-                          pointsBreach.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ')
+                        pointsBreach.slice(1).map((p) => `L ${p.x},${p.y}`).join(' ')
                         : '';
 
                       return (
@@ -1317,54 +1345,85 @@ export default function AnalyticsView({ onNavigate }) {
             </div>
 
             {/* Chart 5: Dynamic 24-Hour Diurnal Anomaly Distribution */}
-            <div className="panel" style={{ padding: '14px 18px' }}>
-              <div style={{ marginBottom: 10 }}>
-                <span className="panel-title">Diurnal Disruption Heat Curve (24h Peak Risk)</span>
-                <div style={{ fontSize: 11, color: '#64748B' }}>
-                  Computed directly from timestamps of {allExceptions.length} active exceptions
+            <div className="panel" style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
+                <div>
+                  <span className="panel-title">Diurnal Disruption Heat Curve (24h Peak Risk)</span>
+                  <div style={{ fontSize: 11, color: '#64748B' }}>
+                    Local-time distribution across {(filteredExceptions.length > 0 ? filteredExceptions : allExceptions).length} exceptions
+                  </div>
+                </div>
+                {(() => {
+                  const peakSlot = dynamicHourlyData.reduce((best, cur) => (cur.count > best.count ? cur : best), { hour: '00', count: 0 });
+                  if (peakSlot.count <= 0) return null;
+                  const endH = String((Number(peakSlot.hour) + 2) % 24).padStart(2, '0');
+                  return (
+                    <span style={{ fontSize: 10.5, fontWeight: 700, color: '#DC2626', background: '#FEF2F2', border: '1px solid #FECACA', padding: '2px 8px', borderRadius: 9999, whiteSpace: 'nowrap' }}>
+                      Peak: {peakSlot.hour}:00–{endH}:00
+                    </span>
+                  );
+                })()}
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', alignItems: 'flex-end', height: 116, gap: 8, borderBottom: '1px solid var(--color-border-subtle, #CBD5E1)', paddingTop: 14 }}>
+                  {dynamicHourlyData.map((h, idx) => {
+                    const hasCount = h.count > 0;
+                    const peakThreshold = Math.max(1, Math.ceil(maxHourlyCount * 0.75));
+                    const isPeak = hasCount && h.count >= peakThreshold;
+                    const barHeightPx = hasCount ? Math.max(12, Math.round((h.count / maxHourlyCount) * 86)) : 4;
+                    const slotEnd = String((Number(h.hour) + 2) % 24).padStart(2, '0');
+                    return (
+                      <div
+                        key={idx}
+                        title={`${h.hour}:00–${slotEnd}:00 Local: ${h.count} exception${h.count === 1 ? '' : 's'}`}
+                        style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}
+                      >
+                        <span style={{ fontSize: 9.5, fontWeight: hasCount ? 700 : 500, color: isPeak ? '#EA341F' : hasCount ? 'var(--color-midnight, #0F172A)' : '#94A3B8', lineHeight: 1 }}>
+                          {h.count}
+                        </span>
+                        <div
+                          style={{
+                            width: '100%',
+                            maxWidth: 26,
+                            height: `${barHeightPx}px`,
+                            background: isPeak
+                              ? 'linear-gradient(to top, #DC2626, #F87171)'
+                              : hasCount
+                                ? 'linear-gradient(to top, #2563EB, #60A5FA)'
+                                : 'var(--color-border-subtle, rgba(148, 163, 184, 0.3))',
+                            borderRadius: '4px 4px 0 0',
+                            transition: 'height 0.3s ease',
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ display: 'flex', gap: 8, paddingTop: 5 }}>
+                  {dynamicHourlyData.map((h, idx) => {
+                    const hasCount = h.count > 0;
+                    const peakThreshold = Math.max(1, Math.ceil(maxHourlyCount * 0.75));
+                    const isPeak = hasCount && h.count >= peakThreshold;
+                    return (
+                      <div key={idx} style={{ flex: 1, textAlign: 'center', fontSize: 9.5, color: isPeak ? '#EA341F' : '#64748B', fontWeight: isPeak ? 700 : 500 }}>
+                        {h.hour}h
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'flex-end', height: 136, gap: 8, borderBottom: '1px solid var(--color-border-subtle, #CBD5E1)', paddingBottom: 6 }}>
-                {dynamicHourlyData.map((h, idx) => {
-                  const hasCount = h.count > 0;
-                  const peakThreshold = Math.max(1, Math.ceil(maxHourlyCount * 0.75));
-                  const isPeak = hasCount && h.count >= peakThreshold;
-                  const barHeightPx = hasCount ? Math.max(10, Math.round((h.count / maxHourlyCount) * 84)) : 3;
-                  const slotEnd = String((Number(h.hour) + 2) % 24).padStart(2, '0');
-                  return (
-                    <div
-                      key={idx}
-                      title={`${h.hour}:00–${slotEnd}:00 UTC: ${h.count} exception${h.count === 1 ? '' : 's'}`}
-                      style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}
-                    >
-                      <span style={{ fontSize: 9.5, fontWeight: hasCount ? 700 : 500, color: isPeak ? '#EA341F' : hasCount ? 'var(--color-midnight, #0F172A)' : '#94A3B8', lineHeight: 1 }}>
-                        {h.count}
-                      </span>
-                      <div
-                        style={{
-                          width: '100%',
-                          height: `${barHeightPx}px`,
-                          background: isPeak
-                            ? 'linear-gradient(to top, #DC2626, #F87171)'
-                            : hasCount
-                              ? 'linear-gradient(to top, #2563EB, #60A5FA)'
-                              : 'var(--color-border-subtle, rgba(148, 163, 184, 0.3))',
-                          borderRadius: '4px 4px 0 0',
-                          transition: 'height 0.3s ease',
-                        }}
-                      />
-                      <span style={{ fontSize: 9, color: isPeak ? '#EA341F' : '#94A3B8', fontWeight: isPeak ? 700 : 500, marginTop: 1, lineHeight: 1 }}>
-                        {h.hour}h
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, fontSize: 10.5 }}>
-                <span style={{ color: '#64748B' }}>Aggregated across all UTC dispatch logs in PostgreSQL.</span>
-                <span style={{ fontWeight: 700, color: '#EA341F' }}>Transit Peak Zone</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, fontSize: 10.5 }}>
+                <span style={{ color: '#64748B' }}>2-hour buckets in your local timezone</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#2563EB', fontWeight: 600 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 2, background: '#2563EB' }} /> Normal
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#DC2626', fontWeight: 700 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 2, background: '#DC2626' }} /> Peak Zone
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -1572,17 +1631,18 @@ export default function AnalyticsView({ onNavigate }) {
             <div style={{ marginBottom: 14 }}>
               <span className="panel-title">Root Cause Pareto Distribution (80/20 Rule)</span>
               <div style={{ fontSize: 11, color: '#64748B' }}>
-                PostgreSQL categorization across {rootCauses.reduce((acc, r) => acc + r.count, 0) || allExceptions.length} logged deviations
+                PostgreSQL categorization across {displayedRootCauses.reduce((acc, r) => acc + r.count, 0) || filteredExceptions.length} logged deviations
+                {selectedCarrier !== 'ALL' ? ` • Carrier: ${selectedCarrier}` : ''}
               </div>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {rootCauses.length === 0 ? (
+              {displayedRootCauses.length === 0 ? (
                 <div style={{ padding: '20px 0', textAlign: 'center', color: '#94A3B8', fontSize: 11.5 }}>
-                  No root cause data available.
+                  No root cause data available for this filter.
                 </div>
               ) : (
-                rootCauses.map((rc, idx) => (
+                displayedRootCauses.map((rc, idx) => (
                   <div key={idx}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 3 }}>
                       <span>{rc.exception_type.replace(/_/g, ' ')}</span>
@@ -1601,7 +1661,7 @@ export default function AnalyticsView({ onNavigate }) {
                       />
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#64748B', marginTop: 2 }}>
-                      <span>Financial Loss: ${Number(rc.total_financial_loss_usd || 0).toLocaleString()}</span>
+                      <span>Financial Loss: {formatCurrency(Number(rc.total_financial_loss_usd || 0), financialStats?.currency || 'INR')}</span>
                     </div>
                   </div>
                 ))
@@ -2000,7 +2060,7 @@ export default function AnalyticsView({ onNavigate }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #0F172A', paddingBottom: 12 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>
-                  BRIDGES Operational Intelligence &amp; Analytics Report
+                  TransitIQ Operational Intelligence &amp; Analytics Report
                 </h3>
                 <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
                   Generated on {new Date().toLocaleString()} • Authorized by Operations Control Tower
@@ -2015,7 +2075,7 @@ export default function AnalyticsView({ onNavigate }) {
             </div>
 
             <div style={{ background: '#F8FAFC', padding: '10px 14px', borderRadius: 8, fontSize: 11, color: '#475569' }}>
-              <strong>Applied Filters:</strong> Time Horizon: <strong>{timeHorizon.toUpperCase()}</strong> | Carrier: <strong>{selectedCarrier}</strong> | Severity: <strong>{selectedSeverity}</strong> | SLA: <strong>{selectedSlaStatus}</strong>
+              <strong>Applied Filters:</strong> Period: <strong>{activePeriodRange.label}</strong> | Carrier: <strong>{selectedCarrier}</strong> | Severity: <strong>{selectedSeverity}</strong> | SLA: <strong>{selectedSlaStatus}</strong>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 12 }}>
@@ -2039,7 +2099,7 @@ export default function AnalyticsView({ onNavigate }) {
 
             <div>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
-                Top Sampled Disruption Records ({Math.min(10, filteredExceptions.length)})
+                Disruption Records ({filteredExceptions.length})
               </div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
                 <thead>
@@ -2052,10 +2112,16 @@ export default function AnalyticsView({ onNavigate }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredExceptions.slice(0, 10).map((ex, i) => (
-                    <tr key={i} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                      <td style={{ padding: '6px 8px', fontWeight: 600 }}>{ex.shipment?.external_reference || ex.tracking_number || `EX-${i + 1001}`}</td>
-                      <td style={{ padding: '6px 8px' }}>{ex.shipment?.carrier_code || ex.carrier_code || 'APEX'}</td>
+                  {filteredExceptions.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ padding: '12px 8px', textAlign: 'center', color: '#64748B' }}>
+                        No disruption records match the active period and filters.
+                      </td>
+                    </tr>
+                  ) : filteredExceptions.map((ex, i) => (
+                    <tr key={ex.id || i} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '6px 8px', fontWeight: 600 }}>{ex.shipment?.tracking_number || ex.shipment?.external_reference || ex.tracking_number || `EX-${i + 1001}`}</td>
+                      <td style={{ padding: '6px 8px' }}>{ex.shipment?.carrier_code || ex.carrier_code || 'N/A'}</td>
                       <td style={{ padding: '6px 8px' }}>{ex.title || ex.exception_type}</td>
                       <td style={{ padding: '6px 8px', fontWeight: 700 }}>{ex.severity || 'HIGH'}</td>
                       <td style={{ padding: '6px 8px', color: ex.is_sla_breached ? '#EA341F' : '#166534', fontWeight: 700 }}>
@@ -2075,7 +2141,50 @@ export default function AnalyticsView({ onNavigate }) {
                 Close
               </button>
               <button
-                onClick={() => window.print()}
+                onClick={() => {
+                  const rowsHtml = filteredExceptions.map((ex, i) => `
+                    <tr>
+                      <td>${ex.shipment?.tracking_number || ex.shipment?.external_reference || ex.tracking_number || `EX-${i + 1001}`}</td>
+                      <td>${ex.shipment?.carrier_code || ex.carrier_code || 'N/A'}</td>
+                      <td>${String(ex.title || ex.exception_type || '').replace(/</g, '&lt;')}</td>
+                      <td><strong>${ex.severity || 'HIGH'}</strong></td>
+                      <td style="color:${ex.is_sla_breached ? '#DC2626' : '#166534'};font-weight:700;">${ex.is_sla_breached ? 'Breached' : 'Within SLA'}</td>
+                    </tr>`).join('');
+                  const win = window.open('', '_blank', 'width=960,height=720');
+                  if (!win) { window.print(); return; }
+                  win.document.write(`<!doctype html><html><head><title>TransitIQ Operational Intelligence Report</title>
+                    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&display=swap" />
+                    <style>
+                      body { font-family: "Geist", sans-serif; padding: 28px; color: #0F172A; }
+                      h1 { font-size: 18px; margin: 0 0 4px; }
+                      .meta { font-size: 11px; color: #64748B; margin-bottom: 14px; border-bottom: 2px solid #0F172A; padding-bottom: 10px; }
+                      .filters { background: #F8FAFC; padding: 8px 12px; border-radius: 6px; font-size: 11px; color: #475569; margin-bottom: 14px; }
+                      .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+                      .kpi { border: 1px solid #E2E8F0; border-radius: 6px; padding: 10px; }
+                      .kpi-label { font-size: 10px; color: #64748B; text-transform: uppercase; }
+                      .kpi-val { font-size: 15px; font-weight: 800; margin-top: 2px; }
+                      table { width: 100%; border-collapse: collapse; font-size: 11px; }
+                      th { background: #F1F5F9; text-align: left; padding: 7px 8px; border-bottom: 1px solid #CBD5E1; }
+                      td { padding: 6px 8px; border-bottom: 1px solid #E2E8F0; }
+                      @media print { body { padding: 12px; } }
+                    </style></head><body>
+                    <h1>TransitIQ Operational Intelligence &amp; Analytics Report</h1>
+                    <div class="meta">Generated on ${new Date().toLocaleString()} &bull; Authorized by Operations Control Tower</div>
+                    <div class="filters"><strong>Applied Filters:</strong> Period: <strong>${activePeriodRange.label}</strong> | Carrier: <strong>${selectedCarrier}</strong> | Severity: <strong>${selectedSeverity}</strong> | SLA: <strong>${selectedSlaStatus}</strong></div>
+                    <div class="kpis">
+                      <div class="kpi"><div class="kpi-label">Total Exposure</div><div class="kpi-val" style="color:#EA341F">${totalExposureFormatted}</div></div>
+                      <div class="kpi"><div class="kpi-label">Cargo Spoilage</div><div class="kpi-val" style="color:#D97706">${cargoDamageFormatted}</div></div>
+                      <div class="kpi"><div class="kpi-label">SLA Compliance</div><div class="kpi-val" style="color:#166534">${complianceRate}</div></div>
+                      <div class="kpi"><div class="kpi-label">Avg Resolution</div><div class="kpi-val">${avgResolutionHours}</div></div>
+                    </div>
+                    <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Disruption Records (${filteredExceptions.length})</div>
+                    <table><thead><tr><th>Tracking # / Ref</th><th>Carrier</th><th>Category</th><th>Severity</th><th>SLA Status</th></tr></thead>
+                    <tbody>${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748B;">No records found</td></tr>'}</tbody></table>
+                    </body></html>`);
+                  win.document.close();
+                  win.focus();
+                  setTimeout(() => { win.print(); }, 250);
+                }}
                 style={{ padding: '7px 16px', borderRadius: 6, border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
               >
                 <Printer size={13} />

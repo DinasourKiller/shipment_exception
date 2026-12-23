@@ -520,6 +520,10 @@ class ApiService {
     return this.request(`/exceptions/${id}`);
   }
 
+  async globalSearch(query, scope = 'ALL', limit = 8) {
+    return this.request(`/search?q=${encodeURIComponent(query)}&scope=${encodeURIComponent(scope)}&limit=${limit}`);
+  }
+
   async getAllowedExceptionTypes(shipmentId) {
     return this.request(`/exceptions/allowed-types?shipment_id=${encodeURIComponent(shipmentId)}`);
   }

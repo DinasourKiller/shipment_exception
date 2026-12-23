@@ -95,7 +95,7 @@ function getAllowedViewsForRole(roleName) {
   const r = (roleName || '').toLowerCase();
   if (r.includes('admin') || r.includes('system')) {
     return new Set([
-      'dashboard', 'users', 'carriers', 'analytics', 'exceptions',
+      'dashboard', 'users', 'carriers', 'analytics', 'analytics_overview', 'analytics_scorecards', 'analytics_pareto', 'analytics_report', 'exceptions',
       'sla_rules', 'notifications_config', 'integrations_config', 'ai_config', 'database_config', 'audit',
       'shipments', 'recovery', 'claims', 'geofences', 'tracking',
       'delivery', 'resources', 'diagnostics', 'investigation', 'war_room', 'notification_centre',
@@ -104,7 +104,7 @@ function getAllowedViewsForRole(roleName) {
   if (r.includes('analyst') || r.includes('control tower')) {
     return new Set([
       'analyst_dashboard', 'analyst_shipments', 'analyst_queue',
-      'analytics', 'analyst_planning',
+      'analytics', 'analytics_overview', 'analytics_scorecards', 'analytics_pareto', 'analytics_report', 'analyst_planning',
       'analyst_tracking', 'analyst_carriers', 'analyst_investigation',
       'analyst_war_room', 'analyst_onboarding', 'analyst_events',
       'investigation', 'war_room', 'delivery', 'notification_centre',
@@ -288,7 +288,14 @@ function AppContent() {
 
       // 12. Operational Intelligence & Analytics
       case 'analytics':
-        return <AnalyticsView onNavigate={handleGuardedNavigate} currentView={currentView} />;
+      case 'analytics_overview':
+        return <AnalyticsView onNavigate={handleGuardedNavigate} currentView={currentView} initialTab="overview" />;
+      case 'analytics_scorecards':
+        return <AnalyticsView onNavigate={handleGuardedNavigate} currentView={currentView} initialTab="scorecards" />;
+      case 'analytics_pareto':
+        return <AnalyticsView onNavigate={handleGuardedNavigate} currentView={currentView} initialTab="pareto" />;
+      case 'analytics_report':
+        return <AnalyticsView onNavigate={handleGuardedNavigate} currentView={currentView} initialTab="report" />;
 
       // 13. Audit Trail & IoT Telemetry Events
       case 'audit':
@@ -339,6 +346,7 @@ function AppContent() {
 
   const getErrorBoundaryKey = (view) => {
     if (view.startsWith('cs_')) return 'cs_portal';
+    if (view.startsWith('analytics')) return 'analytics';
     if (view.startsWith('customer_') || view.startsWith('cust_')) return 'customer_portal';
     if (view.startsWith('warehouse_')) return 'warehouse_hub';
     if (['sla_rules', 'notifications_config', 'integrations_config', 'ai_config', 'database_config'].includes(view)) return 'settings_config';
@@ -385,6 +393,10 @@ function AppContent() {
       cs_history: ['Governance', 'Communication History'],
       customer_history: ['Governance', 'Order History'],
       analytics: ['Intelligence', 'Analytics & Reports'],
+      analytics_overview: ['Intelligence', 'Charts & Trends'],
+      analytics_scorecards: ['Intelligence', 'Carrier Scorecards'],
+      analytics_pareto: ['Intelligence', 'Root Cause Pareto'],
+      analytics_report: ['Intelligence', 'Exceptions Report'],
       diagnostics: ['System', 'Diagnostics'],
       sla_rules: ['Configuration', 'SLA & Rules'],
       notifications_config: ['Configuration', 'Email & Notifications'],
@@ -414,7 +426,7 @@ function AppContent() {
     Workspace: [user?.defaultRoute, 'dashboard', 'analyst_dashboard', 'carrier_dashboard', 'warehouse_dashboard', 'cs_dashboard', 'customer_home'],
     Operations: ['shipments', 'analyst_shipments', 'carrier_shipments', 'warehouse_shipments', 'cs_shipments', 'exceptions', 'analyst_queue', 'carrier_delivery', 'carrier_requests'],
     Governance: ['carriers', 'analyst_carriers', 'users', 'audit', 'carrier_history', 'warehouse_history', 'cs_history', 'customer_history'],
-    Intelligence: ['analytics'],
+    Intelligence: ['analytics_overview', 'analytics_scorecards', 'analytics_pareto', 'analytics_report', 'analytics'],
     System: ['diagnostics'],
     Configuration: ['notifications_config', 'integrations_config', 'ai_config', 'sla_rules', 'database_config'],
     'Fleet Resources': ['carrier_vehicles', 'carrier_drivers', 'resources'],

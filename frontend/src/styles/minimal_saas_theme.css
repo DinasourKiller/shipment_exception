@@ -44,13 +44,19 @@
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-link,
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-nav-item {
-  color: #1E293B !important;
+  color: #091124 !important;
+  font-weight: 600 !important;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-config-header {
+  color: #0F172A !important;
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-item:hover:not(.active),
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .nav-link:hover:not(.active),
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-nav-item:hover:not(.active) {
-  background-color: rgba(255, 255, 255, 0.35) !important;
+  background-color: rgba(255, 255, 255, 0.45) !important;
+  color: #050B18 !important;
 }
 
 :root:not([data-theme="dark"]):not([data-theme="midnight"]) .sidebar-header {
@@ -120,7 +126,7 @@ main button:not(.search-clear-btn):not(.leaflet-control-zoom-in):not(.leaflet-co
 .btn-sm,
 .action-btn {
   border-radius: 9999px !important;
-  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  font-family: "Geist", sans-serif !important;
   font-weight: 600 !important;
   white-space: nowrap !important;
   transition: all 0.15s ease !important;
@@ -267,7 +273,13 @@ html[data-theme="dark"] .sidebar-nav-item,
 html[data-theme="midnight"] .nav-item,
 html[data-theme="midnight"] .nav-link,
 html[data-theme="midnight"] .sidebar-nav-item {
-  color: #CBD5E1 !important;
+  color: #E2E8F0 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .sidebar-config-header,
+html[data-theme="midnight"] .sidebar-config-header {
+  color: #94A3B8 !important;
 }
 
 html[data-theme="dark"] .nav-item:hover,

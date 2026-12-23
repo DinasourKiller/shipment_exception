@@ -9,6 +9,53 @@
    THEME 2: EDITORIAL PAPER MANGA ([data-design="manga"])
    Refined archival paper, crisp 1.5px ink borders, clean hierarchy, zero clutter
    -------------------------------------------------------------------------- */
+:root[data-design="manga"] {
+  --sidebar-notch-fill: #FCFBF7;
+  --sidebar-notch-fill-hover: #EFECE3;
+  --sidebar-notch-edge: #18181B;
+  --sidebar-notch-icon: #18181B;
+  --sidebar-notch-icon-hover: #000000;
+}
+
+:root[data-design="manga"] .sidebar-notch-path {
+  fill: #FCFBF7 !important;
+}
+:root[data-design="manga"] .sidebar-notch-toggle:hover .sidebar-notch-path {
+  fill: #EFECE3 !important;
+}
+:root[data-design="manga"] .sidebar-notch-edge {
+  stroke: #18181B !important;
+  stroke-width: 1.5px !important;
+}
+:root[data-design="manga"] .sidebar-notch-icon,
+:root[data-design="manga"] .sidebar-notch-toggle:hover .sidebar-notch-icon {
+  color: #18181B !important;
+}
+
+:root[data-design="liquid_glass"] {
+  --sidebar-notch-fill: rgba(248, 250, 252, 0.85);
+  --sidebar-notch-fill-hover: rgba(255, 255, 255, 0.96);
+  --sidebar-notch-edge: rgba(148, 163, 184, 0.45);
+  --sidebar-notch-icon: #0F172A;
+  --sidebar-notch-icon-hover: #1D4ED8;
+}
+
+:root[data-design="liquid_glass"] .sidebar-notch-path {
+  fill: rgba(248, 250, 252, 0.85) !important;
+}
+:root[data-design="liquid_glass"] .sidebar-notch-toggle:hover .sidebar-notch-path {
+  fill: rgba(255, 255, 255, 0.96) !important;
+}
+:root[data-design="liquid_glass"] .sidebar-notch-edge {
+  stroke: rgba(148, 163, 184, 0.45) !important;
+}
+:root[data-design="liquid_glass"] .sidebar-notch-icon {
+  color: #0F172A !important;
+}
+:root[data-design="liquid_glass"] .sidebar-notch-toggle:hover .sidebar-notch-icon {
+  color: #1D4ED8 !important;
+}
+
 :root[data-design="manga"] body,
 :root[data-design="manga"] #root,
 :root[data-design="manga"] .app-layout,
@@ -126,17 +173,17 @@
   box-shadow: 2px 2px 0 #18181B !important;
 }
 
-:root[data-design="manga"] button:not([style*="background: none"]):not([style*="background: transparent"]) {
+:root[data-design="manga"] button:not(.sidebar-notch-toggle):not([style*="background: none"]):not([style*="background: transparent"]) {
   border-radius: 6px !important;
   transition: transform 0.1s ease, box-shadow 0.1s ease !important;
 }
 
-:root[data-design="manga"] button:hover:not(:disabled):not([style*="background: none"]):not([style*="background: transparent"]) {
+:root[data-design="manga"] button:hover:not(:disabled):not(.sidebar-notch-toggle):not([style*="background: none"]):not([style*="background: transparent"]) {
   transform: translate(-1px, -1px) !important;
   box-shadow: 2px 2px 0 #18181B !important;
 }
 
-:root[data-design="manga"] button:active:not(:disabled):not([style*="background: none"]):not([style*="background: transparent"]) {
+:root[data-design="manga"] button:active:not(:disabled):not(.sidebar-notch-toggle):not([style*="background: none"]):not([style*="background: transparent"]) {
   transform: translate(1px, 1px) !important;
   box-shadow: none !important;
 }
@@ -268,18 +315,49 @@
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
 }
 
-:root[data-design="liquid_glass"] button:not([style*="background: none"]):not([style*="background: transparent"]) {
+:root[data-design="liquid_glass"] button:not(.sidebar-notch-toggle):not([style*="background: none"]):not([style*="background: transparent"]):not([style*="border-radius: 9999"]) {
   border-radius: 10px !important;
   transition: transform 0.15s ease, box-shadow 0.15s ease !important;
 }
 
-:root[data-design="liquid_glass"] button:hover:not(:disabled):not([style*="background: none"]):not([style*="background: transparent"]) {
+:root[data-design="liquid_glass"] button:hover:not(:disabled):not(.sidebar-notch-toggle):not([style*="background: none"]):not([style*="background: transparent"]) {
   transform: translateY(-1px) !important;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Frosted glass KPI & status badges refinement */
+:root[data-design="liquid_glass"] .stat-card,
+:root[data-design="liquid_glass"] .card {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.6)) !important;
+  backdrop-filter: blur(20px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
 }
 
 /* ==========================================================================
    DARK MODE VARIANTS FOR DESIGN 2 (MANGA) & DESIGN 3 (LIQUID GLASS)
    ========================================================================== */
+
+:root[data-design="manga"][data-theme="dark"] .sidebar-notch-path {
+  fill: #18181D !important;
+}
+:root[data-design="manga"][data-theme="dark"] .sidebar-notch-edge {
+  stroke: #3F3F46 !important;
+}
+:root[data-design="manga"][data-theme="dark"] .sidebar-notch-icon {
+  color: #F4F4F5 !important;
+}
+
+:root[data-design="liquid_glass"][data-theme="dark"] .sidebar-notch-path {
+  fill: rgba(15, 23, 42, 0.85) !important;
+}
+:root[data-design="liquid_glass"][data-theme="dark"] .sidebar-notch-edge {
+  stroke: rgba(148, 163, 184, 0.3) !important;
+}
+:root[data-design="liquid_glass"][data-theme="dark"] .sidebar-notch-icon {
+  color: #E2E8F0 !important;
+}
 
 /* DESIGN 2 DARK: Dark Ink Manga Studio ([data-design="manga"][data-theme="dark"]) */
 :root[data-design="manga"][data-theme="dark"] body,
@@ -385,7 +463,7 @@
   box-shadow: 2px 2px 0 #52525B !important;
 }
 
-:root[data-design="manga"][data-theme="dark"] button:hover:not(:disabled):not([style*="background: none"]):not([style*="background: transparent"]) {
+:root[data-design="manga"][data-theme="dark"] button:hover:not(:disabled):not(.sidebar-notch-toggle):not([style*="background: none"]):not([style*="background: transparent"]) {
   box-shadow: 2px 2px 0 #52525B !important;
 }
 

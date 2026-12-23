@@ -302,33 +302,6 @@ export default function WarehouseView({ onNavigate, activeTab: initialTab = 'ove
         </div>
       </div>
 
-      {/* Warehouse Navigation Tabs */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', background: '#FFFFFF', padding: '6px 10px', borderRadius: 16, border: '1px solid #E2E8F0' }}>
-        {[
-          { id: 'overview', label: 'Facility Dashboard & Capacity' },
-          { id: 'readiness', label: `Loading Readiness Ledger (${readinessItems.length})` },
-          { id: 'docks', label: `Dock Door Operations (${docks.length})` },
-          { id: 'history', label: `Facility Activity History (${historyList.length})` },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            style={{
-              padding: '8px 16px',
-              fontSize: 12.5,
-              fontWeight: 700,
-              borderRadius: 9999,
-              border: 'none',
-              cursor: 'pointer',
-              background: tab === t.id ? '#0F172A' : 'transparent',
-              color: tab === t.id ? '#FFFFFF' : '#64748B',
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
       {/* TAB 1: DASHBOARD (Facility capacity, dock doors, inbound/outbound) */}
       {tab === 'overview' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

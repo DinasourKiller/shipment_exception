@@ -55,6 +55,24 @@ export default function CarrierSlaRagBuilder({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [ragMeta, setRagMeta] = useState(null);
   const [editingIdx, setEditingIdx] = useState(null);
+  const [activeModels, setActiveModels] = useState({
+    embeddingModel: 'qwen3-embedding:0.6b',
+    llmModel: 'Configured LLM',
+  });
+
+  useEffect(() => {
+    let mounted = true;
+    api.getAiConfig().then((res) => {
+      if (mounted && res.ok && res.data?.data) {
+        const d = res.data.data;
+        setActiveModels({
+          embeddingModel: d.embedding_model || 'qwen3-embedding:0.6b',
+          llmModel: d.ollama_model || d.model_engine || 'Configured LLM',
+        });
+      }
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   useEffect(() => {
     if (!extracting) return undefined;
@@ -203,7 +221,7 @@ export default function CarrierSlaRagBuilder({
             <span>Carrier SLA Agreement &amp; RAG Auto-Configuration</span>
           </div>
           <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-            Uses <code>qwen3-embedding:0.6b</code> + <code>gemma2:2b</code> scoped to selected modes:{' '}
+            Uses <code>{activeModels.embeddingModel}</code> + <code>{activeModels.llmModel}</code> scoped to selected modes:{' '}
             <strong style={{ color: '#0F172A' }}>{modes.join(', ')}</strong>
           </div>
         </div>
@@ -265,7 +283,7 @@ export default function CarrierSlaRagBuilder({
           currentStep={extractStep}
           elapsedSeconds={elapsedSeconds}
           steps={extractSteps}
-          modelName="qwen3-embedding:0.6b + gemma2:2b"
+          modelName={`${activeModels.embeddingModel} + ${activeModels.llmModel}`}
           engineLabel="SLA RAG Extraction Pipeline"
           progressLabel="SLA Document Extraction Progress"
           activeBadgeLabel="In Progress..."

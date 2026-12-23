@@ -55,7 +55,7 @@ export default function BrandLogo({ collapsed = false, size = 'sm' }) {
       >
         <div
           style={{
-            fontFamily: "'Parkinsans', sans-serif",
+            fontFamily: '"Geist", sans-serif',
             fontSize: isLarge ? 32 : 19.5,
             fontWeight: 800,
             letterSpacing: '-0.03em',
@@ -76,12 +76,12 @@ export default function BrandLogo({ collapsed = false, size = 'sm' }) {
         <span
           className="brand-logo-tagline"
           style={{
-            fontFamily: "'Parkinsans', sans-serif",
-            fontSize: isLarge ? 11.2 : 7.2,
-            fontWeight: 600,
+            fontFamily: '"Geist", sans-serif',
+            fontSize: isLarge ? 11.2 : 8.2,
+            fontWeight: 700,
             fontStyle: 'italic',
             letterSpacing: '0.01em',
-            color: '#0B2466',
+            color: '#071A4A',
             marginTop: isLarge ? 3 : 2,
             whiteSpace: 'nowrap',
           }}

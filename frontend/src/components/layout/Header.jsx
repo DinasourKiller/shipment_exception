@@ -10,6 +10,8 @@ import {
   AlertTriangle,
   Flame,
   Palette,
+  Package,
+  Truck,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -22,6 +24,10 @@ export default function Header({ currentView, onNavigate }) {
   const { user } = useAuth();
   const themeStorageKey = user?.email ? `BRIDGES_THEME_${user.email.toLowerCase()}` : 'BRIDGES_THEME';
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchScope, setSearchScope] = useState('ALL');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [theme, setTheme] = useState(() => (localStorage.getItem(themeStorageKey) === 'dark' ? 'dark' : 'light'));
@@ -31,6 +37,41 @@ export default function Header({ currentView, onNavigate }) {
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
   const notificationContainerRef = useRef(null);
+
+  const roleLower = (user?.role || '').toLowerCase();
+  const isAdminOrAnalyst = roleLower.includes('admin') || roleLower.includes('analyst') || roleLower.includes('control tower');
+  const isCarrierRole = roleLower.includes('carrier');
+  const isCustomerRole = roleLower.includes('customer') && !roleLower.includes('service');
+
+  // Debounced live global search (Ctrl+K)
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      setHighlightedIdx(0);
+      return undefined;
+    }
+    let active = true;
+    setSearchLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.globalSearch(q, searchScope, 8);
+        if (active && res.ok && res.data?.data) {
+          setSearchResults(Array.isArray(res.data.data.results) ? res.data.data.results : []);
+          setHighlightedIdx(0);
+        }
+      } catch {
+        if (active) setSearchResults([]);
+      } finally {
+        if (active) setSearchLoading(false);
+      }
+    }, 240);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, searchScope]);
 
   const {
     notifications: notificationItems,
@@ -252,10 +293,19 @@ export default function Header({ currentView, onNavigate }) {
         return 'Corridor Geofences & Dwell Monitoring';
       case 'delivery':
         return 'Electronic Proof of Delivery (e-POD)';
+      case 'analytics':
+      case 'analytics_overview':
+        return 'Analytics & Reports — Charts & Trends';
+      case 'analytics_scorecards':
+        return 'Analytics & Reports — Carrier Scorecards';
+      case 'analytics_pareto':
+        return 'Analytics & Reports — Root Cause Pareto';
+      case 'analytics_report':
+        return 'Analytics & Reports — Exceptions Report';
       case 'diagnostics':
         return 'System Health & Subsystem Diagnostics';
       default:
-        return 'BRIDGES Exception Control Tower';
+        return 'TransitIQ Exception Control Tower';
     }
   };
 
@@ -274,16 +324,53 @@ export default function Header({ currentView, onNavigate }) {
             <span className="search-lens-ring">
               <Search size={14} />
             </span>
-            <span className="search-scope-chip">
-              <span className="scope-sparkle">✦</span> ALL
-            </span>
+            <button
+              type="button"
+              className="search-scope-chip"
+              title="Click to cycle search scope (ALL / SHIPMENTS / EXCEPTIONS / CARRIERS)"
+              onClick={(e) => {
+                e.stopPropagation();
+                const scopes = isCustomerRole
+                  ? ['ALL', 'SHIPMENTS', 'EXCEPTIONS']
+                  : ['ALL', 'SHIPMENTS', 'EXCEPTIONS', 'CARRIERS'];
+                const next = scopes[(scopes.indexOf(searchScope) + 1) % scopes.length];
+                setSearchScope(next);
+                setSearchDropdownOpen(true);
+              }}
+              style={{ border: 'none', cursor: 'pointer' }}
+            >
+              <span className="scope-sparkle">✦</span> {searchScope}
+            </button>
             <input
               ref={searchInputRef}
               type="text"
-              placeholder="Search shipments, carriers, exceptions..."
+              placeholder={
+                searchScope === 'ALL'
+                  ? 'Search shipments, carriers, exceptions...'
+                  : `Search ${searchScope.toLowerCase()}...`
+              }
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchDropdownOpen(true);
+              }}
               onFocus={() => setSearchDropdownOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' && searchResults.length > 0) {
+                  e.preventDefault();
+                  setHighlightedIdx((i) => (i + 1) % searchResults.length);
+                } else if (e.key === 'ArrowUp' && searchResults.length > 0) {
+                  e.preventDefault();
+                  setHighlightedIdx((i) => (i - 1 + searchResults.length) % searchResults.length);
+                } else if (e.key === 'Enter' && searchResults.length > 0) {
+                  e.preventDefault();
+                  const sel = searchResults[highlightedIdx] || searchResults[0];
+                  if (sel?.target_view) {
+                    onNavigate(sel.target_view);
+                    setSearchDropdownOpen(false);
+                  }
+                }
+              }}
             />
             {searchQuery && (
               <button
@@ -291,6 +378,7 @@ export default function Header({ currentView, onNavigate }) {
                 onClick={(e) => {
                   e.stopPropagation();
                   setSearchQuery('');
+                  setSearchResults([]);
                 }}
               >
                 ×
@@ -302,7 +390,7 @@ export default function Header({ currentView, onNavigate }) {
             </div>
           </div>
 
-          {/* Quick-Suggestions Dropdown Palette */}
+          {/* Live Search & Role-Aware Quick Jump Palette */}
           {searchDropdownOpen && (
             <div
               className="search-suggestions-dropdown"
@@ -310,139 +398,175 @@ export default function Header({ currentView, onNavigate }) {
                 position: 'absolute',
                 top: 'calc(100% + 8px)',
                 right: 0,
-                width: 420,
+                width: 440,
+                maxHeight: 400,
+                overflowY: 'auto',
                 background: '#FFFFFF',
                 borderRadius: 12,
-                boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
+                boxShadow: '0 12px 32px rgba(15, 23, 42, 0.14)',
                 border: '1px solid #E2E8F0',
                 padding: '12px 14px',
                 zIndex: 1300,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 6, borderBottom: '1px solid #F1F5F9', marginBottom: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Quick Jump Suggestions</span>
-                <span style={{ fontSize: 10, color: '#94A3B8' }}>ESC to dismiss</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
+                  {searchQuery.trim().length >= 2
+                    ? (searchLoading ? 'Searching Control Tower...' : `Search Results (${searchResults.length})`)
+                    : 'Quick Navigation'}
+                </span>
+                <span style={{ fontSize: 10, color: '#94A3B8' }}>↑↓ Navigate • Enter Open • ESC</span>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer', background: '#F8FAFC' }}
-                  onClick={() => {
-                    onNavigate('investigation');
-                    setSearchDropdownOpen(false);
-                  }}
-                >
-                  <Flame size={15} color="#EA341F" />
-                  <div>
-                    <strong style={{ fontSize: 12, color: '#0F172A' }}>Inspect Thermal Breach: BRG-2843</strong>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>BioPharma Cryo Consignment • Mountain Knot Route</div>
+
+              {searchQuery.trim().length >= 2 ? (
+                searchLoading ? (
+                  <div style={{ padding: '14px 8px', textAlign: 'center', fontSize: 12, color: '#64748B' }}>
+                    Searching live records...
                   </div>
-                </div>
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer', background: '#F8FAFC' }}
-                  onClick={() => {
-                    onNavigate('claims');
-                    setSearchDropdownOpen(false);
-                  }}
-                >
-                  <CheckCircle2 size={15} color="#0F172A" />
-                  <div>
-                    <strong style={{ fontSize: 12, color: '#0F172A' }}>Review Claims & SLA Settlement</strong>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>Settlement Ledger • Carrier Penalty Recoupment</div>
+                ) : searchResults.length === 0 ? (
+                  <div style={{ padding: '14px 8px', textAlign: 'center', fontSize: 12, color: '#64748B' }}>
+                    No matching {searchScope.toLowerCase()} found for &ldquo;{searchQuery.trim()}&rdquo;.
                   </div>
-                </div>
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer', background: '#F8FAFC' }}
-                  onClick={() => {
-                    onNavigate('geofences');
-                    setSearchDropdownOpen(false);
-                  }}
-                >
-                  <Radio size={15} color="#424989" />
-                  <div>
-                    <strong style={{ fontSize: 12, color: '#0F172A' }}>Inspect Interstate Highway Corridors</strong>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>Dynamic Departure & Dwell Anomaly Engine</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {searchResults.map((item, idx) => {
+                      const isSel = idx === highlightedIdx;
+                      const IconComp = item.type === 'EXCEPTION' ? Flame : item.type === 'CARRIER' || item.type === 'FLEET' ? Truck : Package;
+                      const iconColor = item.type === 'EXCEPTION' ? '#EA341F' : item.type === 'CARRIER' || item.type === 'FLEET' ? '#0F766E' : '#1D4ED8';
+                      return (
+                        <div
+                          key={`${item.type}-${item.id}`}
+                          onMouseEnter={() => setHighlightedIdx(idx)}
+                          onClick={() => {
+                            onNavigate(item.target_view);
+                            setSearchDropdownOpen(false);
+                          }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            cursor: 'pointer',
+                            background: isSel ? '#EFF6FF' : '#F8FAFC',
+                            border: isSel ? '1px solid #BFDBFE' : '1px solid transparent',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                            <IconComp size={15} color={iconColor} style={{ flexShrink: 0 }} />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {item.title}
+                              </div>
+                              <div style={{ fontSize: 11, color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {item.subtitle}
+                              </div>
+                            </div>
+                          </div>
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999, background: '#E2E8F0', color: '#334155', flexShrink: 0 }}>
+                            {item.badge || item.type}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
+                )
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {(isCarrierRole ? [
+                    { view: 'carrier_requests', icon: AlertTriangle, color: '#D97706', title: 'Assignment Requests', sub: 'Review & accept pending recovery proposals' },
+                    { view: 'carrier_shipments', icon: Package, color: '#1D4ED8', title: 'My Shipments', sub: 'Track active assigned loads & e-POD' },
+                    { view: 'carrier_disruptions', icon: Flame, color: '#EA341F', title: 'Disruption Reporting', sub: 'Report transit delays or breakdowns' },
+                  ] : isCustomerRole ? [
+                    { view: 'customer_track', icon: Package, color: '#1D4ED8', title: 'Track Shipment', sub: 'Real-time consignment milestones & ETA' },
+                    { view: 'customer_support', icon: CheckCircle2, color: '#0F766E', title: 'Contact Support', sub: 'Raise a customer care query' },
+                  ] : [
+                    { view: 'exceptions', icon: Flame, color: '#EA341F', title: 'Exception Queue', sub: 'Triage open disruptions & run AI diagnostics' },
+                    { view: 'shipments', icon: Package, color: '#1D4ED8', title: 'Active Shipments', sub: 'Monitor multi-modal corridors & telemetry' },
+                    { view: 'analytics_overview', icon: CheckCircle2, color: '#0F766E', title: 'Analytics & Reports', sub: 'Carrier scorecards, Pareto & exports' },
+                  ]).map((cmd) => {
+                    const CmdIcon = cmd.icon;
+                    return (
+                      <div
+                        key={cmd.view}
+                        style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer', background: '#F8FAFC' }}
+                        onClick={() => {
+                          onNavigate(cmd.view);
+                          setSearchDropdownOpen(false);
+                        }}
+                      >
+                        <CmdIcon size={15} color={cmd.color} />
+                        <div>
+                          <strong style={{ fontSize: 12, color: '#0F172A' }}>{cmd.title}</strong>
+                          <div style={{ fontSize: 11, color: '#64748B' }}>{cmd.sub}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Live Backend Connection Status Pill */}
+        {/* Unified Live Backend & WebSocket Status Pill */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 6,
-            padding: '4px 10px',
+            padding: '5px 10px',
             borderRadius: 9999,
-            background: '#EAF7EE',
-            border: '1px solid #BBF7D0',
+            background: wsStatus === 'connected' ? '#EAF7EE' : '#FEF3D6',
+            border: `1px solid ${wsStatus === 'connected' ? '#BBF7D0' : '#FDE68A'}`,
             fontSize: '11px',
             fontWeight: 700,
-            color: '#166534',
+            color: wsStatus === 'connected' ? '#166534' : '#B45309',
             whiteSpace: 'nowrap',
             flexShrink: 0,
           }}
-          title="FastAPI Backend Live on port 8000"
+          title={wsStatus === 'connected' ? 'API Online • WebSocket Stream Active' : 'API Online • Reconnecting WebSocket...'}
         >
           <span
             style={{
               width: 7,
               height: 7,
               borderRadius: '50%',
-              background: '#22C55E',
-              boxShadow: '0 0 6px rgba(34, 197, 94, 0.6)',
+              background: wsStatus === 'connected' ? '#22C55E' : '#F59E0B',
+              boxShadow: wsStatus === 'connected' ? '0 0 6px rgba(34, 197, 94, 0.6)' : 'none',
             }}
           />
-          API Online
+          {wsStatus === 'connected' ? 'Live' : 'Connecting'}
         </div>
 
-        {/* WebSocket Stream Indicator */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '4px 10px',
-            borderRadius: 9999,
-            background: wsStatus === 'connected' ? '#EBF3FC' : '#FEF3D6',
-            border: `1px solid ${wsStatus === 'connected' ? '#BFDBFE' : '#FDE68A'}`,
-            fontSize: '11px',
-            fontWeight: 700,
-            color: wsStatus === 'connected' ? '#1D4ED8' : '#B45309',
-            whiteSpace: 'nowrap',
-            flexShrink: 0,
-          }}
-          title="WebSocket Real-Time Telemetry Stream"
-        >
-          <Radio size={12} />
-          {wsStatus === 'connected' ? 'Stream Active' : 'Connecting...'}
-        </div>
-
-        {/* Mendix Sync Button */}
-        <button
-          onClick={handleManualSync}
-          disabled={isSyncing}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 5,
-            padding: '6px 11px',
-            borderRadius: 8,
-            border: '1px solid #CBD5E1',
-            background: '#FFFFFF',
-            cursor: 'pointer',
-            fontSize: '11.5px',
-            fontWeight: 600,
-            color: '#334155',
-            transition: 'all 0.15s ease',
-          }}
-          title="Synchronize Shipments with Mendix Connector"
-        >
-          <RefreshCw size={13} className={isSyncing ? 'spin' : ''} />
-          <span>Sync ERP</span>
-        </button>
+        {/* Mendix Sync Button (Admin & Analyst only) */}
+        {isAdminOrAnalyst && (
+          <button
+            onClick={handleManualSync}
+            disabled={isSyncing}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '6px 10px',
+              borderRadius: 8,
+              border: '1px solid #CBD5E1',
+              background: '#FFFFFF',
+              cursor: 'pointer',
+              fontSize: '11.5px',
+              fontWeight: 600,
+              color: '#334155',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              transition: 'all 0.15s ease',
+            }}
+            title="Synchronize Shipments with Mendix Connector"
+          >
+            <RefreshCw size={13} className={isSyncing ? 'spin' : ''} />
+            <span>Sync ERP</span>
+          </button>
+        )}
 
         {/* Notification Bell */}
         <div style={{ position: 'relative' }} ref={notificationContainerRef}>

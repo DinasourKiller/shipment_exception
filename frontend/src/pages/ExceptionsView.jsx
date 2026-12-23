@@ -1109,7 +1109,7 @@ export default function ExceptionsView({ onNavigate, openReportModal = false, fi
             if (loaderIntervalRef.current) clearInterval(loaderIntervalRef.current);
             setActiveModal(null);
           }}
-          title={`AI Diagnostics & Recovery Playbook (${dynamicModelLabel})`}
+          title="AI Diagnostics & Recovery Playbook"
           maxWidth={840}
         >
           {loaderProgress < 100 && !aiAnalysis ? (

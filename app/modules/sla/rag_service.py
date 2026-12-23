@@ -373,12 +373,20 @@ def _heuristic_sla_fallback(
 
 
 class SLARagService:
-    """Orchestrates document chunking, qwen3-embedding:0.6b indexing, and gemma2:2b extraction."""
+    """Orchestrates document chunking, dynamic embedding indexing, and dynamic LLM extraction."""
 
     def __init__(self, db: AsyncSession) -> None:
+        from app.core.ai_config_store import load_runtime_ai_config
+        from app.config import get_settings
+
         self.db = db
-        self.embed_client = OllamaClient(model=EMBEDDING_MODEL, timeout_seconds=45.0)
-        self.llm_client = OllamaClient(model=EXTRACTION_LLM_MODEL, timeout_seconds=90.0)
+        cfg = load_runtime_ai_config()
+        settings = get_settings()
+        self.embedding_model = str(cfg.get("embedding_model") or EMBEDDING_MODEL)
+        self.llm_model = str(cfg.get("ollama_model") or settings.OLLAMA_MODEL or EXTRACTION_LLM_MODEL)
+        embed_base = settings.OLLAMA_BASE_URL if (cfg.get("provider") or "ollama") in {"groq", "anthropic", "gemini"} else cfg.get("ollama_base_url")
+        self.embed_client = OllamaClient(base_url=embed_base, model=self.embedding_model, timeout_seconds=45.0, provider="ollama")
+        self.llm_client = OllamaClient(model=self.llm_model, timeout_seconds=90.0)
 
     async def extract_from_document(
         self,
@@ -399,9 +407,9 @@ class SLARagService:
         await _emit(1, 25, "Chunking Agreement Text", f"Splitting {len(raw_text):,} characters into overlapping RAG chunks...")
         chunks = chunk_document_text(raw_text)
 
-        # Embed chunks using qwen3-embedding:0.6b
-        await _emit(2, 42, "Generating Embeddings & Indexing", f"Embedding {len(chunks)} chunk(s) using {EMBEDDING_MODEL}...")
-        chunk_vectors = await self.embed_client.embed(chunks, model=EMBEDDING_MODEL)
+        # Embed chunks using configured embedding model
+        await _emit(2, 42, "Generating Embeddings & Indexing", f"Embedding {len(chunks)} chunk(s) using {self.embedding_model}...")
+        chunk_vectors = await self.embed_client.embed(chunks, model=self.embedding_model)
 
         # Persist chunks if carrier_code is known (or replace prior chunks for same doc+carrier)
         if chunk_vectors and carrier_code:
@@ -437,7 +445,7 @@ class SLARagService:
             f"Cooling Chamber Cold-Chain Normal Hazardous."
         )
         if chunk_vectors:
-            q_vecs = await self.embed_client.embed(retrieval_query, model=EMBEDDING_MODEL)
+            q_vecs = await self.embed_client.embed(retrieval_query, model=self.embedding_model)
             top_indices = _cosine_top_k(q_vecs[0], chunk_vectors, k=min(8, len(chunks))) if q_vecs else list(range(min(8, len(chunks))))
         else:
             top_indices = list(range(min(8, len(chunks))))
@@ -446,7 +454,7 @@ class SLARagService:
             sanitize_untrusted_text(chunks[i], max_len=900) for i in top_indices
         )
 
-        await _emit(4, 78, "Extracting Structured SLA Rules", f"Analyzing {len(top_indices)} clause excerpt(s) with {EXTRACTION_LLM_MODEL}...")
+        await _emit(4, 78, "Extracting Structured SLA Rules", f"Analyzing {len(top_indices)} clause excerpt(s) with {self.llm_model}...")
 
         prompt = (
             f"Extract Service Level Agreement (SLA) rules ONLY for these selected transport modes: {', '.join(modes)}.\n"
@@ -475,7 +483,7 @@ class SLARagService:
         )
 
         extracted_rules: List[SLARagCandidate] = []
-        provider_used = f"{EMBEDDING_MODEL} + {EXTRACTION_LLM_MODEL}"
+        provider_used = f"{self.embedding_model} + {self.llm_model}"
         prefix = (carrier_code or "SLA").upper().replace(" ", "-")[:10]
 
         if llm_raw:
@@ -527,9 +535,9 @@ class SLARagService:
                     by_key[k] = r
             extracted_rules = list(by_key.values())
             if not llm_raw:
-                provider_used = f"{EMBEDDING_MODEL} + structured_table_rag"
+                provider_used = f"{self.embedding_model} + structured_table_rag"
         elif not extracted_rules:
-            provider_used = f"{EMBEDDING_MODEL} + heuristic_fallback"
+            provider_used = f"{self.embedding_model} + heuristic_fallback"
             extracted_rules = _heuristic_sla_fallback(raw_text, modes, carrier_code)
 
         await _emit(5, 92, "Validating & Archiving Document", f"Validated {len(extracted_rules)} SLA rule(s); preparing final review table...")
@@ -538,8 +546,8 @@ class SLARagService:
             "document_name": filename,
             "selected_modes": modes,
             "chunks_indexed": len(chunks),
-            "embedding_model": EMBEDDING_MODEL,
-            "llm_model": EXTRACTION_LLM_MODEL,
+            "embedding_model": self.embedding_model,
+            "llm_model": self.llm_model,
             "provider": provider_used,
             "rules": extracted_rules,
         }
@@ -559,11 +567,11 @@ class SLARagService:
             return {
                 "answer": "No SLA agreement chunks have been indexed yet for this scope.",
                 "sources": [],
-                "embedding_model": EMBEDDING_MODEL,
-                "llm_model": EXTRACTION_LLM_MODEL,
+                "embedding_model": self.embedding_model,
+                "llm_model": self.llm_model,
             }
 
-        q_vecs = await self.embed_client.embed(question, model=EMBEDDING_MODEL)
+        q_vecs = await self.embed_client.embed(question, model=self.embedding_model)
         chunk_vecs = [r.embedding for r in rows]
         top_idx = _cosine_top_k(q_vecs[0], chunk_vecs, k=5) if q_vecs else list(range(min(5, len(rows))))
         context = "\n\n---\n\n".join(rows[i].chunk_text for i in top_idx)
@@ -582,6 +590,6 @@ class SLARagService:
         return {
             "answer": ans,
             "sources": sources,
-            "embedding_model": EMBEDDING_MODEL,
-            "llm_model": EXTRACTION_LLM_MODEL,
+            "embedding_model": self.embedding_model,
+            "llm_model": self.llm_model,
         }
