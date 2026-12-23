@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { formatCurrency } from '../utils/formatters';
+import { computeReportChartData, buildReportChartsHtml } from '../utils/reportCharts';
 import { useToast } from '../context/ToastContext';
 
 export default function AnalyticsView({ onNavigate, initialTab = 'overview' }) {
@@ -693,6 +694,16 @@ export default function AnalyticsView({ onNavigate, initialTab = 'overview' }) {
       };
     });
   }, [displayedRootCauses]);
+
+  const reportChartsHtml = useMemo(() => {
+    const chartData = computeReportChartData({
+      filteredExceptions,
+      trendPoints: dynamicTrendPoints,
+      maxTrendVal,
+      rootCauses: displayedRootCauses,
+    });
+    return buildReportChartsHtml(chartData);
+  }, [filteredExceptions, dynamicTrendPoints, maxTrendVal, displayedRootCauses]);
 
   return (
     <div style={{ padding: '16px 20px', width: '100%', minWidth: 0, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: 1, gap: 14 }}>
@@ -2097,6 +2108,8 @@ export default function AnalyticsView({ onNavigate, initialTab = 'overview' }) {
               </div>
             </div>
 
+            <div dangerouslySetInnerHTML={{ __html: reportChartsHtml }} />
+
             <div>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
                 Disruption Records ({filteredExceptions.length})
@@ -2166,7 +2179,7 @@ export default function AnalyticsView({ onNavigate, initialTab = 'overview' }) {
                       table { width: 100%; border-collapse: collapse; font-size: 11px; }
                       th { background: #F1F5F9; text-align: left; padding: 7px 8px; border-bottom: 1px solid #CBD5E1; }
                       td { padding: 6px 8px; border-bottom: 1px solid #E2E8F0; }
-                      @media print { body { padding: 12px; } }
+                      @media print { body { padding: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
                     </style></head><body>
                     <h1>TransitIQ Operational Intelligence &amp; Analytics Report</h1>
                     <div class="meta">Generated on ${new Date().toLocaleString()} &bull; Authorized by Operations Control Tower</div>
@@ -2177,6 +2190,7 @@ export default function AnalyticsView({ onNavigate, initialTab = 'overview' }) {
                       <div class="kpi"><div class="kpi-label">SLA Compliance</div><div class="kpi-val" style="color:#166534">${complianceRate}</div></div>
                       <div class="kpi"><div class="kpi-label">Avg Resolution</div><div class="kpi-val">${avgResolutionHours}</div></div>
                     </div>
+                    ${reportChartsHtml}
                     <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Disruption Records (${filteredExceptions.length})</div>
                     <table><thead><tr><th>Tracking # / Ref</th><th>Carrier</th><th>Category</th><th>Severity</th><th>SLA Status</th></tr></thead>
                     <tbody>${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748B;">No records found</td></tr>'}</tbody></table>

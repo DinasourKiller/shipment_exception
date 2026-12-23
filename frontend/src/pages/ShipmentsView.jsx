@@ -34,6 +34,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
   const [selectedShipment, setSelectedShipment] = useState(null);
   const [editingShipment, setEditingShipment] = useState(null);
   const [exceptionModalShipment, setExceptionModalShipment] = useState(null);
+  const [allowedExceptionTypes, setAllowedExceptionTypes] = useState(null);
   const [exceptionSubmitting, setExceptionSubmitting] = useState(false);
   const [exceptionForm, setExceptionForm] = useState({
     exception_type: 'DELAY',
@@ -462,7 +463,8 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                           {['IN_TRANSIT', 'DELAYED'].includes((s.status || '').toUpperCase()) && (
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
+                                setAllowedExceptionTypes(null);
                                 setExceptionForm({
                                   exception_type: 'DELAY',
                                   severity: 'HIGH',
@@ -470,6 +472,18 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                                   description: `Test exception raised for in-transit shipment (${originStr} -> ${destStr}).`,
                                 });
                                 setExceptionModalShipment(s);
+                                try {
+                                  const res = await api.getAllowedExceptionTypes(s.id);
+                                  const info = res?.data?.data || res?.data;
+                                  if (res?.ok && info?.has_carrier_sla && Array.isArray(info.allowed_types)) {
+                                    setAllowedExceptionTypes(info.allowed_types);
+                                    if (info.allowed_types.length > 0 && !info.allowed_types.includes('DELAY')) {
+                                      setExceptionForm((prev) => ({ ...prev, exception_type: info.allowed_types[0] }));
+                                    }
+                                  }
+                                } catch {
+                                  // Fallback to unfiltered options if lookup fails
+                                }
                               }}
                               style={{
                                 padding: '5px 10px',
@@ -946,7 +960,7 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                   loadShipments();
                   if (onNavigate) onNavigate('exceptions');
                 } else {
-                  showToast(res.data?.detail || res.data?.message || 'Failed to create exception.', 'error');
+                  showToast(res.error || res.data?.detail || res.data?.message || 'Failed to create exception.', 'error');
                 }
               } catch (err) {
                 showToast(err.message || 'Network error while creating exception.', 'error');
@@ -996,10 +1010,17 @@ export default function ShipmentsView({ onNavigate, openOnboarding = false }) {
                     { value: 'COMMUNICATION_LOSS', label: 'GPS / Telemetry Communication Loss' },
                     { value: 'GEOFENCE_BREACH', label: 'Geofence Breach' },
                     { value: 'UNAUTHORIZED_DWELL', label: 'Unauthorized Dwell' },
+                    { value: 'LOADING_DELAY', label: 'Loading / Dock Delay' },
+                    { value: 'DELIVERY_FAILED', label: 'Delivery Failed' },
                     { value: 'OTHER', label: 'Other Operational Disruption' },
-                  ]}
+                  ].filter((opt) => !allowedExceptionTypes || allowedExceptionTypes.includes(opt.value))}
                   style={{ width: '100%', height: 36, fontSize: 12 }}
                 />
+                {allowedExceptionTypes && (
+                  <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 4 }}>
+                    Filtered to {allowedExceptionTypes.length} category(s) covered by carrier SLA.
+                  </div>
+                )}
               </div>
             </div>
 

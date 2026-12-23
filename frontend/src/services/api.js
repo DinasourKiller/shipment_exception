@@ -457,6 +457,10 @@ class ApiService {
     return this.request(`/shipments/${id}`);
   }
 
+  async getShipmentRoutePath(id) {
+    return this.request(`/shipments/${id}/route-path`);
+  }
+
   async updateShipment(id, payload) {
     return this.request(`/shipments/${id}`, {
       method: 'PATCH',

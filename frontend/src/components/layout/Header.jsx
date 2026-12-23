@@ -39,9 +39,14 @@ export default function Header({ currentView, onNavigate }) {
   const notificationContainerRef = useRef(null);
 
   const roleLower = (user?.role || '').toLowerCase();
-  const isAdminOrAnalyst = roleLower.includes('admin') || roleLower.includes('analyst') || roleLower.includes('control tower');
-  const isCarrierRole = roleLower.includes('carrier');
-  const isCustomerRole = roleLower.includes('customer') && !roleLower.includes('service');
+  const isAdminRole = roleLower.includes('admin') || roleLower.includes('system');
+  const isAnalystRole = !isAdminRole && (roleLower.includes('analyst') || roleLower.includes('control tower'));
+  const isCarrierRole = !isAdminRole && roleLower.includes('carrier');
+  const isWarehouseRole = !isAdminRole && roleLower.includes('warehouse');
+  const isCsRole = !isAdminRole && (roleLower.includes('customer service') || roleLower.includes('support') || roleLower === 'cs');
+  const isCustomerRole = !isAdminRole && !isCsRole && (roleLower.includes('customer') || roleLower.includes('shipper'));
+  const isAdminOrAnalyst = isAdminRole || isAnalystRole;
+  const canSearchCarriers = isAdminRole || isAnalystRole || isCarrierRole;
 
   // Debounced live global search (Ctrl+K)
   useEffect(() => {
@@ -327,12 +332,16 @@ export default function Header({ currentView, onNavigate }) {
             <button
               type="button"
               className="search-scope-chip"
-              title="Click to cycle search scope (ALL / SHIPMENTS / EXCEPTIONS / CARRIERS)"
+              title={
+                canSearchCarriers
+                  ? 'Click to cycle search scope (ALL / SHIPMENTS / EXCEPTIONS / CARRIERS)'
+                  : 'Click to cycle search scope (ALL / SHIPMENTS / EXCEPTIONS)'
+              }
               onClick={(e) => {
                 e.stopPropagation();
-                const scopes = isCustomerRole
-                  ? ['ALL', 'SHIPMENTS', 'EXCEPTIONS']
-                  : ['ALL', 'SHIPMENTS', 'EXCEPTIONS', 'CARRIERS'];
+                const scopes = canSearchCarriers
+                  ? ['ALL', 'SHIPMENTS', 'EXCEPTIONS', 'CARRIERS']
+                  : ['ALL', 'SHIPMENTS', 'EXCEPTIONS'];
                 const next = scopes[(scopes.indexOf(searchScope) + 1) % scopes.length];
                 setSearchScope(next);
                 setSearchDropdownOpen(true);
@@ -346,7 +355,7 @@ export default function Header({ currentView, onNavigate }) {
               type="text"
               placeholder={
                 searchScope === 'ALL'
-                  ? 'Search shipments, carriers, exceptions...'
+                  ? (canSearchCarriers ? 'Search shipments, carriers, exceptions...' : 'Search shipments, exceptions...')
                   : `Search ${searchScope.toLowerCase()}...`
               }
               value={searchQuery}
@@ -481,6 +490,18 @@ export default function Header({ currentView, onNavigate }) {
                   ] : isCustomerRole ? [
                     { view: 'customer_track', icon: Package, color: '#1D4ED8', title: 'Track Shipment', sub: 'Real-time consignment milestones & ETA' },
                     { view: 'customer_support', icon: CheckCircle2, color: '#0F766E', title: 'Contact Support', sub: 'Raise a customer care query' },
+                  ] : isWarehouseRole ? [
+                    { view: 'warehouse_shipments', icon: Package, color: '#1D4ED8', title: 'Inbound Shipments', sub: 'Monitor scheduled dock arrivals & bays' },
+                    { view: 'warehouse_diverted', icon: Flame, color: '#EA341F', title: 'Diverted Freight', sub: 'Inspect rerouted & exception-impacted loads' },
+                    { view: 'warehouse_readiness', icon: CheckCircle2, color: '#0F766E', title: 'Dock Readiness', sub: 'Bay utilization & staging status' },
+                  ] : isCsRole ? [
+                    { view: 'cs_queue', icon: Flame, color: '#EA341F', title: 'Communication Queue', sub: 'Manage customer exception notifications & tickets' },
+                    { view: 'cs_shipments', icon: Package, color: '#1D4ED8', title: 'Shipment Lookup', sub: 'Track consignments & ETA impacts' },
+                    { view: 'cs_ai_assistant', icon: CheckCircle2, color: '#0F766E', title: 'AI Support Assistant', sub: 'Draft customer updates & resolution summaries' },
+                  ] : isAnalystRole ? [
+                    { view: 'analyst_queue', icon: Flame, color: '#EA341F', title: 'Exception Queue', sub: 'Triage open disruptions & run AI diagnostics' },
+                    { view: 'analyst_shipments', icon: Package, color: '#1D4ED8', title: 'Active Shipments', sub: 'Monitor multi-modal corridors & telemetry' },
+                    { view: 'analytics_overview', icon: CheckCircle2, color: '#0F766E', title: 'Analytics & Reports', sub: 'Carrier scorecards, Pareto & exports' },
                   ] : [
                     { view: 'exceptions', icon: Flame, color: '#EA341F', title: 'Exception Queue', sub: 'Triage open disruptions & run AI diagnostics' },
                     { view: 'shipments', icon: Package, color: '#1D4ED8', title: 'Active Shipments', sub: 'Monitor multi-modal corridors & telemetry' },

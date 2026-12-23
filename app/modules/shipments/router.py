@@ -6,7 +6,7 @@ and status transitions, protected by granular RBAC permissions.
 
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -134,6 +134,149 @@ async def get_shipment_by_id(
     return ApiResponse(
         success=True,
         data=ShipmentDetailResponse.model_validate(shipment),
+        correlation_id=get_correlation_id(),
+    )
+
+
+def _interpolate_curve(lat1: float, lng1: float, lat2: float, lng2: float, steps: int = 18) -> List[List[float]]:
+    """Generate a smooth geodesic-like curved arc between two coordinates as an offline fallback."""
+    pts: List[List[float]] = []
+    dlat = lat2 - lat1
+    dlng = lng2 - lng1
+    dist = (dlat ** 2 + dlng ** 2) ** 0.5
+    curve_offset = min(dist * 0.08, 1.2)
+    for i in range(steps + 1):
+        t = i / steps
+        # Quadratic Bezier arc perpendicular to segment
+        perp_lat = -dlng / (dist or 1.0)
+        perp_lng = dlat / (dist or 1.0)
+        arc = 4 * t * (1 - t) * curve_offset
+        pts.append([round(lat1 + dlat * t + perp_lat * arc, 6), round(lng1 + dlng * t + perp_lng * arc, 6)])
+    return pts
+
+
+@router.get(
+    "/{shipment_id}/route-path",
+    response_model=ApiResponse[Dict[str, Any]],
+    status_code=status.HTTP_200_OK,
+    summary="Get smooth route path, breadcrumbs, and progress for a shipment",
+)
+async def get_shipment_route_path(
+    shipment_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
+    service: ShipmentService = Depends(get_shipment_service),
+    current_user: User = Depends(require_roles("System Administrator", "Control Tower Analyst", "Carrier", "Warehouse Supervisor", "Customer Service", "Customer")),
+) -> ApiResponse[Dict[str, Any]]:
+    import httpx
+    from sqlalchemy import select as sa_select
+    from app.integrations.geo.adapter import GeocodingAdapter
+    from app.modules.tracking.models import TrackingEvent
+
+    shipment = await service.get_shipment_by_id(shipment_id)
+    await assert_shipment_access(session, current_user, shipment)
+
+    meta = shipment.raw_metadata or {}
+    orig_resolved = GeocodingAdapter.resolve_city_coords(shipment.origin_city)
+    dest_resolved = GeocodingAdapter.resolve_city_coords(shipment.destination_city)
+
+    orig_lat = float(orig_resolved[0]) if orig_resolved else float(meta.get("origin_lat") or 20.5937)
+    orig_lng = float(orig_resolved[1]) if orig_resolved else float(meta.get("origin_lng") or 78.9629)
+    dest_lat = float(dest_resolved[0]) if dest_resolved else float(meta.get("dest_lat") or orig_lat)
+    dest_lng = float(dest_resolved[1]) if dest_resolved else float(meta.get("dest_lng") or orig_lng)
+
+    evt_stmt = (
+        sa_select(TrackingEvent)
+        .where(TrackingEvent.shipment_id == shipment_id)
+        .order_by(TrackingEvent.event_timestamp.asc())
+    )
+    events = (await session.execute(evt_stmt)).scalars().all()
+    breadcrumbs: List[Dict[str, Any]] = []
+    for ev in events:
+        if ev.latitude is not None and ev.longitude is not None:
+            breadcrumbs.append({
+                "lat": float(ev.latitude),
+                "lng": float(ev.longitude),
+                "location": getattr(ev, "location_name", None) or getattr(ev, "location_city", None) or "",
+                "status": getattr(ev, "event_code", None) or getattr(ev, "event_type", None) or "PING",
+                "timestamp": ev.event_timestamp.isoformat() if ev.event_timestamp else None,
+            })
+
+    cur_lat = meta.get("lat")
+    cur_lng = meta.get("lng")
+    if cur_lat is not None and cur_lng is not None:
+        cur_lat, cur_lng = float(cur_lat), float(cur_lng)
+    elif breadcrumbs:
+        cur_lat, cur_lng = breadcrumbs[-1]["lat"], breadcrumbs[-1]["lng"]
+    else:
+        cur_lat = (orig_lat + dest_lat) / 2.0
+        cur_lng = (orig_lng + dest_lng) / 2.0
+
+    completed_path: List[List[float]] = [[orig_lat, orig_lng]]
+    for b in breadcrumbs:
+        completed_path.append([b["lat"], b["lng"]])
+    if len(completed_path) == 1 or (abs(completed_path[-1][0] - cur_lat) > 0.001 or abs(completed_path[-1][1] - cur_lng) > 0.001):
+        completed_path.append([cur_lat, cur_lng])
+
+    # Smooth remaining route: try OSRM road geometry with fast timeout, fallback to smooth curve
+    remaining_path: List[List[float]] = []
+    route_source = "CURVED_CORRIDOR"
+    try:
+        osrm_url = (
+            f"https://router.project-osrm.org/route/v1/driving/"
+            f"{cur_lng},{cur_lat};{dest_lng},{dest_lat}?overview=full&geometries=geojson"
+        )
+        async with httpx.AsyncClient(timeout=1.8) as client:
+            resp = await client.get(osrm_url)
+            if resp.status_code == 200:
+                payload = resp.json()
+                routes = payload.get("routes") or []
+                if routes and routes[0].get("geometry", {}).get("coordinates"):
+                    coords = routes[0]["geometry"]["coordinates"]
+                    remaining_path = [[round(float(c[1]), 6), round(float(c[0]), 6)] for c in coords]
+                    route_source = "OSRM_ROAD_NETWORK"
+    except Exception:
+        pass
+
+    if not remaining_path:
+        remaining_path = _interpolate_curve(cur_lat, cur_lng, dest_lat, dest_lng, steps=20)
+
+    total_km = GeocodingAdapter.haversine_km(orig_lat, orig_lng, dest_lat, dest_lng) * 1.18
+    rem_km = GeocodingAdapter.haversine_km(cur_lat, cur_lng, dest_lat, dest_lng) * 1.18
+    comp_km = max(0.0, total_km - rem_km)
+    progress_pct = round(min(100.0, max(0.0, (comp_km / total_km) * 100.0)), 1) if total_km > 0.5 else 50.0
+
+    return ApiResponse(
+        success=True,
+        data={
+            "shipment_id": str(shipment.id),
+            "tracking_number": shipment.tracking_number or shipment.external_reference or shipment.order_number,
+            "carrier_name": shipment.carrier_name,
+            "carrier_code": shipment.carrier_code,
+            "status": shipment.status,
+            "transport_mode": shipment.transport_mode,
+            "origin": {"city": shipment.origin_city, "lat": orig_lat, "lng": orig_lng},
+            "destination": {"city": shipment.destination_city, "lat": dest_lat, "lng": dest_lng},
+            "current": {
+                "lat": cur_lat,
+                "lng": cur_lng,
+                "speed_mph": meta.get("speed_mph"),
+                "driver_name": meta.get("driver_name"),
+                "temperature_celsius": meta.get("temperature_celsius"),
+            },
+            "completed_path": completed_path,
+            "remaining_path": remaining_path,
+            "breadcrumbs": breadcrumbs,
+            "distance_km": round(total_km, 1),
+            "completed_km": round(comp_km, 1),
+            "remaining_km": round(rem_km, 1),
+            "progress_pct": progress_pct,
+            "route_source": route_source,
+            "estimated_delivery_at": (
+                (getattr(shipment, "estimated_delivery", None) or getattr(shipment, "estimated_delivery_at", None)).isoformat()
+                if (getattr(shipment, "estimated_delivery", None) or getattr(shipment, "estimated_delivery_at", None))
+                else None
+            ),
+        },
         correlation_id=get_correlation_id(),
     )
 

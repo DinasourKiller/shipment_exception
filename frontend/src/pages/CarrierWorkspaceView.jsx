@@ -4,7 +4,7 @@ import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
 import SLACountdownTimer from '../components/common/SLACountdownTimer';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, normalizeCurrencyText } from '../utils/formatters';
 import {
   RefreshCw,
   Package,
@@ -222,13 +222,26 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
         const items = recRes.value.data?.data?.items || recRes.value.data?.data || [];
         setRecoveryPlans(Array.isArray(items) ? items : []);
       }
+      let ownShipmentIds = new Set();
       if (shipRes.status === 'fulfilled' && shipRes.value?.ok) {
         const items = shipRes.value.data?.data?.items || shipRes.value.data?.data || [];
-        setShipments(Array.isArray(items) ? items : []);
+        const shipList = Array.isArray(items) ? items : [];
+        setShipments(shipList);
+        ownShipmentIds = new Set(shipList.map((s) => String(s.id)));
       }
       if (excRes.status === 'fulfilled' && excRes.value?.ok) {
         const items = excRes.value.data?.data?.items || excRes.value.data?.data || [];
-        setExceptions(Array.isArray(items) ? items : []);
+        const rawList = Array.isArray(items) ? items : [];
+        const fullNameLower = (user?.full_name || '').trim().toLowerCase();
+        const namePrefix = fullNameLower.includes('(') ? fullNameLower.split('(')[0].trim() : fullNameLower;
+        const scopedList = rawList.filter((ex) => {
+          if (ownShipmentIds.size > 0 && ex.shipment_id && ownShipmentIds.has(String(ex.shipment_id))) return true;
+          const cCode = (ex.shipment?.carrier_code || ex.carrier_code || '').trim().toLowerCase();
+          const cName = (ex.shipment?.carrier_name || ex.carrier_name || '').trim().toLowerCase();
+          if (namePrefix && (cName === namePrefix || cName === fullNameLower || cCode === namePrefix)) return true;
+          return ownShipmentIds.size === 0 && !cCode && !cName;
+        });
+        setExceptions(scopedList);
       }
       if (evtRes.status === 'fulfilled' && evtRes.value?.ok) {
         const items = evtRes.value.data?.data?.items || evtRes.value.data?.data || [];
@@ -1931,11 +1944,56 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                     {mainInstr}
                   </div>
                 )}
-                {altInstr && (
-                  <div style={{ background: '#FFFBEB', borderLeft: '3px solid #D97706', padding: '9px 12px', borderRadius: 6, fontSize: 12, color: '#92400E' }}>
-                    {altInstr}
-                  </div>
-                )}
+                {altInstr && (() => {
+                  const currencyCode = detailsModalPlan.currency || ship?.currency || 'INR';
+                  const headerMatch = altInstr.match(/^(Alternative Option|Secondary Alternative)(?:\s*\((?:Est\.\s*)?[^)]*?([\d,]+(?:\.\d+)?)\))?:\s*(.*)$/is);
+                  const altHeading = headerMatch?.[1] || 'Alternative Option';
+                  const altCostNum = headerMatch?.[2] ? Number(headerMatch[2].replace(/,/g, '')) : null;
+                  const altBodyRaw = (headerMatch?.[3] ?? altInstr).trim();
+                  const stratMatch = altBodyRaw.match(/^([A-Z0-9_]{3,}):\s*(.*)$/s);
+                  const altStrategy = stratMatch?.[1] || null;
+                  const altSummary = normalizeCurrencyText(stratMatch?.[2] || altBodyRaw, currencyCode);
+                  const canRequestAlt = ['REQUESTED', 'ALTERNATIVE_REQUESTED', 'COUNTER_PROPOSED'].includes((detailsModalPlan.status || '').toUpperCase());
+                  return (
+                    <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderLeft: '4px solid #D97706', padding: '12px 14px', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 12, fontWeight: 800, color: '#92400E' }}>{altHeading}</span>
+                          {altStrategy && (
+                            <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: '#FEF3C7', color: '#B45309', border: '1px solid #FCD34D' }}>
+                              {altStrategy.replace(/_/g, ' ')}
+                            </span>
+                          )}
+                        </div>
+                        {altCostNum !== null && !Number.isNaN(altCostNum) && (
+                          <span style={{ fontSize: 12, fontWeight: 800, color: '#92400E', background: '#FFFFFF', padding: '2px 9px', borderRadius: 999, border: '1px solid #FCD34D' }}>
+                            Est. {formatCurrency(altCostNum, currencyCode)}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#78350F', lineHeight: 1.5 }}>{altSummary}</div>
+                      {canRequestAlt && (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const planRef = detailsModalPlan;
+                              setDetailsModalPlan(null);
+                              setAltForm({
+                                reason: `Requesting ${altStrategy ? altStrategy.replace(/_/g, ' ') : 'alternative'} option`,
+                                preferred_strategy: altStrategy || '',
+                              });
+                              setAltModalPlan(planRef);
+                            }}
+                            style={{ padding: '5px 12px', borderRadius: 6, border: '1px solid #D97706', background: '#FFFFFF', color: '#B45309', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Request Alternative Option
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 {(detailsModalPlan.carrier_notes || detailsModalPlan.response_notes) && (
                   <div style={{ fontSize: 12, color: '#1E3A8A', background: '#EFF6FF', padding: '8px 12px', borderRadius: 6 }}>
                     <strong>Carrier Note:</strong> {detailsModalPlan.carrier_notes || detailsModalPlan.response_notes}
@@ -1968,7 +2026,7 @@ export default function CarrierWorkspaceView({ onNavigate, currentView }) {
                         <strong style={{ color: '#0F172A' }}>{lg.action}</strong>
                         <span style={{ color: '#64748B', fontSize: 11 }}>{lg.timestamp ? new Date(lg.timestamp).toLocaleString() : ''}</span>
                       </div>
-                      {lg.comment && <div style={{ color: '#334155', lineHeight: 1.4 }}>{lg.comment}</div>}
+                      {lg.comment && <div style={{ color: '#334155', lineHeight: 1.4 }}>{normalizeCurrencyText(lg.comment, historyModalPlan.currency || 'INR')}</div>}
                     </div>
                   ))}
                 </div>

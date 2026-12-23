@@ -1,7 +1,7 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { FolderOpen, ChevronRight } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ToastProvider } from './context/ToastContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import { NotificationProvider } from './context/NotificationContext';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
@@ -143,6 +143,7 @@ function getAllowedViewsForRole(roleName) {
 
 function AppContent() {
   const { isAuthenticated, user, role } = useAuth();
+  const { showToast } = useToast();
   const [currentView, setCurrentView] = useState('dashboard');
   const [viewHistory, setViewHistory] = useState([]);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -165,11 +166,17 @@ function AppContent() {
 
   const allowedViews = getAllowedViewsForRole(role || user?.role);
   const handleGuardedNavigate = (nextView) => {
-    const target = allowedViews.has(nextView)
-      ? nextView
-      : (user?.defaultRoute && allowedViews.has(user.defaultRoute) ? user.defaultRoute : null);
-    if (!target || target === currentView) return;
-    setCurrentView(target);
+    if (!nextView) return;
+    if (!allowedViews.has(nextView)) {
+      showToast(`Your role (${role || user?.role || 'Unknown'}) is not authorized to access "${nextView}".`, 'warning');
+      const fallback = user?.defaultRoute && allowedViews.has(user.defaultRoute) ? user.defaultRoute : null;
+      if (fallback && fallback !== currentView) {
+        setCurrentView(fallback);
+      }
+      return;
+    }
+    if (nextView === currentView) return;
+    setCurrentView(nextView);
   };
 
   const renderActiveView = () => {

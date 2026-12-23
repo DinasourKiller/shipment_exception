@@ -56,9 +56,15 @@ def get_exception_service(
 )
 async def create_exception(
     payload: ExceptionCreateRequest,
+    session: AsyncSession = Depends(get_db_session),
     service: ExceptionService = Depends(get_exception_service),
     current_user: User = Depends(require_permissions("exceptions:manage")),
 ) -> ApiResponse[ExceptionResponse]:
+    from app.modules.shipments.repository import ShipmentRepository
+
+    shipment = await ShipmentRepository(session).get_by_id(payload.shipment_id)
+    if shipment:
+        await assert_shipment_access(session, current_user, shipment)
     exception = await service.create_exception(request=payload, actor_id=current_user.id)
     return ApiResponse(
         success=True,
@@ -77,8 +83,15 @@ async def create_exception(
 )
 async def get_allowed_exception_types(
     shipment_id: uuid.UUID = Query(..., description="Shipment UUID"),
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
     service: ExceptionService = Depends(get_exception_service),
 ) -> ApiResponse[Dict[str, Any]]:
+    from app.modules.shipments.repository import ShipmentRepository
+
+    shipment = await ShipmentRepository(session).get_by_id(shipment_id)
+    if shipment:
+        await assert_shipment_access(session, current_user, shipment)
     data = await service.get_allowed_exception_types_for_shipment(shipment_id)
     return ApiResponse(success=True, data=data, correlation_id=get_correlation_id())
 
@@ -105,10 +118,13 @@ async def list_exceptions(
     current_user: User = Depends(get_current_user),
     service: ExceptionService = Depends(get_exception_service),
 ) -> ApiResponse[PaginatedExceptionResponse]:
-    roles = await get_user_roles_set(session, current_user.id)
+    roles = await get_user_roles_set(session, current_user.id, current_user)
     carrier_tokens = None
-    if not is_global_operator(roles) and "Carrier" in roles:
-        carrier_tokens = await get_carrier_identity_tokens(session, current_user)
+    if not is_global_operator(roles):
+        if "Carrier" in roles:
+            carrier_tokens = await get_carrier_identity_tokens(session, current_user)
+        else:
+            carrier_tokens = set()
 
     data = await service.list_exceptions(
         page=page,
@@ -143,10 +159,15 @@ async def list_shipment_exceptions(
     current_user: User = Depends(get_current_user),
     service: ExceptionService = Depends(get_exception_service),
 ) -> ApiResponse[List[ExceptionResponse]]:
+    from app.core.exceptions import ForbiddenException
     from app.modules.shipments.repository import ShipmentRepository
     shipment = await ShipmentRepository(session).get_by_id(shipment_id)
     if shipment:
         await assert_shipment_access(session, current_user, shipment)
+    else:
+        roles = await get_user_roles_set(session, current_user.id, current_user)
+        if not is_global_operator(roles):
+            raise ForbiddenException("Access denied: shipment not found or inaccessible.")
     exceptions = await service.list_by_shipment(shipment_id)
     return ApiResponse(
         success=True,
@@ -172,6 +193,11 @@ async def get_exception_detail(
     exception = await service.get_exception(exception_id)
     if exception.shipment:
         await assert_shipment_access(session, current_user, exception.shipment)
+    else:
+        roles = await get_user_roles_set(session, current_user.id, current_user)
+        if not is_global_operator(roles):
+            from app.core.exceptions import ForbiddenException
+            raise ForbiddenException("Access denied: exception has no accessible shipment.")
     return ApiResponse(
         success=True,
         data=ExceptionResponse.model_validate(exception),
@@ -574,9 +600,15 @@ async def record_quality_clearance(
 async def detect_shipment_anomalies(
     shipment_id: uuid.UUID,
     delay_threshold: int = Query(60, ge=15, le=1440, description="Delay threshold in minutes"),
+    session: AsyncSession = Depends(get_db_session),
     service: ExceptionService = Depends(get_exception_service),
     current_user: User = Depends(require_permissions("exceptions:manage")),
 ) -> ApiResponse[List[ExceptionResponse]]:
+    from app.modules.shipments.repository import ShipmentRepository
+
+    shipment = await ShipmentRepository(session).get_by_id(shipment_id)
+    if shipment:
+        await assert_shipment_access(session, current_user, shipment)
     delay_exceptions = await service.detect_milestone_delay_anomalies(
         shipment_id=shipment_id,
         delay_threshold_minutes=delay_threshold,

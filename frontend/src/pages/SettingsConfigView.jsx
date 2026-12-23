@@ -3,7 +3,6 @@ import Modal from '../components/common/Modal';
 import AiGovernanceTab from './settings/AiGovernanceTab';
 import DatabaseConfigTab from './settings/DatabaseConfigTab';
 import IntegrationsStudioTab from './settings/IntegrationsStudioTab';
-import NotificationAdminSuite from '../components/notifications/NotificationAdminSuite';
 import {
   Clock,
   ShieldCheck,
@@ -850,7 +849,6 @@ export default function SettingsConfigView({ onNavigate, activeTab: initialTab =
       {/* 4. TAB: EMAIL GATEWAY & ACTION TRIGGERS */}
       {tab === 'notifications' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <NotificationAdminSuite emailConfig={emailConfig} />
           {/* SECTION A: SMTP GATEWAY CONFIGURATION */}
           <div className="panel" style={{ background: '#FFFFFF', padding: 22, borderRadius: 10, border: '1px solid #E2E8F0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>

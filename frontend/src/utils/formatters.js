@@ -19,6 +19,15 @@ export function formatCurrency(amount, currency = 'INR', locale = undefined) {
   }
 }
 
+export function normalizeCurrencyText(text, currency = 'INR') {
+  if (!text) return '';
+  const code = (currency || 'INR').toUpperCase();
+  if (code === 'USD') return String(text);
+  const symMap = { INR: '₹', EUR: '€', GBP: '£', JPY: '¥', AED: 'AED ', SGD: 'S$' };
+  const sym = symMap[code] || `${code} `;
+  return String(text).replace(/\$(?=\d)/g, sym);
+}
+
 export function formatLocalTime(isoTimestamp, timeZone = undefined, locale = undefined) {
   if (!isoTimestamp) return 'N/A';
   try {

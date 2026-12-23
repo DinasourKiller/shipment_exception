@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
 import Pagination from '../components/common/Pagination';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, normalizeCurrencyText } from '../utils/formatters';
 import {
   RefreshCw,
   Truck,
@@ -1322,7 +1322,7 @@ export default function RecoveryView({ onNavigate }) {
                     <strong style={{ color: '#0F172A' }}>{lg.action}</strong>
                     <span style={{ fontSize: 11, color: '#64748B' }}>{lg.timestamp ? new Date(lg.timestamp).toLocaleString() : ''}</span>
                   </div>
-                  {lg.comment && <div style={{ color: '#334155' }}>{lg.comment}</div>}
+                  {lg.comment && <div style={{ color: '#334155' }}>{normalizeCurrencyText(lg.comment, historyModalPlan.currency || 'INR')}</div>}
                 </div>
               ))
             )}

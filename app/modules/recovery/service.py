@@ -531,8 +531,10 @@ class RecoveryService:
         target_email = request.carrier_email or carrier_email
 
         full_instructions = (request.instructions or "").strip()
+        resolved_currency = self._resolve_shipment_currency(shipment)
+        sym = self._currency_symbol(resolved_currency)
         if request.alternative_summary:
-            alt_cost_txt = f" (Est. ${request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
+            alt_cost_txt = f" (Est. {sym}{request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
             full_instructions = f"{full_instructions}\n\nAlternative Option{alt_cost_txt}: {request.alternative_summary}".strip()
 
         now = datetime.now(timezone.utc)
@@ -606,7 +608,7 @@ class RecoveryService:
                 action=RecoveryAction.REQUESTED.value,
                 actor_id=actor_id,
                 new_state={"status": plan.status, "severity": severity, "estimated_cost": plan.estimated_cost},
-                comment=f"Proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for confirmation.",
+                comment=f"Proposal ({sym}{plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for confirmation.",
             )
             if exception.status in (
                 ExceptionStatus.OPEN.value,
@@ -618,7 +620,7 @@ class RecoveryService:
                     exception.id,
                     ExceptionStatusUpdateRequest(
                         status=ExceptionStatus.AWAITING_CARRIER_RESPONSE,
-                        comment=f"Recovery proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for review.",
+                        comment=f"Recovery proposal ({sym}{plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for review.",
                     ),
                     actor_id=actor_id,
                 )
@@ -693,9 +695,10 @@ class RecoveryService:
             raise ValidationException(f"Cannot send alternative proposal when plan status is '{plan.status}'.")
 
         old_status = plan.status
+        sym = self._currency_symbol(getattr(plan, "currency", None) or "INR")
         full_instructions = request.instructions.strip()
         if request.alternative_summary:
-            alt_cost_txt = f" (Est. ${request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
+            alt_cost_txt = f" (Est. {sym}{request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
             full_instructions = f"{full_instructions}\n\nSecondary Alternative{alt_cost_txt}: {request.alternative_summary}".strip()
 
         plan.plan_type = request.plan_type.value
@@ -713,7 +716,7 @@ class RecoveryService:
             actor_id=actor_id,
             previous_state={"status": old_status},
             new_state={"status": plan.status, "plan_type": plan.plan_type, "estimated_cost": plan.estimated_cost},
-            comment=f"Revised alternative proposal ({plan.plan_type}, ${plan.estimated_cost:,.2f}) sent to {plan.carrier_name}.",
+            comment=f"Revised alternative proposal ({plan.plan_type}, {sym}{plan.estimated_cost:,.2f}) sent to {plan.carrier_name}.",
         )
 
         if request.send_email:
@@ -925,8 +928,10 @@ class RecoveryService:
         target_email = request.carrier_email or carrier_email
 
         full_instructions = (request.instructions or "").strip()
+        resolved_currency = self._resolve_shipment_currency(shipment)
+        sym = self._currency_symbol(resolved_currency)
         if request.alternative_summary:
-            alt_cost_txt = f" (Est. ${request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
+            alt_cost_txt = f" (Est. {sym}{request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
             full_instructions = f"{full_instructions}\n\nAlternative Option{alt_cost_txt}: {request.alternative_summary}".strip()
 
         now = datetime.now(timezone.utc)
@@ -1000,7 +1005,7 @@ class RecoveryService:
                 action=RecoveryAction.REQUESTED.value,
                 actor_id=actor_id,
                 new_state={"status": plan.status, "severity": severity, "estimated_cost": plan.estimated_cost},
-                comment=f"Proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for confirmation.",
+                comment=f"Proposal ({sym}{plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for confirmation.",
             )
             if exception.status in (
                 ExceptionStatus.OPEN.value,
@@ -1012,7 +1017,7 @@ class RecoveryService:
                     exception.id,
                     ExceptionStatusUpdateRequest(
                         status=ExceptionStatus.AWAITING_CARRIER_RESPONSE,
-                        comment=f"Recovery proposal (${plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for review.",
+                        comment=f"Recovery proposal ({sym}{plan.estimated_cost:,.2f}, {plan.estimated_recovery_hours}h) sent to {plan.carrier_name} for review.",
                     ),
                     actor_id=actor_id,
                 )
@@ -1087,9 +1092,10 @@ class RecoveryService:
             raise ValidationException(f"Cannot send alternative proposal when plan status is '{plan.status}'.")
 
         old_status = plan.status
+        sym = self._currency_symbol(getattr(plan, "currency", None) or "INR")
         full_instructions = request.instructions.strip()
         if request.alternative_summary:
-            alt_cost_txt = f" (Est. ${request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
+            alt_cost_txt = f" (Est. {sym}{request.alternative_cost:,.2f})" if request.alternative_cost is not None else ""
             full_instructions = f"{full_instructions}\n\nSecondary Alternative{alt_cost_txt}: {request.alternative_summary}".strip()
 
         plan.plan_type = request.plan_type.value
@@ -1107,7 +1113,7 @@ class RecoveryService:
             actor_id=actor_id,
             previous_state={"status": old_status},
             new_state={"status": plan.status, "plan_type": plan.plan_type, "estimated_cost": plan.estimated_cost},
-            comment=f"Revised alternative proposal ({plan.plan_type}, ${plan.estimated_cost:,.2f}) sent to {plan.carrier_name}.",
+            comment=f"Revised alternative proposal ({plan.plan_type}, {sym}{plan.estimated_cost:,.2f}) sent to {plan.carrier_name}.",
         )
 
         if request.send_email:
@@ -1410,6 +1416,11 @@ class RecoveryService:
     # -------------------------------------------------------------------------
     # Helper Validation
     # -------------------------------------------------------------------------
+
+    @staticmethod
+    def _currency_symbol(currency: Optional[str]) -> str:
+        code = (currency or "INR").strip().upper()
+        return {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£", "AED": "AED ", "SGD": "S$", "JPY": "¥"}.get(code, f"{code} ")
 
     @staticmethod
     def _resolve_shipment_currency(shipment: Optional[Any]) -> str:
