@@ -535,20 +535,20 @@ export default function Sidebar({ currentView, onNavigate, isCollapsed, onToggle
       </nav>
 
       {/* User Profile Popover */}
-      {profileDropdownOpen && !isCollapsed && (
+      {profileDropdownOpen && (
         <div
           className="sidebar-profile-popover"
           style={{
             position: 'absolute',
-            bottom: 70,
-            left: 12,
+            bottom: isCollapsed ? 12 : 70,
+            left: isCollapsed ? 'calc(100% + 10px)' : 12,
             width: 224,
             background: 'var(--color-white, #FFFFFF)',
             borderRadius: 12,
             boxShadow: '0 12px 30px rgba(15, 23, 42, 0.22)',
             border: '1px solid var(--color-border, #E2E8F0)',
             padding: '12px',
-            zIndex: 100,
+            zIndex: 1300,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>

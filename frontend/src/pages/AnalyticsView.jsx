@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Clock,
   Download,
+  IndianRupee,
   DollarSign,
   CheckCircle,
   Filter,
@@ -996,7 +997,7 @@ export default function AnalyticsView({ onNavigate, initialTab = 'overview' }) {
             <div className="panel" style={{ padding: '14px 18px', position: 'relative', overflow: 'hidden' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>Total Financial Exposure</span>
-                <DollarSign size={15} color="#EA341F" />
+                {(financialStats?.currency || 'INR') === 'INR' ? <IndianRupee size={15} color="#EA341F" /> : <DollarSign size={15} color="#EA341F" />}
               </div>
               <div style={{ fontSize: 20, fontWeight: 800, color: '#EA341F', marginTop: 3 }}>
                 {totalExposureFormatted}

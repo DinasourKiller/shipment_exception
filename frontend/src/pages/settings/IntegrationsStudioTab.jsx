@@ -518,16 +518,16 @@ export default function IntegrationsStudioTab() {
 
           {simType !== 'custom_json' && simType !== 'mendix_shipment' && (
             <>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Latitude / Longitude</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                  <input value={simLat} onChange={(e) => setSimLat(e.target.value)} placeholder="Lat" style={{ height: 36, padding: '0 8px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }} />
-                  <input value={simLng} onChange={(e) => setSimLng(e.target.value)} placeholder="Lng" style={{ height: 36, padding: '0 8px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }} />
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8 }}>
+                  <input value={simLat} onChange={(e) => setSimLat(e.target.value)} placeholder="Lat" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', height: 36, padding: '0 8px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }} />
+                  <input value={simLng} onChange={(e) => setSimLng(e.target.value)} placeholder="Lng" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', height: 36, padding: '0 8px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }} />
                 </div>
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Temperature (°C)</label>
-                <input value={simTemp} onChange={(e) => setSimTemp(e.target.value)} placeholder="e.g. 19.5" style={{ width: '100%', height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }} />
+                <input value={simTemp} onChange={(e) => setSimTemp(e.target.value)} placeholder="e.g. 19.5" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12 }} />
               </div>
             </>
           )}

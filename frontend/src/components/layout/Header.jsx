@@ -355,7 +355,7 @@ export default function Header({ currentView, onNavigate }) {
               type="text"
               placeholder={
                 searchScope === 'ALL'
-                  ? (canSearchCarriers ? 'Search shipments, carriers, exceptions...' : 'Search shipments, exceptions...')
+                  ? (canSearchCarriers ? 'Search shipments, carriers...' : 'Search shipments, exceptions...')
                   : `Search ${searchScope.toLowerCase()}...`
               }
               value={searchQuery}
